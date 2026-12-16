@@ -1,13 +1,16 @@
 name: 黄毛编辑部
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
-        description: 初次使用按顺序执行 check、check-write、init、form、cycle
+        description: 首次接入选 bootstrap，仅复核表和记录选 audit
         type: choice
         required: true
         default: check
-        options: [check, check-write, init, form, cycle, board, review]
+        options: [bootstrap, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
 permissions:
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'b0d1062ad51e2df704bbbd9cac6de9136033ad20')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -30,12 +33,43 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ inputs.job || 'cycle' }}
+          ACTION: ${{ inputs.job || (github.event_name == 'push' && 'bootstrap') || 'cycle' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
         run: |
+          audit() {
+            python - <<'PY'
+          from hm.feishu import Feishu
+          from hm.store import SCHEMA
+          api = Feishu()
+          tables = api.tables()
+          missing = SCHEMA.keys() - tables.keys()
+          print('已建业务表', len(SCHEMA)-len(missing), '/', len(SCHEMA))
+          if missing:
+              raise SystemExit('缺表 ' + ','.join(sorted(missing)))
+          for t in ('信源库','跑分档案','情报库','选题库','账号库','知识库','复盘','工作台'):
+              rows = api.read(t)
+              print(t, len(rows), '条')
+              keys = [r['编号'] for r in rows if r.get('编号')]
+              if len(set(keys)) != len(keys):
+                  raise SystemExit(t+' 编号重复')
+              if t == '信源库':
+                  print('有成功记录的信源', sum(bool(r.get('最近成功')) for r in rows))
+          PY
+          }
           case "$ACTION" in
+            bootstrap)
+              for task in check check-write init; do
+                echo "开始 $task"
+                python -m hm --online "$task"
+              done
+              rc=0
+              python -m hm --online form || rc=1
+              python -m hm --online cycle || rc=1
+              audit
+              exit "$rc" ;;
+            audit) audit ;;
             check|check-write|init|form|cycle) python -m hm --online "$ACTION" ;;
             board|review) python -m hm --online "$ACTION" > /dev/null ;;
             *) exit 2 ;;
