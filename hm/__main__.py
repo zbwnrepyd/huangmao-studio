@@ -20,6 +20,8 @@ def cli():
     cmds = p.add_subparsers(dest="cmd", required=True)
     for cmd in (
         "init",
+        "upgrade",
+        "samples",
         "form",
         "check",
         "check-write",
@@ -105,7 +107,54 @@ def main():
             raise RuntimeError("写入后未能回读")
         print("应用已写入并回读工作台连接记录")
         return
-    if cmd == "init":
+    if cmd == "samples":
+        days = {}
+        for r in db.rows("情报库"):
+            if not r.get("采集时间"):
+                continue
+            day = days.setdefault(
+                r["采集时间"][:10], dict(items=[], relevant=[], irrelevant=[])
+            )
+            day["items"].append(
+                {
+                    k: v
+                    for k, v in r.items()
+                    if k
+                    in (
+                        "编号",
+                        "标题",
+                        "摘要",
+                        "评测",
+                        "类型",
+                        "原始链接",
+                        "事件编号",
+                        "收件编号",
+                        "信源角色",
+                        "采集时间",
+                        "发布时间",
+                        "备注",
+                        "跑分编号",
+                    )
+                }
+            )
+            label = {"值得写": "relevant", "不相关": "irrelevant"}.get(
+                r.get("筛选反馈")
+            )
+            if label:
+                day[label].append(r["编号"])
+        dump(list(days.values()))
+        return
+    if cmd == "upgrade":
+        if api:
+            api.setup({k: SCHEMA[k] for k in ("信源库", "情报库", "作品库")})
+        for s in ingest.config():
+            if db.get("信源库", s["id"]):
+                db.put("信源库", s["id"], 信源角色=s["role"], 独立性=s["independence"])
+        if db.get("信源库", "manual"):
+            db.put("信源库", "manual", 信源角色="人工线索", 独立性="待核实")
+        ingest.annotate(db)
+        print("升级已有表，情报行数", len(db.rows("情报库")))
+    elif cmd == "init":
         if api:
             api.setup(SCHEMA)
         ingest.seed(db)
@@ -183,6 +232,8 @@ def main():
         return
     elif cmd == "board":
         print(work.board(db, day))
+    if cmd in ("manual", "inbox"):
+        ingest.annotate(db)
     db.save()
     if failed:
         raise RuntimeError("其余结果已保留，失败信源 " + ",".join(failed))

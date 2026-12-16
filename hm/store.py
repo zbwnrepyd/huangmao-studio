@@ -15,12 +15,12 @@ QUESTIONS = "测什么 谁测的 和谁比 现实里等于什么 可信吗".spli
 SCHEMA = {
     k: columns(v)
     for k, v in {
-        "信源库": "名称 类别 地址 评测 ?启用 #间隔小时 最近成功 最近检查 运行结果",
+        "信源库": "名称 类别 地址 评测 ?启用 #间隔小时 最近成功 最近检查 运行结果 信源角色 独立性 #连续无更新 #连续失败",
         "人工收件箱": "原始链接 备注 @附件 评测 状态 情报编号",
         "跑分档案": "信源编号 外部编号 评测 版本 模型 公司 测试方 条件 指标 #得分 单位 日期 原始链接 备注 #排名 采集时间 上次编号 @截图",
-        "情报库": "标题 原始链接 发布时间 采集时间 摘要 类型 评测 备注 信源编号 采集方式 收件编号 跑分编号 状态",
+        "情报库": "标题 原始链接 发布时间 采集时间 摘要 类型 评测 备注 信源编号 采集方式 收件编号 跑分编号 状态 信源角色 独立性 事件编号 关联事件 证据角色 筛选反馈",
         "选题库": "题目 评测 情报编号 栏目 #H #K #R #总分 理由 状态 ?已核实 创建时间",
-        "作品库": "选题编号 平台 标题 备选标题 测什么 谁测的 和谁比 现实里等于什么 可信吗 正文 出处 ?常青 ?商单合作 ?标注已检查 状态 审核指纹 文档链接 创建时间",
+        "作品库": "选题编号 平台 标题 备选标题 测什么 谁测的 和谁比 现实里等于什么 可信吗 正文 出处 ?常青 ?商单合作 ?标注已检查 状态 审核指纹 事实依据 文档链接 创建时间",
         "账号库": "名称 平台 定位 负责人 ?启用",
         "发布记录": "作品编号 账号 平台 计划时间 实际时间 链接 状态 审核指纹",
         "运营快照": "发布编号 观察期 #阅读 #点赞 #收藏 #涨粉 #分享 #评论 备注",
@@ -50,6 +50,8 @@ class Store:
         if self.path and self.path.exists():
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
         self.changes = {}
+        self.written = 0
+        self.max_writes = None
 
     def rows(self, name):
         if name not in SCHEMA:
@@ -108,6 +110,10 @@ class Store:
 
     def save(self):
         if self.remote:
+            pending = sum(map(len, self.changes.values()))
+            if self.max_writes is not None and self.written + pending > self.max_writes:
+                raise RuntimeError("超过本次飞书写入上限，本批未写入，请检查信源")
+            self.written += pending
             # 保存成功时间放最后，部分失败后可重新采集并按业务编号去重。
             order = [
                 "跑分档案",

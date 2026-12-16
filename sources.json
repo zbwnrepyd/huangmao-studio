@@ -1,7 +1,57 @@
 [
-  {"id":"swe-verified","name":"SWE-bench Verified 官方榜单","kind":"swe_bench","url":"https://raw.githubusercontent.com/SWE-bench/swe-bench.github.io/master/data/leaderboards.json","benchmark":"SWE-bench","enabled":true,"interval":12},
-  {"id":"metr-horizon","name":"METR 时间跨度历史跑分","kind":"metr_horizon","url":"https://metr.org/assets/benchmark_results_1_1.yaml","benchmark":"METR 时间跨度","enabled":true,"interval":24},
-  {"id":"metr-blog","name":"METR 研究动态","kind":"rss","url":"https://metr.org/feed.xml","benchmark":"","enabled":true,"interval":6},
-  {"id":"deepmind-blog","name":"Google DeepMind 博客","kind":"rss","url":"https://deepmind.google/blog/rss.xml","benchmark":"","enabled":true,"interval":6},
-  {"id":"simon-willison","name":"Simon Willison 独立观点","kind":"rss_opinion","url":"https://simonwillison.net/atom/everything/","benchmark":"","enabled":true,"interval":6}
+  {
+    "id": "swe-verified",
+    "name": "SWE-bench Verified 官方榜单",
+    "kind": "swe_bench",
+    "url": "https://raw.githubusercontent.com/SWE-bench/swe-bench.github.io/master/data/leaderboards.json",
+    "benchmark": "SWE-bench",
+    "enabled": true,
+    "interval": 12,
+    "role": "评测组织方",
+    "independence": "核对成绩提交者"
+  },
+  {
+    "id": "metr-horizon",
+    "name": "METR 时间跨度历史跑分",
+    "kind": "metr_horizon",
+    "url": "https://metr.org/assets/benchmark_results_1_1.yaml",
+    "benchmark": "METR 时间跨度",
+    "enabled": true,
+    "interval": 24,
+    "role": "研究机构",
+    "independence": "核对委托关系"
+  },
+  {
+    "id": "metr-blog",
+    "name": "METR 研究动态",
+    "kind": "rss",
+    "url": "https://metr.org/feed.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 6,
+    "role": "研究机构",
+    "independence": "核对委托关系"
+  },
+  {
+    "id": "deepmind-blog",
+    "name": "Google DeepMind 博客",
+    "kind": "rss",
+    "url": "https://deepmind.google/blog/rss.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 6,
+    "role": "厂商",
+    "independence": "涉及自家产品时非独立"
+  },
+  {
+    "id": "simon-willison",
+    "name": "Simon Willison 独立观点",
+    "kind": "rss_opinion",
+    "url": "https://simonwillison.net/atom/everything/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 6,
+    "role": "独立分析",
+    "independence": "核对利益关系"
+  }
 ]

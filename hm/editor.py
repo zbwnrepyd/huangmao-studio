@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from .screen import identify
 from ipaddress import ip_address
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -44,7 +45,7 @@ def _feedback_score(row, feedback):
 
 
 def _topic(row):
-    benchmark = _value(row, "评测")
+    benchmark = identify(row)
     title = _value(row, "标题")
     if benchmark in {"-", "无", "未知", "未填写", "待补"}:
         benchmark = ""
@@ -54,46 +55,74 @@ def _topic(row):
     description = f"{title} {_value(row, '类型')} {_value(row, '摘要')} {_value(row, '备注')}".lower()
     comparison = bool(
         re.search(
-            r"对比|超过|修订|新增|comparison|versus|反超|领先|vs\.?|第[一二三123]名",
+            r"对比|超过|修订|新增|comparison|versus|反超|领先|\bvs\.?|outperform|compared|versus|第[一二三123]名",
             description,
             re.I,
         )
     )
     method = bool(
         re.search(
-            r"基准|指标|benchmark|evaluation|measure|数据集|测量|方法|样本", description
+            r"基准|指标|benchmark|eval|measur|dataset|metric|methodology|任务增益|评测|数据集|测量|方法|样本",
+            description,
         )
     )
     use_case = bool(
         re.search(
-            r"手机|办公|推理|编程|coding|code|time horizon|swe-bench|解决率|成本|价格|机器人|驾驶|日常|选购",
+            r"手机|办公|推理|编程|coding|code|agents?\b|reasoning|robot|latency|cost|pricing|research task|productivity|time horizon|swe-bench|解决率|成本|价格|机器人|驾驶|日常|选购",
             description,
         )
     )
-    h = 1 + comparison + bool(re.search(r"反转|翻车|反超|争议|刷榜|作弊", description))
+    h = (
+        1
+        + comparison
+        + bool(
+            re.search(
+                r"反转|翻车|反超|争议|刷榜|作弊|contaminat|cheat|gaming|leakage|controvers|eval tells|off.task actions",
+                description,
+            )
+        )
+    )
     k = (
         1
         + method
         + bool(_value(row, "原始链接") and (_value(row, "摘要") or _value(row, "备注")))
     )
-    r = 1 + use_case + bool(re.search(r"成本|价格|省钱|购买|耗电|延迟", description))
+    r = (
+        1
+        + use_case
+        + bool(
+            re.search(
+                r"成本|价格|省钱|购买|耗电|延迟|latency|cost|pricing|battery",
+                description,
+            )
+        )
+    )
     column = "跑分周榜"
     for pattern, label in (
-        (r"刷榜|作弊|造假|污染", "榜单打假"),
+        (r"刷榜|作弊|造假|污染|contaminat|cheating|leakage", "榜单打假"),
         (r"黄毛实测|自测记录", "黄毛实测"),
-        (r"机器人|\bar\b", "机器人与AR跑分"),
+        (r"机器人|robot|\bar\b", "机器人与AR跑分"),
         (r"选购|购买", "跑分选购"),
-        (r"术语|词典|定义", "Benchmark词典"),
-        (r"争议|热议", "本周跑分热议"),
+        (r"术语|词典|定义|eval tells|methodology", "Benchmark词典"),
+        (r"争议|热议|controvers", "本周跑分热议"),
     ):
         if re.search(pattern, description, re.I):
             column = label
             break
+    questions = {
+        "偏离任务行为评测": "偏离任务行为评测，怎样判断 AI 在隐藏行为？",
+        "评测感知": "评测感知，怎么判断模型知道自己在考试？",
+        "任务增益评测": "任务增益评测，怎样分清工具贡献和人的能力？",
+        "部署前评测": "部署前评测，哪些风险要在上线前验证？",
+        "智能体对抗评测": "智能体对抗评测，对手换成人，结果还能比较吗？",
+        "评测数据污染": "评测数据污染，怎么识别模型见过考题？",
+        "模型裁判": "模型裁判，怎么判断打分有没有偏差？",
+    }
     return dict(
         zip(
             TOPIC_FIELDS,
             (
-                f"{benchmark} 怎样衡量这项能力？"
+                questions.get(benchmark, f"{benchmark} 怎样衡量这项能力？")
                 if not comparison
                 else f"{benchmark} 这次的变化，能说明实际能力提升吗？",
                 benchmark,
@@ -113,6 +142,8 @@ def _public_items(items):
     """Drop rows explicitly marked private and never send notes or URL parameters."""
     public = []
     for row in items:
+        if row.get("收件编号") or row.get("采集方式") in ("人工", "自动+人工"):
+            continue
         if PRIVATE.search(
             " ".join(_value(row, key) for key in (*PUBLIC_FIELDS, "备注"))
         ):
@@ -203,9 +234,32 @@ def _valid_topic(topic, ids):
     )
 
 
+def shortlist(items, feedback=""):
+    """先全量评分，再从每个事件保留一个代表，链接线索也能进入人工复核。"""
+
+    def rank(row):
+        t = _topic(row)
+        score = sum(t[k] for k in "HKR") if t else 0
+        return (
+            bool(row.get("摘要") or row.get("备注") or row.get("跑分编号"))
+            and score >= (7 if row.get("信源角色") == "二手媒体" else 6),
+            bool(row.get("收件编号")),
+            _feedback_score(row, feedback),
+            score,
+            row.get("信源角色") in ("评测组织方", "研究机构"),
+            row.get("采集时间", ""),
+            row.get("发布时间", ""),
+        )
+
+    unique = {}
+    for row in sorted(items, key=rank, reverse=True):
+        unique.setdefault(row.get("事件编号") or row["编号"], row)
+    return list(unique.values())[:40]
+
+
 def propose(items: list[dict], feedback: str = "", ai: bool = False) -> list[dict]:
     """Rank recent intelligence by editorial merit and return at most five pitches."""
-    recent = items[:40]
+    recent = shortlist(items, feedback)
     if ai and (public := _public_items(recent)):
         result = _ask(
             f"给出最多五个选题，返回数组。每项只用 {TOPIC_FIELDS}，"
@@ -228,7 +282,9 @@ def propose(items: list[dict], feedback: str = "", ai: bool = False) -> list[dic
         if topic is None:
             continue
         score = sum(topic[key] for key in ("H", "K", "R"))
-        if score >= 6:
+        if not (row.get("摘要") or row.get("备注") or row.get("跑分编号")):
+            continue
+        if score >= (7 if row.get("信源角色") == "二手媒体" else 6):
             ranked.append((_feedback_score(row, feedback), score, topic))
     ranked.sort(key=lambda entry: entry[:2], reverse=True)
     return [topic for _, _, topic in ranked[:5]]

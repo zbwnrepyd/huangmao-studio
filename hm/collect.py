@@ -9,17 +9,27 @@ import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
+from http.client import HTTPException
 from urllib.parse import urljoin, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import yaml
+
+from .intake import config
 
 MAX_RESPONSE_BYTES = 24 * 1024 * 1024
 NETWORK_TIMEOUT = 15
 DOWNLOAD_DEADLINE = 60
+MAX_SUMMARY_CHARS = 4000
+MAX_ARTICLES_PER_FEED = 3
+MAX_ARTICLE_BYTES = 1024 * 1024
+ARTICLE_TIMEOUT = 4
+ARTICLE_DEADLINE = 6
 EVALUATION_TERMS = re.compile(
     r"\b(?:benchmarks?|benchmarking|leaderboards?|evals?|evaluation|"
-    r"swe-bench|time horizons?|gpqa|hle|arc-agi|livebench|osworld|mmlu)\b",
+    r"swe-bench|time horizons?|gpqa|hle|arc-agi|livebench|osworld|mmlu|test sets?|task suites?|scoring protocols?|"
+    r"evaluation methodology|evaluation harness(?:es)?|inter-rater agreement|"
+    r"test[- ]set contamination|evaluation metrics?)\b",
     re.IGNORECASE,
 )
 
@@ -153,19 +163,149 @@ def _metr_scores(payload: bytes, source: dict) -> list[dict]:
 
 
 class _FeedText(HTMLParser):
-    def __init__(self):
+    blocks = frozenset(
+        [
+            "article",
+            "blockquote",
+            "br",
+            "div",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "hr",
+            "li",
+            "main",
+            "p",
+            "pre",
+            "section",
+            "td",
+            "th",
+        ]
+    )
+    excluded = frozenset(
+        [
+            "aside",
+            "footer",
+            "form",
+            "iframe",
+            "nav",
+            "noscript",
+            "script",
+            "style",
+            "svg",
+            "template",
+        ]
+    )
+
+    def __init__(self, *, article_only=False):
         super().__init__()
+        self.article_only = article_only
         self.parts = []
+        self.excluded_tags = []
+        self.landmarks = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.rsplit(":", 1)[-1]
+        if tag in self.excluded:
+            if not self.excluded_tags:
+                self.parts.append(" ")
+            self.excluded_tags.append(tag)
+        elif not self.excluded_tags:
+            if tag in {"main", "article"}:
+                self.landmarks.append(tag)
+            if tag in self.blocks:
+                self.handle_data(" ")
+
+    def handle_endtag(self, tag):
+        tag = tag.rsplit(":", 1)[-1]
+        if self.excluded_tags:
+            if self.excluded_tags[-1] == tag:
+                self.excluded_tags.pop()
+            return
+        if tag in self.blocks:
+            self.handle_data(" ")
+        if self.landmarks and tag == self.landmarks[-1]:
+            self.landmarks.pop()
 
     def handle_data(self, data):
-        self.parts.append(data)
+        if not self.excluded_tags and (self.landmarks or not self.article_only):
+            self.parts.append(data)
 
 
-def _plain_text(value: str) -> str:
-    parser = _FeedText()
+def _plain_text(value: str, *, article_only=False) -> str:
+    parser = _FeedText(article_only=article_only)
     parser.feed(value)
     parser.close()
-    return " ".join(" ".join(parser.parts).split())
+    return " ".join("".join(parser.parts).split())
+
+
+def _feed_summary(entry) -> str:
+    candidates = []
+    for child in entry:
+        name = _local_name(child)
+        if name not in {"content", "encoded", "summary", "description"}:
+            continue
+        if len(child):
+            body = _plain_text(ET.tostring(child, encoding="unicode"))
+        elif child.get("type") == "text":
+            body = " ".join((child.text or "").split())
+        else:
+            body = _plain_text(child.text or "")
+        if body:
+            candidates.append((body, name in {"content", "encoded"}))
+    return max(
+        candidates, key=lambda item: (len(item[0]), item[1]), default=("", False)
+    )[0]
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _same_https_origin(link: str, base: str) -> bool:
+    try:
+        target, origin = urlsplit(link), urlsplit(base)
+        return (
+            target.scheme == origin.scheme == "https"
+            and target.hostname == origin.hostname
+            and target.username is None
+            and target.password is None
+            and target.port in {None, 443}
+        )
+    except ValueError:
+        return False
+
+
+def _article_text(link: str) -> str:
+    deadline = time.monotonic() + ARTICLE_DEADLINE
+    request = Request(link, headers={"User-Agent": "Studio-Benchmark-Monitor/1.0"})
+    try:
+        with build_opener(_NoRedirect()).open(
+            request, timeout=ARTICLE_TIMEOUT
+        ) as response:
+            if response.headers.get_content_type() not in {
+                "text/html",
+                "application/xhtml+xml",
+            }:
+                return ""
+            raw = bytearray()
+            while time.monotonic() < deadline:
+                chunk = response.read1(min(65536, MAX_ARTICLE_BYTES + 1 - len(raw)))
+                if not chunk:
+                    charset = response.headers.get_content_charset() or "utf-8"
+                    return _plain_text(
+                        raw.decode(charset, errors="replace"), article_only=True
+                    )
+                raw.extend(chunk)
+                if len(raw) > MAX_ARTICLE_BYTES:
+                    return ""
+    except (OSError, ValueError, LookupError, HTTPException):
+        return ""
+    return ""
 
 
 def _local_name(element) -> str:
@@ -203,29 +343,39 @@ def _feed_link(entry, base: str) -> str:
             continue
         link = (child.get("href") or child.text or "").strip()
         if link:
-            url = urljoin(base, link)
-            if urlsplit(url).scheme in {"https", "http"}:
-                return url
+            try:
+                url = urljoin(base, link)
+                if urlsplit(url).scheme in {"https", "http"}:
+                    return url
+            except ValueError:
+                continue
     return ""
 
 
-def _news(payload: bytes, source: dict) -> list[dict]:
+def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
     root = ET.fromstring(payload)
     if _local_name(root) not in {"rss", "feed", "RDF"}:
         raise ValueError("信源响应不是 RSS 或 Atom")
     opinion = source["kind"] == "rss_opinion"
     stories = []
     seen = set()
+    article_requests = 0
     for entry in root.iter():
         if _local_name(entry) not in {"item", "entry"}:
             continue
         title = _plain_text(_field(entry, "title"))
         link = _feed_link(entry, source["url"])
-        summary = _plain_text(
-            _field(entry, "summary", "description", "content", "encoded")
-        )
         if not title or not link or link in seen:
             continue
+        summary = _feed_summary(entry)
+        if (
+            not summary
+            and read_articles
+            and article_requests < MAX_ARTICLES_PER_FEED
+            and _same_https_origin(link, source["url"])
+        ):
+            article_requests += 1
+            summary = _article_text(link)
         if opinion and not EVALUATION_TERMS.search(f"{title} {summary}"):
             continue
         seen.add(link)
@@ -236,7 +386,7 @@ def _news(payload: bytes, source: dict) -> list[dict]:
                 "发布时间": _date_time(
                     _field(entry, "published", "pubDate", "updated", "date")
                 ),
-                "摘要": summary[:600],
+                "摘要": summary[:MAX_SUMMARY_CHARS],
                 "类型": "独立观点" if opinion else "机构动态",
                 "评测": source["benchmark"],
             }
@@ -254,4 +404,8 @@ def fetch(source: dict) -> tuple[list[dict], list[dict]]:
         return [], _swe_scores(payload, source)
     if kind == "metr_horizon":
         return [], _metr_scores(payload, source)
-    return _news(payload, source), []
+    read_articles = any(
+        all(source.get(key) == item[key] for key in ("id", "url", "kind"))
+        for item in config()
+    )
+    return _news(payload, source, read_articles=read_articles), []

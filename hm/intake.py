@@ -1,7 +1,8 @@
 """公开信源与人工入口，保留成绩历史及人工备注。"""
 
 import json
-import re
+import os
+from . import events, screen
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -34,9 +35,18 @@ def seed(db):
             类别=item["kind"],
             地址=item["url"],
             评测=item["benchmark"],
+            信源角色=item.get("role", "待核实"),
+            独立性=item.get("independence", "待核实"),
             **extra,
         )
-    db.put("信源库", "manual", 名称="人工收件箱", 类别="人工")
+    db.put(
+        "信源库",
+        "manual",
+        名称="人工收件箱",
+        类别="人工",
+        信源角色="人工线索",
+        独立性="待核实",
+    )
     for key, name, platform, t in [
         ("xhs", "黄毛 Benchmark", "小红书", "跑分五问与工具选择"),
         ("wx", "AI Startups", "公众号", "评测与商业研究"),
@@ -135,13 +145,7 @@ def batch(db, source, articles, scores, stamp):
     sid = source["id"]
     total = 0
     for a in articles:
-        if not a.get("评测"):
-            hit = re.search(
-                r"(?i)\b(SWE-bench(?: Verified)?|ARC-AGI(?:-\d+)?|OSWorld|GPQA|LiveBench|HLE|MMLU(?:-Pro)?|GDPval|Terminal-Bench|[A-Za-z]+Bench|time horizons?)\b",
-                a["标题"] + " " + a.get("摘要", ""),
-            )
-            if hit:
-                a = {**a, "评测": hit[0]}
+        a = screen.enrich(a, source)
         key = uid("I", canonical(a["原始链接"]))
         old = db.get("情报库", key)
         if not old:
@@ -166,6 +170,13 @@ def batch(db, source, articles, scores, stamp):
                 采集方式="自动+人工",
                 信源编号=sid,
             )
+        elif (
+            old.get("状态") == "待处理"
+            and old.get("信源编号") == sid
+            and len(old.get("摘要", "")) in (0, 600)
+            and len(a.get("摘要", "")) > len(old.get("摘要", ""))
+        ):
+            db.put("情报库", key, 摘要=a["摘要"])
     if not scores:
         return total, 0
     prev = {}
@@ -211,11 +222,49 @@ def batch(db, source, articles, scores, stamp):
     return total, delta
 
 
+def annotate(db):
+    catalog = {x["id"]: x for x in config()}
+    data = [
+        screen.enrich(row, catalog.get(row.get("信源编号"), {}))
+        for row in db.rows("情报库")
+    ]
+    for row in events.group(data):
+        fields = {
+            k: row[k]
+            for k in ("信源角色", "独立性", "证据角色", "事件编号", "关联事件")
+            if row[k] or db.require("情报库", row["编号"]).get(k)
+        }
+        if row["评测"] and row.get("状态") == "待处理":
+            fields["评测"] = row["评测"]
+        db.put("情报库", row["编号"], **fields)
+
+
+def due(row, stamp):
+    failures = int(row.get("连续失败", 0))
+    last = row.get("最近检查") if failures else row.get("最近成功")
+    if not last:
+        return True
+    base = float(row["间隔小时"])
+    idle = int(row.get("连续无更新", 0))
+    hours = (
+        min(24, 2 ** min(failures, 5))
+        if failures
+        else max(base, min(48, base * 2 ** min(idle // 3, 3)))
+    )
+    return (
+        datetime.fromisoformat(stamp) - datetime.fromisoformat(last)
+    ).total_seconds() >= hours * 3600
+
+
 def collect(db, force=False, only=None):
     from .collect import fetch
 
     fail = []
-    manual(db)
+    db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
+    limit = int(os.getenv("HM_MAX_INTAKE", "500"))
+    used = manual(db)
+    if used > limit:
+        raise RuntimeError("人工收件超过单次入库上限，未提交")
     catalog = config()
     if only and not any(x["id"] == only for x in catalog):
         raise ValueError("找不到信源编号")
@@ -225,17 +274,18 @@ def collect(db, force=False, only=None):
         if (only and only != sid) or (not only and not r.get("启用")):
             continue
         stamp = now()
+        if not force and not due(r, stamp):
+            continue
+        # Store.put creates fresh rows. Snapshot pending payloads so a broken feed cannot partially commit.
+        tables = ("情报库", "跑分档案")
+        for name in tables:
+            db.rows(name)
+        snapshot = {name: db.data[name].copy() for name in tables}
+        pending = {
+            name: {k: v.copy() for k, v in db.changes.get(name, {}).items()}
+            for name in tables
+        }
         try:
-            if (
-                not force
-                and r.get("最近成功")
-                and (
-                    datetime.fromisoformat(stamp)
-                    - datetime.fromisoformat(r["最近成功"])
-                ).total_seconds()
-                < 3600 * float(r["间隔小时"])
-            ):
-                continue
             a, b = fetch(s)
             if not a and not b and s["kind"] in ("swe_bench", "metr_horizon"):
                 raise ValueError("榜单返回空结果")
@@ -256,11 +306,33 @@ def collect(db, force=False, only=None):
                     )
                 ]
             ni, nb = batch(db, s, a, b, stamp)
+            if used + ni + nb > limit:
+                raise OverflowError("单次入库超限")
+            used += ni + nb
             summary = f"新增情报 {ni}，新增跑分 {nb}"
-            db.put("信源库", sid, 最近检查=stamp, 最近成功=stamp, 运行结果=summary)
+            db.put(
+                "信源库",
+                sid,
+                最近检查=stamp,
+                最近成功=stamp,
+                连续失败=0,
+                连续无更新=0 if ni + nb else int(r.get("连续无更新", 0)) + 1,
+                运行结果=summary,
+            )
         except Exception as ex:
-            summary = "采集失败 " + type(ex).__name__
+            db.data.update(snapshot)
+            db.changes.update(pending)
+            summary = "采集失败 " + (
+                "入库超限" if isinstance(ex, OverflowError) else type(ex).__name__
+            )
             fail.append(sid)
-            db.put("信源库", sid, 最近检查=stamp, 运行结果=summary)
+            db.put(
+                "信源库",
+                sid,
+                最近检查=stamp,
+                连续失败=int(r.get("连续失败", 0)) + 1,
+                运行结果=summary,
+            )
         print(sid, summary)
+    annotate(db)
     return fail

@@ -1,5 +1,8 @@
 name: 黄毛编辑部
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -7,7 +10,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [bootstrap, audit, check, check-write, init, form, cycle, board, review]
+        options: [bootstrap, upgrade, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
 permissions:
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'ec5bc223d56ab9a9be5407f4b01df88d66f18a4e')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -30,7 +33,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ inputs.job || 'cycle' }}
+          ACTION: ${{ github.event_name == 'push' && 'upgrade' || inputs.job || 'cycle' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
@@ -51,6 +54,9 @@ jobs:
               keys = [r['编号'] for r in rows if r.get('编号')]
               if len(set(keys)) != len(keys):
                   raise SystemExit(t+' 编号重复')
+              if t == '情报库':
+                  print('有评测或方法主题',sum(bool(r.get('评测')) for r in rows),'有事件编号',sum(bool(r.get('事件编号')) for r in rows))
+                  print('事件数',len({r['事件编号'] for r in rows if r.get('事件编号')}))
               if t == '信源库':
                   print('有成功记录的信源', sum(bool(r.get('最近成功')) for r in rows))
           PY
@@ -66,6 +72,10 @@ jobs:
               python -m hm --online cycle || rc=1
               audit
               exit "$rc" ;;
+            upgrade)
+              python -m hm --online upgrade
+              python -m hm --online cycle
+              audit ;;
             audit) audit ;;
             check|check-write|init|form|cycle) python -m hm --online "$ACTION" ;;
             board|review) python -m hm --online "$ACTION" > /dev/null ;;

@@ -132,3 +132,86 @@ results:
         ):
             with self.assertRaises(TimeoutError):
                 collect._download("https://example.org/file")
+
+    def test_rss_uses_body_and_preserves_method_after_teaser_limit(self):
+        introduction = "The report describes the experiment. " * 20
+        payload = f"""
+<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item>
+<title>Experiment notes</title><link>https://example.org/notes</link>
+<description>Read the announcement.</description>
+<content:encoded><![CDATA[<nav>Subscribe</nav><p>{introduction}</p>
+<p>We compared <strong>three</strong> task suites with a held-out test set.</p>
+<script>irrelevant()</script><footer>Contact</footer>]]></content:encoded>
+</item></channel></rss>""".encode()
+        news = collect._news(payload, source("rss_opinion"))
+        self.assertEqual(len(news), 1)
+        self.assertGreater(len(news[0]["摘要"]), 600)
+        self.assertIn("three task suites with a held-out test set.", news[0]["摘要"])
+        self.assertNotRegex(news[0]["摘要"], "Subscribe|irrelevant|Contact")
+
+    def test_atom_preserves_xhtml_blocks(self):
+        payload = b"""
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry><title>Report</title><link href="/report"/>
+  <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">
+  <p>First finding.</p><p>Second finding.</p></div></content></entry>
+</feed>
+"""
+        news = collect._news(payload, source("rss"))
+        self.assertEqual(news[0]["摘要"], "First finding. Second finding.")
+
+    def test_article_fallback_has_a_source_budget_and_rejects_other_origins(self):
+        configured = {**source("rss"), "id": "trusted-feed"}
+        urls = [
+            "https://other.example/story",
+            "http://example.org/insecure",
+            "https://example.org:8443/foreign-port",
+            "https://example.org/first",
+            "https://example.org/second",
+        ]
+        entries = "".join(
+            f'<entry><title>Report</title><link href="{url}"/></entry>' for url in urls
+        )
+        payload = f"<feed>{entries}</feed>".encode()
+        with (
+            patch.object(collect, "config", return_value=[configured]),
+            patch.object(collect, "_download", return_value=payload),
+            patch.object(collect, "MAX_ARTICLES_PER_FEED", 1),
+            patch.object(
+                collect, "_article_text", return_value="Study results"
+            ) as article,
+        ):
+            news, _ = collect.fetch(configured)
+            article.assert_called_once_with(urls[3])
+            self.assertEqual(
+                [item["摘要"] for item in news], ["", "", "", "Study results", ""]
+            )
+            article.reset_mock()
+            collect.fetch(source("rss"))
+            article.assert_not_called()
+
+    def test_article_extracts_semantic_body_and_uses_a_timeout(self):
+        from email.message import Message
+
+        response = io.BytesIO(
+            b"<header>Site menu</header><main><article>"
+            b"<p>Test protocol</p><aside>Subscribe</aside>"
+            b"</article></main><footer>Contact</footer>"
+        )
+        response.headers = Message()
+        response.headers["Content-Type"] = "text/html; charset=utf-8"
+        with patch.object(collect, "build_opener") as opener:
+            opener.return_value.open.return_value = response
+            self.assertEqual(
+                collect._article_text("https://example.org/story"), "Test protocol"
+            )
+        redirect_handler = opener.call_args.args[0]
+        self.assertIsNone(
+            redirect_handler.redirect_request(
+                None, None, 302, "", {}, "https://elsewhere.example"
+            )
+        )
+        self.assertEqual(
+            opener.return_value.open.call_args.kwargs["timeout"],
+            collect.ARTICLE_TIMEOUT,
+        )

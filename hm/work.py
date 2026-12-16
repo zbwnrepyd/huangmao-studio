@@ -1,10 +1,11 @@
 """编辑、审核、排期与复盘。无社交平台写入接口。"""
 
+import json
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import editor, review
+from . import editor, review, evidence
 from .intake import CN, canonical, now
 from .store import QUESTIONS, uid
 
@@ -26,16 +27,27 @@ def brief(db, topic=None, platform="小红书"):
         return dict(topic=public(row), items=items, platform=platform)
     reports = sorted(db.rows("复盘"), key=lambda x: x.get("日期", ""), reverse=True)
     feedback = next((r["下周调整"] for r in reports if r.get("下周调整")), "")
-    available = [public(x) for x in db.rows("情报库") if x.get("状态") == "待处理"]
-    available.sort(
-        key=lambda a: (
-            bool(a.get("收件编号")),
-            a.get("采集时间", ""),
-            a.get("发布时间", ""),
-        ),
-        reverse=True,
+    rows = db.rows("情报库")
+    used = {
+        x["事件编号"] for x in rows if x.get("状态") == "已提案" and x.get("事件编号")
+    }
+    available = [
+        public(x)
+        for x in rows
+        if x.get("状态") == "待处理"
+        and x.get("事件编号") not in used
+        and x.get("筛选反馈") != "不相关"
+    ]
+    selected = editor.shortlist(available, feedback)
+    return dict(
+        items=selected,
+        feedback=feedback,
+        待补资料=[
+            r["编号"]
+            for r in available
+            if r.get("收件编号") and not (r.get("摘要") or r.get("备注"))
+        ],
     )
-    return dict(items=available[:40], feedback=feedback)
 
 
 def propose(db, pitches=None, ai=False):
@@ -82,8 +94,14 @@ def draft(db, topic, platform, copy=None, ai=False):
         raise ValueError("此平台的 HKR 分数不达标")
     if copy is None:
         copy = editor.draft(t, b["items"], platform, ai)
+    if not isinstance(copy, dict):
+        raise ValueError("稿件须为对象")
+    facts = evidence.pack(copy, b["items"])
+    copy = {k: v for k, v in copy.items() if k != "facts"}
     if not editor._valid_draft(copy, t["评测"], platform):
         raise ValueError("检查标题、两行备选标题、评测名、五问、正文、出处和字数")
+    if facts:
+        copy["事实依据"] = facts
     key = uid("W", topic, platform, copy)
     if not db.get("作品库", key):
         db.put(
@@ -104,6 +122,8 @@ def content(db, key):
     w = db.require("作品库", key)
     t = db.require("选题库", w["选题编号"])
     fields = (*editor.DRAFT_FIELDS, "平台", "选题编号", "商单合作", "标注已检查")
+    if w.get("事实依据"):
+        fields += ("事实依据",)
     signature = uid(
         "V", *[w.get(k) or "" for k in fields], t.get("评测"), t.get("情报编号")
     )
@@ -122,6 +142,10 @@ def approve(db, key):
         raise ValueError("请检查三个标题、评测名和五问长度")
     if w.get("商单合作") and not re.search(r"广告|合作", w["正文"]):
         raise ValueError("合作稿正文须标明广告或合作")
+    if w.get("事实依据"):
+        evidence.pack(
+            {**w, "facts": json.loads(w["事实依据"])}, brief(db, t["编号"])["items"]
+        )
     links = {x["原始链接"] for x in brief(db, t["编号"])["items"] if x.get("原始链接")}
     cited = set(re.findall(r"https?://[^\s]+", w["出处"]))
     if not {canonical(x) for x in links} & {canonical(x) for x in cited}:
@@ -170,6 +194,8 @@ def export(db, key, root, demo=False, preview=False):
     )
     (folder / "核稿.md").write_text(
         prefix
+        + "\n\n"
+        + evidence.check(w, brief(db, t["编号"])["items"])
         + "\n\n"
         + "\n\n".join(f"## {q}\n\n{w[q]}" for q in QUESTIONS + ["备选标题", "出处"]),
         encoding="utf8",
