@@ -1,0 +1,343 @@
+"""使用发布记录和运营快照生成复盘。"""
+
+import csv
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from statistics import mean
+
+BEIJING = timezone(timedelta(hours=8))
+PERIODS = {"24小时": timedelta(days=1), "7天": timedelta(days=7)}
+METRICS = ("阅读", "点赞", "收藏", "涨粉", "分享", "评论")
+CSV_REQUIRED = {"发布编号", "观察期"}
+CSV_FIELDS = CSV_REQUIRED | {*METRICS, "备注"}
+COMMERCIAL_TYPES = ("商单", "置换", "分佣", "社群")
+
+
+def _count(value, field):
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        number = Decimal(str(value).strip())
+        if number.is_finite() and number == number.to_integral_value() and number >= 0:
+            return int(number)
+    except InvalidOperation:
+        pass
+    raise ValueError(f"{field}须为非负整数")
+
+
+def parse_csv(path: Path, posts: list[dict]) -> list[dict]:
+    """验证整张回填表，返回可按发布编号与观察期更新的快照。"""
+    published = {post["编号"] for post in posts if post.get("状态") == "已发布"}
+    snapshots = []
+    seen = set()
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        headers = reader.fieldnames or []
+        if (
+            not CSV_REQUIRED <= set(headers)
+            or set(headers) - CSV_FIELDS
+            or len(headers) != len(set(headers))
+        ):
+            raise ValueError("CSV 表头须含发布编号、观察期，可含运营指标与备注")
+        for row in reader:
+            try:
+                if None in row or any(value is None for value in row.values()):
+                    raise ValueError("列数与表头不一致")
+                post_id = row["发布编号"].strip()
+                period = row["观察期"].strip()
+                if post_id not in published:
+                    raise ValueError(f"无对应的已发布记录：{post_id or '空白'}")
+                if period not in PERIODS:
+                    raise ValueError("观察期须为 24小时 或 7天")
+                if (post_id, period) in seen:
+                    raise ValueError(f"发布编号与观察期重复：{post_id} / {period}")
+                metrics = {field: _count(row.get(field), field) for field in METRICS}
+                snapshots.append(
+                    {
+                        "编号": f"{post_id}-{period}",
+                        "发布编号": post_id,
+                        "观察期": period,
+                        **metrics,
+                        "备注": row.get("备注", "").strip(),
+                    }
+                )
+                seen.add((post_id, period))
+            except ValueError as exc:
+                raise ValueError(f"CSV 第 {reader.line_num} 行：{exc}") from exc
+    return snapshots
+
+
+def _beijing(value):
+    if value is None or value == "":
+        return None
+    try:
+        if isinstance(value, (int, float)):
+            return datetime.fromtimestamp(value / 1000, BEIJING)
+        parsed = datetime.fromisoformat(str(value).strip())
+        return (
+            parsed.astimezone(BEIJING)
+            if parsed.tzinfo
+            else parsed.replace(tzinfo=BEIJING)
+        )
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _index(data, table):
+    return {row["编号"]: row for row in data.get(table, []) if row.get("编号")}
+
+
+def _cell(value):
+    return (
+        str(value or "未填写").replace("|", "｜").replace("\n", " ").replace("\r", " ")
+    )
+
+
+def _snapshots(rows):
+    """合并相同观察期的互补字段，排除同一字段的冲突值。"""
+    values = defaultdict(lambda: defaultdict(set))
+    for row in rows:
+        post_id, period = row.get("发布编号"), row.get("观察期")
+        if not post_id or period not in PERIODS:
+            continue
+        fields = values[post_id, period]
+        for field in METRICS:
+            try:
+                number = _count(row.get(field), field)
+            except ValueError:
+                continue
+            if number is not None:
+                fields[field].add(number)
+    return {
+        key: {
+            field: next(iter(nums)) for field, nums in fields.items() if len(nums) == 1
+        }
+        for key, fields in values.items()
+    }
+
+
+def _platform_section(posts, snapshots, end):
+    groups = defaultdict(list)
+    for post, actual in posts:
+        groups[post.get("平台"), post.get("账号")].append((post, actual))
+    lines = [
+        "## 分平台与账号",
+        "",
+        "| 平台 | 账号 | 发布篇数 | 24小时有数据 | 7天有数据 | 7天互动率（有效篇数） |",
+        "| --- | --- | ---: | ---: | ---: | --- |",
+    ]
+    for (platform, account), items in sorted(
+        groups.items(), key=lambda pair: str(pair[0])
+    ):
+        coverage = {
+            period: sum(
+                bool(snapshots.get((post["编号"], period)))
+                for post, actual in items
+                if actual + duration <= end
+            )
+            for period, duration in PERIODS.items()
+        }
+        field = {"微信公众号": "分享", "公众号": "分享", "小红书": "收藏"}.get(platform)
+        rate = "—"
+        if field:
+            pairs = []
+            for post, actual in items:
+                fields = snapshots.get((post["编号"], "7天"), {})
+                if (
+                    actual + PERIODS["7天"] <= end
+                    and fields.get("阅读", 0) > 0
+                    and field in fields
+                ):
+                    pairs.append((fields[field], fields["阅读"]))
+            if pairs:
+                rate = f"{field}率 {sum(num for num, _ in pairs) / sum(den for _, den in pairs):.2%}（{len(pairs)}）"
+            else:
+                rate = f"{field}率待补"
+        lines.append(
+            f"| {_cell(platform)} | {_cell(account)} | {len(items)} | "
+            f"{coverage['24小时']} | {coverage['7天']} | {rate} |"
+        )
+    if not groups:
+        lines.extend(["", "暂无发布记录。"])
+    return lines
+
+
+def _topics_section(posts, snapshots, end, works, topics, intelligence, sources):
+    scores = defaultdict(list)
+    column_counts = defaultdict(int)
+    attributions = defaultdict(set)
+    for post, actual in posts:
+        work = works.get(post.get("作品编号"), {})
+        topic = topics.get(work.get("选题编号"), {})
+        column = _cell(topic.get("栏目"))
+        if post.get("平台") == "小红书":
+            column_counts[column] += 1
+        fields = snapshots.get((post["编号"], "7天"), {})
+        if (
+            post.get("平台") == "小红书"
+            and actual + PERIODS["7天"] <= end
+            and {"收藏", "涨粉"} <= fields.keys()
+        ):
+            scores[column].append(fields["收藏"] + fields["涨粉"])
+        for intelligence_id in str(topic.get("情报编号") or "").split(","):
+            source_id = intelligence.get(intelligence_id.strip(), {}).get("信源编号")
+            if source_id in sources and work.get("编号"):
+                attributions[source_id].add(work["编号"])
+
+    lines = [
+        "## 小红书栏目与选题反馈",
+        "",
+        "| 栏目 | 发布篇数 | 有效样本 | 单篇收藏与涨粉之和的均值 |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    ranked = sorted(scores, key=lambda column: (-mean(scores[column]), column))
+    for column in ranked + sorted(column_counts.keys() - scores.keys()):
+        average = f"{mean(scores[column]):.2f}" if column in scores else "—"
+        lines.append(
+            f"| {column} | {column_counts[column]} | {len(scores[column])} | {average} |"
+        )
+    eligible = [
+        column for column in ranked if len(scores[column]) >= 3 and column != "未填写"
+    ]
+    if eligible:
+        lines.extend(
+            [
+                "",
+                f"下次选题可优先试做「{eligible[0]}」同栏目的一个新角度，再用同一观察期验证。",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "",
+                "当前没有达到 3 篇有效样本的已命名栏目。下次选题保持试验，先补齐成熟记录的收藏与涨粉。",
+            ]
+        )
+    lines.extend(["", "## 信源追溯", ""])
+    if attributions:
+        lines.extend(["| 信源 | 对应作品数 |", "| --- | ---: |"])
+        for source_id, work_ids in sorted(
+            attributions.items(), key=lambda entry: (-len(entry[1]), str(entry[0]))
+        ):
+            lines.append(
+                f"| {_cell(sources[source_id].get('名称') or source_id)} | {len(work_ids)} |"
+            )
+        lines.extend(
+            ["", "同一信源在同一作品内计一次。作品可对应多个信源，信源列用于追溯。"]
+        )
+    else:
+        lines.append("暂无能追溯到信源的作品。")
+    return lines
+
+
+def _money(value):
+    if value is None or value == "":
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() else None
+
+
+def _commercial(rows, start, end):
+    groups = defaultdict(list)
+    for row in rows:
+        paid_at = _beijing(row.get("回款日期"))
+        if paid_at and start <= paid_at < end and row.get("类型") in COMMERCIAL_TYPES:
+            groups[row["类型"]].append(row)
+    lines = [
+        "## 商业回款",
+        "",
+        "按回款日期统计。实收和成本分别汇总已填金额，括号内为填写笔数。",
+        "",
+        "| 类型 | 笔数 | 实收（元） | 成本（元） |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for category in COMMERCIAL_TYPES:
+        rows = groups[category]
+        totals = []
+        for field in ("实收", "成本"):
+            amounts = [
+                amount for row in rows if (amount := _money(row.get(field))) is not None
+            ]
+            totals.append(
+                f"{sum(amounts, Decimal(0)):.2f}（{len(amounts)}）" if amounts else "—"
+            )
+        lines.append(f"| {category} | {len(rows)} | {totals[0]} | {totals[1]} |")
+    return lines
+
+
+def report(data: dict[str, list[dict]], day: str, window: str = "7天") -> str:
+    """生成北京时间口径的周报或 30 日复盘，两种均包含近 30 天数据。"""
+    if window not in {"7天", "30天"}:
+        raise ValueError("复盘窗口须为 7天 或 30天")
+    end = datetime.combine(
+        date.fromisoformat(day) + timedelta(days=1), time.min, BEIJING
+    )
+    start = end - timedelta(days=30)
+    works = _index(data, "作品库")
+    posted = _index(data, "发布记录")
+    recent = []
+    invalid_time = 0
+    for post in posted.values():
+        if post.get("状态") != "已发布":
+            continue
+        actual = _beijing(post.get("实际时间"))
+        if actual is None:
+            invalid_time += 1
+        elif start <= actual < end:
+            recent.append((post, actual))
+
+    title = "运营周报" if window == "7天" else "运营 30 日复盘"
+    lines = [
+        f"# {title}｜{day}",
+        "",
+        f"北京时间 {start.date()} 至 {day}，按实际发布时间统计，共 {len(recent)} 篇发布记录。",
+    ]
+    if window == "7天":
+        week_start = end - timedelta(days=7)
+        lines.append(
+            f"近 7 天（{week_start.date()} 至 {day}）发布 {sum(actual >= week_start for _, actual in recent)} 篇。"
+        )
+    if invalid_time:
+        lines.append(f"另有 {invalid_time} 条已发布记录缺失有效的实际发布时间。")
+    lines.append("快照须满观察期才纳入。互动率采用同批有效记录的互动总数除以阅读总数。")
+    snapshots = _snapshots(data.get("运营快照", []))
+    lines += ["", *_platform_section(recent, snapshots, end)]
+    lines += [
+        "",
+        *_topics_section(
+            recent,
+            snapshots,
+            end,
+            works,
+            _index(data, "选题库"),
+            _index(data, "情报库"),
+            _index(data, "信源库"),
+        ),
+    ]
+
+    reserved = {
+        post.get("作品编号")
+        for post in posted.values()
+        if post.get("状态") in {"已发布", "待发布"}
+    }
+    backlog = sum(
+        work.get("状态") == "已核实"
+        and work.get("常青") is True
+        and key not in reserved
+        for key, work in works.items()
+    )
+    lines += [
+        "",
+        "## 常青备用稿",
+        "",
+        f"尚未进入发布表的已核实常青作品共 {backlog} 套。",
+    ]
+    if backlog < 5:
+        lines.append(f"库存预警：距 5 套目标还差 {5 - backlog} 套。")
+    lines += ["", *_commercial(list(_index(data, "商单").values()), start, end)]
+    return "\n".join(lines) + "\n"

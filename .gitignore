@@ -1,0 +1,11 @@
+.env*
+!.env.example
+*.db
+.venv/
+__pycache__/
+*.pyc
+runtime/
+.DS_Store
+*.log
+.pytest_cache/
+.ruff_cache/

@@ -1,0 +1,306 @@
+"""飞书多维表格与云文档适配层。"""
+
+import json
+import os
+import time
+from itertools import batched
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.request import Request, urlopen
+
+
+class FeishuError(RuntimeError):
+    """飞书配置、接口或数据结构错误。"""
+
+
+class Feishu:
+    _api = "https://open.feishu.cn/open-apis"
+    _batch_size = 100
+
+    def __init__(self):
+        names = ("FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_APP_TOKEN")
+        values = [os.environ.get(name, "").strip() for name in names]
+        missing = [name for name, value in zip(names, values) if not value]
+        if missing:
+            raise FeishuError("缺少飞书配置 " + "、".join(missing))
+        self._app_id, self._secret, app_token = values
+        self._tables_path = f"/bitable/v1/apps/{quote(app_token, safe='')}/tables"
+        self._token = ""
+        self._expires = 0.0
+        self._table_ids = None
+
+    def _request(self, method, path, body=None, *, query=None, token=None):
+        url = self._api + path
+        if query:
+            url += "?" + urlencode(query)
+        headers = {}
+        payload = None
+        if body is not None:
+            headers["Content-Type"] = "application/json; charset=utf-8"
+            payload = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        try:
+            with urlopen(
+                Request(url, data=payload, headers=headers, method=method), timeout=30
+            ) as response:
+                result = json.load(response)
+        except HTTPError as exc:
+            with exc:
+                log_id = exc.headers.get("X-Tt-Logid", "")
+                try:
+                    code = json.load(exc).get("code")
+                except (ValueError, AttributeError):
+                    code = None
+            raise FeishuError(
+                f"飞书接口 {method} {path.split('/')[-1]} HTTP {exc.code}"
+                f"（业务码 {code}，日志 ID {log_id or '无'}）"
+            ) from None
+        except (URLError, TimeoutError, OSError, ValueError):
+            raise FeishuError(
+                f"飞书接口 {method} {path.split('/')[-1]} 请求或响应异常"
+            ) from None
+        if not isinstance(result, dict) or result.get("code") != 0:
+            code = result.get("code") if isinstance(result, dict) else None
+            raise FeishuError(f"飞书接口 {method} {path.split('/')[-1]} 业务码 {code}")
+        return result
+
+    def _call(self, method, path, body=None, *, query=None):
+        now = time.monotonic()
+        if now >= self._expires:
+            auth = self._request(
+                "POST",
+                "/auth/v3/tenant_access_token/internal",
+                {"app_id": self._app_id, "app_secret": self._secret},
+            )
+            self._token = auth["tenant_access_token"]
+            self._expires = now + max(0, auth["expire"] - 60)
+        return (
+            self._request(method, path, body, query=query, token=self._token).get(
+                "data"
+            )
+            or {}
+        )
+
+    def _pages(self, path, *, page_size=100):
+        query = {"page_size": page_size}
+        seen = set()
+        while True:
+            data = self._call("GET", path, query=query)
+            yield from data.get("items") or []
+            if not data.get("has_more"):
+                return
+            token = data.get("page_token")
+            if not token or token in seen:
+                raise FeishuError("飞书分页标记缺失或重复")
+            seen.add(token)
+            query = {**query, "page_token": token}
+
+    def tables(self) -> dict[str, str]:
+        """只读列出数据表。"""
+        result = {}
+        for table in self._pages(self._tables_path):
+            name = table["name"]
+            if name in result:
+                raise FeishuError(f"飞书存在重名数据表「{name}」")
+            result[name] = table["table_id"]
+        self._table_ids = result
+        return result.copy()
+
+    def _table_path(self, table):
+        if self._table_ids is None or table not in self._table_ids:
+            self.tables()
+        if table not in self._table_ids:
+            raise FeishuError(f"飞书缺少数据表「{table}」，请先初始化")
+        return self._tables_path + "/" + quote(self._table_ids[table], safe="")
+
+    def _fields(self, table_path):
+        return {row["field_name"]: row for row in self._pages(table_path + "/fields")}
+
+    def setup(self, schema: dict[str, dict[str, int]]) -> None:
+        """补建数据表及缺少的字段，保留现有结构和数据。"""
+        for table, desired in schema.items():
+            if desired.get("编号") != 1 or not set(desired.values()) <= {1, 2, 7, 17}:
+                raise FeishuError(f"「{table}」的字段定义无效，主字段须为文本「编号」")
+        existing = self.tables()
+        for table, desired in schema.items():
+            if table not in existing:
+                time.sleep(0.25)
+                definitions = [{"field_name": "编号", "type": 1}]
+                definitions.extend(
+                    {"field_name": name, "type": kind}
+                    for name, kind in desired.items()
+                    if name != "编号"
+                )
+                created = self._call(
+                    "POST",
+                    self._tables_path,
+                    {"table": {"name": table, "fields": definitions}},
+                )
+                self._table_ids[table] = created["table_id"]
+                continue
+
+            path = self._table_path(table)
+            fields = self._fields(path)
+            if not fields.get("编号", {}).get("is_primary"):
+                raise FeishuError(
+                    f"「{table}」的主字段须为文本「编号」，请在飞书中核对"
+                )
+            for name, field in fields.items():
+                if name in desired and desired[name] != field["type"]:
+                    raise FeishuError(
+                        f"「{table}」的「{name}」字段类型不符，请在飞书中核对"
+                    )
+            for name, kind in desired.items():
+                if name not in fields:
+                    self._call(
+                        "POST", path + "/fields", {"field_name": name, "type": kind}
+                    )
+
+    def read(self, table: str) -> list[dict]:
+        path = self._table_path(table)
+        fields = self._fields(path)
+        rows = []
+        for record in self._pages(path + "/records", page_size=500):
+            row = {}
+            for name, value in (record.get("fields") or {}).items():
+                if value is None:
+                    continue
+                if fields.get(name, {}).get("type") == 1 and isinstance(value, list):
+                    value = "".join(part.get("text", "") for part in value)
+                row[name] = value
+            row["_rid"] = record["record_id"]
+            rows.append(row)
+        return rows
+
+    def write(self, table: str, rows: list[dict]) -> None:
+        if not rows:
+            return
+        path = self._table_path(table)
+        fields = self._fields(path)
+        changes = {"batch_update": [], "batch_create": []}
+        for row in rows:
+            values = {
+                name: value
+                for name, value in row.items()
+                if not name.startswith("_") and fields.get(name, {}).get("type") != 17
+            }
+            if not values:
+                continue
+            record = {"fields": values}
+            if row.get("_rid"):
+                record["record_id"] = row["_rid"]
+                changes["batch_update"].append(record)
+            else:
+                changes["batch_create"].append(record)
+        for action, records in changes.items():
+            for batch in batched(records, self._batch_size):
+                self._call("POST", f"{path}/records/{action}", {"records": list(batch)})
+
+    def form(self) -> str:
+        """创建或配置人工收件箱表单，关闭分享并返回视图 ID。"""
+        path = self._table_path("人工收件箱")
+        fields = self._fields(path)
+        shown = ("原始链接", "备注", "附件", "评测")
+        required = {*shown, "编号", "状态"}
+        if missing := required - fields.keys():
+            raise FeishuError("人工收件箱缺少字段 " + "、".join(sorted(missing)))
+        views_path = path + "/views"
+        name = "人工收件箱填报"
+        view = next(
+            (
+                item
+                for item in self._pages(views_path)
+                if item["view_type"] == "form" and item["view_name"] == name
+            ),
+            None,
+        )
+        if view is None:
+            view = self._call(
+                "POST", views_path, {"view_name": name, "view_type": "form"}
+            )["view"]
+        view_id = view["view_id"]
+        form_path = f"{path}/forms/{view_id}"
+        self._call("PATCH", form_path, {"shared": False})
+        for field, definition in fields.items():
+            if field not in shown and definition["type"] in {1, 2, 7, 17}:
+                self._call(
+                    "PATCH",
+                    f"{form_path}/fields/{definition['field_id']}",
+                    {"visible": False},
+                )
+        previous = ""
+        for field in shown:
+            field_id = fields[field]["field_id"]
+            self._call(
+                "PATCH",
+                f"{form_path}/fields/{field_id}",
+                {"visible": True, **({"pre_field_id": previous} if previous else {})},
+            )
+            previous = field_id
+        return view_id
+
+    def doc(self, title: str, body: str) -> str:
+        """创建纯文本文档并返回需经飞书授权才能打开的链接。"""
+        origin = os.environ.get("FEISHU_DOC_ORIGIN", "").rstrip("/")
+        if origin:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme != "https"
+                or not parsed.netloc.endswith(".feishu.cn")
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or parsed.username
+            ):
+                raise FeishuError("FEISHU_DOC_ORIGIN 须为 https://企业域名.feishu.cn")
+        data = {"title": title}
+        if folder := os.environ.get("FEISHU_DOC_FOLDER_TOKEN", "").strip():
+            data["folder_token"] = folder
+        path = "/docx/v1/documents"
+        document = self._call("POST", path, data)["document"]
+        document_id = document["document_id"]
+        chunks = (
+            line[start : start + 1000]
+            for line in (body.split("\n") if body else [])
+            for start in range(0, max(1, len(line)), 1000)
+        )
+        try:
+            index = 0
+            for batch in batched(chunks, 50):
+                if index:
+                    time.sleep(0.35)
+                blocks = [
+                    {
+                        "block_type": 2,
+                        "text": {
+                            "elements": [{"text_run": {"content": chunk}}]
+                            if chunk
+                            else []
+                        },
+                    }
+                    for chunk in batch
+                ]
+                self._call(
+                    "POST",
+                    f"{path}/{document_id}/blocks/{document_id}/children",
+                    {"index": index, "children": blocks},
+                )
+                index += len(blocks)
+            if origin:
+                return f"{origin}/docx/{document_id}"
+            metadata = self._call(
+                "POST",
+                "/drive/v1/metas/batch_query",
+                {
+                    "request_docs": [{"doc_token": document_id, "doc_type": "docx"}],
+                    "with_url": True,
+                },
+            )
+            if metadata.get("metas") and metadata["metas"][0].get("url"):
+                return metadata["metas"][0]["url"]
+            raise FeishuError("飞书未返回文档链接")
+        except FeishuError as exc:
+            raise FeishuError(
+                f"已创建飞书文档 {document_id}，后续步骤失败。{exc}"
+            ) from None

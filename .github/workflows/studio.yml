@@ -1,0 +1,42 @@
+name: 黄毛编辑部
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 初次使用按顺序执行 check、check-write、init、form、cycle
+        type: choice
+        required: true
+        default: check
+        options: [check, check-write, init, form, cycle, board, review]
+  schedule:
+    - cron: '23 */2 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: hm-feishu-writer
+  cancel-in-progress: false
+jobs:
+  studio:
+    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: 运行飞书任务
+        env:
+          ACTION: ${{ inputs.job || 'cycle' }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
+        run: |
+          case "$ACTION" in
+            check|check-write|init|form|cycle) python -m hm --online "$ACTION" ;;
+            board|review) python -m hm --online "$ACTION" > /dev/null ;;
+            *) exit 2 ;;
+          esac

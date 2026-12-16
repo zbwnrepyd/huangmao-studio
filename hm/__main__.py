@@ -1,0 +1,196 @@
+"""运行 python -m hm --help 查看命令。"""
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import intake as ingest
+from . import work
+from .feishu import Feishu
+from .store import SCHEMA, Store, uid
+
+
+def cli():
+    p = argparse.ArgumentParser(description="黄毛 Benchmark × AI Startups 编辑部")
+    p.add_argument(
+        "--online", action="store_true", help="显式使用飞书，也可设置 HM_MODE=feishu"
+    )
+    cmds = p.add_subparsers(dest="cmd", required=True)
+    for cmd in (
+        "init",
+        "form",
+        "check",
+        "check-write",
+        "demo",
+        "manual",
+        "board",
+        "cycle",
+        "schema",
+    ):
+        cmds.add_parser(cmd)
+    c = cmds.add_parser("collect")
+    c.add_argument("--only")
+    c.add_argument("--force", action="store_true")
+    c = cmds.add_parser("inbox")
+    for k in ("url", "note", "benchmark"):
+        c.add_argument("--" + k, default="")
+    for k in ("draft", "brief", "propose"):
+        c = cmds.add_parser(k)
+        if k != "propose":
+            c.add_argument("topic" if k == "draft" else "--topic")
+            c.add_argument("--platform", choices=["小红书", "公众号"], default="小红书")
+        if k != "brief":
+            opt = c.add_mutually_exclusive_group()
+            opt.add_argument("--file", type=Path)
+            opt.add_argument("--ai", action="store_true")
+    for k in ("select", "approve", "schedule", "published", "doc", "export", "preview"):
+        c = cmds.add_parser(k)
+        c.add_argument("id")
+        if k == "approve":
+            c.add_argument(
+                "--verified",
+                action="store_true",
+                required=True,
+                help="人工已核过数字、原文、五问、商业和生成内容标识",
+            )
+        if k == "schedule":
+            c.add_argument("account")
+            c.add_argument("at")
+        if k == "published":
+            c.add_argument("url")
+            c.add_argument("--at")
+    c = cmds.add_parser("review")
+    c.add_argument("--csv", type=Path)
+    c.add_argument("--day", default=ingest.now()[:10])
+    c.add_argument("--window", choices=["7天", "30天"], default="7天")
+    c = cmds.add_parser("list")
+    c.add_argument("table", choices=list(SCHEMA))
+    return p.parse_args()
+
+
+def dump(data):
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def main():
+    a = cli()
+    cmd = a.cmd
+    if cmd == "demo":
+        from .demo import run
+
+        run()
+        return
+    if cmd == "schema":
+        dump(SCHEMA)
+        return
+    online = a.online or os.getenv("HM_MODE") == "feishu"
+    if cmd in ("check", "check-write", "form", "doc") and not online:
+        raise ValueError("飞书命令需要 --online 或 HM_MODE=feishu")
+    api = Feishu() if online else None
+    root = Path("runtime") / ("feishu" if online else "local")
+    db = Store(remote=api) if online else Store(root / "data.json")
+    day = ingest.now()[:10]
+    failed = []
+    if cmd == "check":
+        print("已通过应用凭证读取数据表，数量", len(api.tables()))
+        return
+    if cmd == "check-write":
+        api.setup({"工作台": SCHEMA["工作台"]})
+        stamp = ingest.now()
+        db.put("工作台", "connection", 日期=day, 今日安排="连接自检 " + stamp)
+        db.save()
+        if db.require("工作台", "connection")["今日安排"] != "连接自检 " + stamp:
+            raise RuntimeError("写入后未能回读")
+        print("应用已写入并回读工作台连接记录")
+        return
+    if cmd == "init":
+        if api:
+            api.setup(SCHEMA)
+        ingest.seed(db)
+        print("已初始化", "飞书" if online else "本地", len(SCHEMA), "张表的结构")
+    elif cmd == "form":
+        print("表单已就绪", api.form())
+        return
+    elif cmd == "inbox":
+        if not (a.note or a.url):
+            raise ValueError("至少提供 --url 或 --note")
+        if a.url:
+            ingest.canonical(a.url)
+        print(
+            db.put(
+                "人工收件箱",
+                uid("M", a.url, a.note, a.benchmark),
+                原始链接=a.url,
+                备注=a.note,
+                评测=a.benchmark,
+            )
+        )
+        ingest.manual(db)
+    elif cmd == "manual":
+        print("处理人工记录", ingest.manual(db))
+    elif cmd in ("cycle", "collect"):
+        failed = ingest.collect(
+            db, getattr(a, "force", False), getattr(a, "only", None)
+        )
+        db.save()
+        if cmd == "cycle":
+            print("生成选题数", len(work.propose(db)))
+            work.recap(db, day)
+            work.board(db, day)
+    elif cmd == "brief":
+        dump(work.brief(db, a.topic, a.platform))
+        return
+    elif cmd in ("propose", "draft"):
+        data = json.loads(a.file.read_text("utf-8-sig")) if a.file else None
+        if cmd == "draft":
+            print(work.draft(db, a.topic, a.platform, data, a.ai))
+        else:
+            dump(work.propose(db, data, a.ai))
+    elif cmd == "select":
+        if db.require("选题库", a.id)["状态"] != "待处理":
+            raise ValueError("需要待处理选题")
+        db.put("选题库", a.id, 状态="已选")
+    elif cmd == "approve":
+        print(work.approve(db, a.id))
+    elif cmd in ("export", "preview"):
+        print(work.export(db, a.id, root, preview=cmd == "preview"))
+        return
+    elif cmd == "doc":
+        w = db.require("作品库", a.id)
+        if w.get("文档链接"):
+            print("已有文档，请在作品库查看")
+            return
+        url = api.doc(w["标题"], w["正文"] + "\n资料来源\n" + w["出处"])
+        db.put("作品库", a.id, 文档链接=url)
+    elif cmd == "schedule":
+        print(work.schedule(db, a.id, a.account, a.at))
+    elif cmd == "published":
+        work.published(db, a.id, a.url, a.at)
+    elif cmd == "review":
+        result = work.recap(db, a.day, a.window, a.csv)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / f"{a.day}-{a.window}.md").write_text(result, encoding="utf8")
+        print(result)
+    elif cmd == "list":
+        dump(
+            [
+                {k: v for k, v in r.items() if not k.startswith("_") and k != "附件"}
+                for r in db.rows(a.table)
+            ]
+        )
+        return
+    elif cmd == "board":
+        print(work.board(db, day))
+    db.save()
+    if failed:
+        raise RuntimeError("其余结果已保留，失败信源 " + ",".join(failed))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, RuntimeError, KeyError) as e:
+        print("运行未完成", str(e), file=sys.stderr)
+        sys.exit(1)

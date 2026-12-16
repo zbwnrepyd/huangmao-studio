@@ -1,0 +1,7 @@
+[
+  {"id":"swe-verified","name":"SWE-bench Verified 官方榜单","kind":"swe_bench","url":"https://raw.githubusercontent.com/SWE-bench/swe-bench.github.io/master/data/leaderboards.json","benchmark":"SWE-bench","enabled":true,"interval":12},
+  {"id":"metr-horizon","name":"METR 时间跨度历史跑分","kind":"metr_horizon","url":"https://metr.org/assets/benchmark_results_1_1.yaml","benchmark":"METR 时间跨度","enabled":true,"interval":24},
+  {"id":"metr-blog","name":"METR 研究动态","kind":"rss","url":"https://metr.org/feed.xml","benchmark":"","enabled":true,"interval":6},
+  {"id":"deepmind-blog","name":"Google DeepMind 博客","kind":"rss","url":"https://deepmind.google/blog/rss.xml","benchmark":"","enabled":true,"interval":6},
+  {"id":"simon-willison","name":"Simon Willison 独立观点","kind":"rss_opinion","url":"https://simonwillison.net/atom/everything/","benchmark":"","enabled":true,"interval":6}
+]

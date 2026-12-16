@@ -1,0 +1,94 @@
+name: 单篇编辑与排期
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        type: choice
+        description: 人工选题、选稿、核实和发布登记
+        required: true
+        options: [select, draft, preview, approve, export, schedule, published, doc]
+      id:
+        description: select 和 draft 填选题编号，published 填发布编号，其他填作品编号
+        required: true
+        type: string
+      account:
+        type: choice
+        description: xhs 小红书，wx 公众号，mirror 同步小红书
+        options: [xhs, wx, mirror]
+      at:
+        type: string
+        description: 排期必填北京时间 YYYY-MM-DD HH:mm，发布登记留空取当前时间
+      link:
+        type: string
+        description: published 填已发表的公开链接
+      verified:
+        description: approve 时确认已人工核查来源、数字、五问、合作和生成内容标识
+        type: boolean
+        default: false
+      ai:
+        description: draft 时可选向已配置的模型服务发送公开资料，可能产生费用
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: hm-feishu-writer
+  cancel-in-progress: false
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - if: inputs.task == 'preview' || inputs.task == 'export'
+        run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+      - name: 执行所选操作
+        env:
+          HM_MODE: feishu
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
+          FEISHU_DOC_ORIGIN: ${{ secrets.FEISHU_DOC_ORIGIN }}
+          FEISHU_DOC_FOLDER_TOKEN: ${{ secrets.FEISHU_DOC_FOLDER_TOKEN }}
+          EDITOR_API_KEY: ${{ inputs.ai && secrets.EDITOR_API_KEY || '' }}
+          EDITOR_BASE_URL: ${{ vars.EDITOR_BASE_URL || 'https://api.openai.com/v1' }}
+          EDITOR_MODEL: ${{ vars.EDITOR_MODEL }}
+          TASK: ${{ inputs.task }}
+          ID: ${{ inputs.id }}
+          ACCOUNT: ${{ inputs.account }}
+          AT: ${{ inputs.at }}
+          LINK: ${{ inputs.link }}
+          VERIFIED: ${{ inputs.verified }}
+          AI: ${{ inputs.ai }}
+        run: |
+          case "$TASK" in
+            select|preview|export|doc) python -m hm "$TASK" "$ID" ;;
+            draft)
+              platform=小红书
+              if [[ "$ACCOUNT" == wx ]]; then platform=公众号; fi
+              opts=()
+              if [[ "$AI" == true ]]; then opts+=(--ai); fi
+              python -m hm draft "$ID" --platform "$platform" "${opts[@]}" ;;
+            approve)
+              [[ "$VERIFIED" == true ]] || { echo '需人工核实'; exit 1; }
+              python -m hm approve "$ID" --verified ;;
+            schedule) python -m hm schedule "$ID" "$ACCOUNT" "$AT" ;;
+            published)
+              opts=()
+              if [[ -n "$AT" ]]; then opts+=(--at "$AT"); fi
+              python -m hm published "$ID" "$LINK" "${opts[@]}" ;;
+            *) exit 2 ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        if: inputs.task == 'preview' || inputs.task == 'export'
+        with:
+          name: editorial-output
+          path: runtime/feishu/
+          retention-days: 3
+          if-no-files-found: error
