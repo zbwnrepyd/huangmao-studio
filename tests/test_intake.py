@@ -69,3 +69,26 @@ def test_manual_link_preserved_without_external_ai():
     b = work.brief(d)
     assert b["待补资料"] and not editor._public_items(b["items"])
     assert work.propose(d) == []
+
+
+def test_fact_import_preview_and_approval_lock(tmp_path):
+    from hm import demo
+
+    demo.run(tmp_path)
+    db = Store(tmp_path / "演示数据.json")
+    w = db.rows("作品库")[0]
+    tid = w["选题编号"]
+    iid = db.require("选题库", tid)["情报编号"]
+    db.put("情报库", iid, 摘要="两套系统各得 8 分。")
+    draft = {k: w[k] for k in editor.DRAFT_FIELDS}
+    draft["facts"] = [
+        dict(情报编号=iid, 结论="各得 8 分", 原文摘录="两套系统各得 8 分。")
+    ]
+    wid = work.draft(db, tid, "公众号", draft)
+    folder = work.export(db, wid, tmp_path, preview=True)
+    assert "两套系统各得 8 分" in (folder / "核稿.md").read_text()
+    work.approve(db, wid)
+    work.checked(db, wid)
+    db.put("作品库", wid, 事实依据="[]")
+    with pytest.raises(ValueError, match="重新审核"):
+        work.checked(db, wid)

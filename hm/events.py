@@ -198,13 +198,21 @@ def group(rows):
     for i in order:
         row, _ = entry = entries[i]
         existing = _value(row, "事件编号")
-        key = (_normal(_value(row, "评测")), _value(row, "跑分编号"))
+        bench = _normal(_value(row, "评测"))
+        key = (
+            bench or _url(_value(row, "原始链接")) or row.get("编号"),
+            _value(row, "跑分编号"),
+        )
         bucket = by_key.setdefault(key, {})
-        compatible = [
-            event
-            for event, members in bucket.items()
-            if all(_same_event(entry, member) for member in members)
-        ]
+        compatible = (
+            []
+            if existing and existing not in groups
+            else [
+                event
+                for event, members in bucket.items()
+                if all(_same_event(entry, member) for member in members)
+            ]
+        )
         if existing and (existing not in groups or existing in compatible):
             event = existing
         elif len(compatible) == 1:

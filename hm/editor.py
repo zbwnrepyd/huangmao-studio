@@ -55,7 +55,7 @@ def _topic(row):
     description = f"{title} {_value(row, '类型')} {_value(row, '摘要')} {_value(row, '备注')}".lower()
     comparison = bool(
         re.search(
-            r"对比|超过|修订|新增|comparison|versus|反超|领先|\bvs\.?|outperform|compared|versus|第[一二三123]名",
+            r"对比|超过|修订|新增|comparison|versus|反超|领先|\bvs\.?|outperform|compared|第[一二三123]名",
             description,
             re.I,
         )
