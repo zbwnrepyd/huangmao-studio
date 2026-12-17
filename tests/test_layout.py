@@ -163,3 +163,22 @@ def test_cycle_does_not_poll_archives(monkeypatch):
     api.reads.clear()
     desk.today(Store(remote=layout.Remote(api)))
     assert set(api.reads) == {layout.NAMES[x] for x in ("情报库", "选题库")}
+
+
+def test_upgrade_without_archives_keeps_only_active_schema():
+    api, _ = migrated()
+    for name in layout.ARCHIVE.values():
+        api.data.pop(name)
+        api.ids.pop(name)
+    original = api.tables()
+    layout.migrate(api)
+    db = Store(remote=layout.Remote(api))
+    intake.seed(db)
+    db.save()
+    assert api.tables() == original
+    assert set(api.tables()) == set(layout.PHYSICAL)
+    assert len(db.rows("账号库")) == 3
+    assert not db.rows("作品库")
+    assert not db.rows("运营快照")
+    assert not db.rows("复盘")
+    assert set(api.reads) <= layout.PHYSICAL.keys()

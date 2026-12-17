@@ -85,7 +85,7 @@ class Remote:
             )
         table = PARENT.get(name, name)
         if table not in NAMES:
-            raise ValueError("该表已封存，请从飞书历史表查看")
+            raise ValueError("该表已停用，当前工作室不再读取此表")
         if name not in TYPES:
             return self.api.read(NAMES[table])
         return [
