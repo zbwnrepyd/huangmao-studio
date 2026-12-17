@@ -1,8 +1,5 @@
 name: 黄毛编辑部
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -20,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'dec187fa7f2eb3dc7d539b5ba660d9284c4ee002')
+    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -33,7 +30,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ github.event_name == 'push' && 'flash-setup' || inputs.job || 'cycle' }}
+          ACTION: ${{ inputs.job || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
@@ -68,30 +65,6 @@ jobs:
           PY
           }
           case "$ACTION" in
-            flash-setup)
-              python - <<'PYTHON'
-          from hm import flash, intake, reading
-          from hm.feishu import Feishu
-          from hm.store import SCHEMA, Store
-          from datetime import date
-          api = Feishu()
-          schema = {k:SCHEMA[k] for k in ("工作台","情报库","选题库")}
-          if not schema.keys() <= api.tables().keys():
-              raise SystemExit("找不到已有表")
-          api.setup(schema)
-          db = Store(remote=api)
-          expected = reading.refresh(db)
-          db.save()
-          for table,fields in schema.items():
-              assert fields.keys() <= api._fields(api._table_path(table)).keys()
-          state = flash._read(db.require("工作台",flash.LEDGER),date.fromisoformat(intake.now()[:10]))
-          db.require("工作台",flash.LEDGER+"-guard")
-          count=sum(bool(row.get("手机速读") and row.get("阅读中")) for row in db.rows("情报库"))
-          assert count==expected
-          print("手机速读回读成功", count)
-          print("Flash 字段和账本回读成功，今日已占次数",state["count"])
-          PYTHON
-              python -m hm --online views ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
