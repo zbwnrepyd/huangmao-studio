@@ -1,5 +1,8 @@
 name: 黄毛编辑部
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '1c690acf8dbcdea262b296406466aa058fc35867' && github.run_attempt == 1)
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -30,7 +33,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ inputs.job || 'cycle' }}
+          ACTION: ${{ github.event_name == 'push' && 'layout' || inputs.job || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
@@ -65,6 +68,21 @@ jobs:
           PY
           }
           case "$ACTION" in
+            layout)
+              python -u - <<'PYTHON'
+          from hm.feishu import Feishu
+          from hm.store import SCHEMA
+          api=Feishu()
+          tabs=api.tables()
+          print("CHECK managed",len(tabs.keys() & SCHEMA.keys()),"other",len(tabs.keys()-SCHEMA.keys()))
+          for t in SCHEMA:
+              if t not in tabs: continue
+              rows=api.read(t)
+              print("CHECK",t,len(rows),"无编号",sum(not r.get('编号') for r in rows),"附件",sum(bool(r.get('附件')) for r in rows),"自建列",len(api._fields(api._table_path(t)).keys()-SCHEMA[t].keys()))
+              if t in ('选题库','作品库','发布记录','人工收件箱'):
+                  print("CHECK",t,"稿件",sum(bool(r.get("当前稿件")) for r in rows),"核实",sum(bool(r.get("已核实") or r.get("审核指纹")) for r in rows))
+          PYTHON
+              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
