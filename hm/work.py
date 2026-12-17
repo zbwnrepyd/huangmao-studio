@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import editor, review, evidence, cloud, columns, desk
 from .intake import CN, canonical, now
-from .store import QUESTIONS, uid
+from .store import QUESTIONS, uid, Store
 
 
 def ids(value):
@@ -159,6 +159,30 @@ def draft(db, topic, platform, copy=None, ai=False):
     return key
 
 
+def proof(db, topic, platform, copy, root):
+    """以已确认的制作方案在内存中试排本地稿，不更新表或已关联云文档。"""
+    t = db.require("选题库", topic)
+    if not t.get("制作模式"):
+        raise ValueError("请先确认制作方案")
+    scratch = Store()
+    scratch.data["选题库"] = {topic: {**t, "云稿链接": ""}}
+    scratch.data["知识库"] = {r["编号"]: r for r in db.rows("知识库")}
+    for key in ids(t["情报编号"]):
+        item = db.require("情报库", key)
+        scratch.data.setdefault("情报库", {})[key] = item
+        if score := item.get("跑分编号"):
+            scratch.data.setdefault("跑分档案", {})[score] = db.require(
+                "跑分档案", score
+            )
+    key = draft(scratch, topic, platform, copy)
+    folder = export(scratch, key, root, preview=True)
+    w = scratch.require("作品库", key)
+    (folder / "云稿底稿.md").write_text(
+        w["标题"] + "\n\n" + cloud.document_body(w), encoding="utf8"
+    )
+    return folder
+
+
 def document_url(w, t):
     if t.get("当前稿件") == w.get("编号") and t.get("云稿链接"):
         return t["云稿链接"]
@@ -234,6 +258,7 @@ def checked(db, key):
     w, t, sig = content(db, key)
     if (
         t.get("状态") == "弃用"
+        or (t.get("制作模式") and t.get("当前稿件") != key)
         or not t.get("已核实")
         or w.get("状态") != "已核实"
         or sig != w.get("审核指纹")

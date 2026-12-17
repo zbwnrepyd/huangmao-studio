@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '3ee3ba5e7ffc7f4b0cd998f3f816f1121fc6bbea')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'f12a7417848f6597cc37e059f5b7549fe423643d')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -33,7 +33,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ github.event_name == 'push' && 'upgrade' || inputs.job || 'cycle' }}
+          ACTION: ${{ github.event_name == 'push' && 'stock' || inputs.job || 'cycle' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
@@ -67,6 +67,41 @@ jobs:
           PY
           }
           case "$ACTION" in
+            stock)
+              python - <<'PY'
+          from hm.feishu import Feishu, FeishuError
+          from hm.views import _properties, _SPECS, _api_error
+          import json
+          api=Feishu()
+          path=api._table_path('选题库')
+          fields=api._fields(path)
+          name='存稿库'
+          prop=_properties(fields,*_SPECS['选题库'][name])
+          views=path+'/views'
+          row,=[r for r in api._pages(views) if r['view_name']==name]
+          path=views+'/'+row['view_id']
+          view=api._call("GET",path)["view"]
+          old=view.get("property") or {}
+          if view["view_type"]!="grid" or old.get("hidden_fields") or (old.get("filter_info") or {}).get("conditions"):
+              raise SystemExit("保留已有设置")
+          cond=prop["filter_info"]["conditions"][0]
+          for value in ([True],["1"],[1],True,["True"]):
+              cond["value"]=json.dumps(value)
+              try:
+                  api._call('PATCH',path,{'property':prop})
+              except FeishuError as exc:
+                  print('筛选值',json.dumps(value),_api_error(exc))
+                  if "1254001" not in str(exc):
+                      raise SystemExit("未更新")
+                  continue
+              read=api._call('GET',path)['view']['property']
+              actual,=read["filter_info"]["conditions"]
+              print("存稿库回读",json.dumps(value), actual["value"],actual["operator"],cond["field_id"]==actual["field_id"],set(read["hidden_fields"])==set(prop["hidden_fields"]))
+              break
+          else:
+              raise SystemExit("筛选条件失败")
+          PY
+              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"

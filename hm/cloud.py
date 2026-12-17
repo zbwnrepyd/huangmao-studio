@@ -6,6 +6,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from .feishu import FeishuError
+from .store import QUESTIONS
 
 
 def _document_id(url):
@@ -64,15 +65,41 @@ def read(api, url):
     return {"标题": title, "正文": body, "版本": str(revision)}
 
 
+def document_body(work):
+    """可手动粘贴到飞书的正文、五问和出处。"""
+    answers = "\n".join(f"{q}：{work[q]}" for q in QUESTIONS)
+    return f"{work['正文']}\n\n【黄毛五问】\n{answers}\n\n资料来源\n{work['出处']}"
+
+
 def apply(work, snapshot):
     """Use the document as the source of title, body and any sources section."""
     body = snapshot["正文"]
-    sections = list(re.finditer(r"(?m)^[ \t]*(?:#{1,6}[ \t]+)?资料来源[ \t]*\r?$", body))
+    sections = list(
+        re.finditer(r"(?m)^[ \t]*(?:#{1,6}[ \t]+)?资料来源[ \t]*\r?$", body)
+    )
     updated = {**work, "标题": snapshot["标题"], "正文": body}
     if sections:
         heading = sections[-1]
-        updated["正文"] = body[:heading.start()].removesuffix("\n").removesuffix("\r")
-        updated["出处"] = body[heading.end():].strip()
+        updated["正文"] = body[: heading.start()].removesuffix("\n").removesuffix("\r")
+        updated["出处"] = body[heading.end() :].strip()
+    parts = re.split(r"(?m)^[ \t]*【黄毛五问】[ \t]*\r?$", updated["正文"])
+    if len(parts) > 1:
+        lines = "\n".join(parts[1:]).strip()
+        matches = list(
+            re.finditer(r"(?m)^[ \t]*(" + "|".join(QUESTIONS) + r")[：:]", lines)
+        )
+        if (
+            len(parts) != 2
+            or [m[1] for m in matches] != QUESTIONS
+            or matches[0].start()
+        ):
+            raise ValueError("请核对云稿的黄毛五问，按模板顺序完整填写")
+        updated["正文"] = parts[0].rstrip()
+        for i, m in enumerate(matches):
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(lines)
+            updated[m[1]] = lines[m.end() : end].strip()
+            if not updated[m[1]]:
+                raise ValueError("云稿的黄毛五问有空缺")
     return updated
 
 
@@ -93,7 +120,7 @@ def save(root, key, snapshot):
             delete=False,
         ) as file:
             path = Path(file.name)
-            file.write(f'# {snapshot["标题"]}\n\n{snapshot["正文"]}')
+            file.write(f"# {snapshot['标题']}\n\n{snapshot['正文']}")
     except BaseException:
         if path is not None:
             path.unlink(missing_ok=True)

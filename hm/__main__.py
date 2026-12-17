@@ -41,6 +41,10 @@ def cli():
     c.add_argument("--platform", choices=["小红书", "公众号"], required=True)
     c.add_argument("--column", required=True)
     c.add_argument("--account", choices=["xhs", "wx", "mirror"])
+    c = cmds.add_parser("proof")
+    c.add_argument("id")
+    c.add_argument("--platform", choices=["小红书", "公众号"], required=True)
+    c.add_argument("--file", type=Path, required=True)
     c = cmds.add_parser("decide")
     c.add_argument("id")
     c.add_argument("--file", type=Path, required=True)
@@ -183,6 +187,13 @@ def main():
         snap = cloud.read(api, url)
         print("云端版本", snap["版本"], "本地副本", cloud.save(root, a.id, snap))
         return
+    if cmd == "proof":
+        print(
+            work.proof(
+                db, a.id, a.platform, json.loads(a.file.read_text("utf-8-sig")), root
+            )
+        )
+        return
     if cmd == "decide":
         print(desk.decide(db, a.id, json.loads(a.file.read_text("utf-8-sig"))))
     elif cmd == "derive":
@@ -275,7 +286,7 @@ def main():
         if work.document_url(w, t):
             print("已有文档，请在作品库查看")
             return
-        url = api.doc(w["标题"], w["正文"] + "\n资料来源\n" + w["出处"])
+        url = api.doc(w["标题"], cloud.document_body(w))
         db.put("作品库", a.id, 文档链接=url)
         if t.get("当前稿件") == a.id:
             db.put("选题库", t["编号"], 云稿链接=url)

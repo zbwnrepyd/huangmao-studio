@@ -121,3 +121,25 @@ def test_disabled_and_missing_decisions():
     desk.upgrade(db)
     assert not db.changes
     assert "黄毛实测" not in columns.active(db, "小红书")
+
+
+def test_local_proof_never_writes_or_reads_cloud_doc(tmp_path):
+    db, t = ready(MemoryRemote())
+    desk.decide(db, t, decision("快速", "小红书", "黄毛实测"))
+    db.put("选题库", t, 云稿链接="https://demo.feishu.cn/docx/example")
+    db.save()
+    before = dict(db.require("选题库", t))
+    folder = work.proof(db, t, "小红书", copy(), tmp_path)
+    assert len(list(folder.glob("*.png"))) == 6
+    assert not db.changes and not db.rows("作品库")
+    assert db.require("选题库", t) == before
+    title, body = (folder / "云稿底稿.md").read_text().split("\n\n", 1)
+    assert cloud.apply({}, {"标题": title, "正文": body}) == {
+        k: v for k, v in copy().items() if k != "备选标题"
+    }
+    revised = body.replace("测什么：有待进一步验证", "测什么：改了第一问")
+    assert (
+        cloud.apply(copy(), {"标题": title, "正文": revised})["测什么"] == "改了第一问"
+    )
+    with pytest.raises(ValueError, match="五问"):
+        cloud.apply(copy(), {"标题": title, "正文": body.replace("测什么：", "")})
