@@ -13,6 +13,13 @@ CN = timezone(timedelta(hours=8))
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def score_limit(sid):
+    return {
+        "metr-horizon": "人类专家任务耗时对应的成功概率，不能解释为模型连续自主工作的时长。",
+        "swe-verified": "仅反映给定测试集、代理和工具条件下的解决率，不能直接换算为日常开发效率或人力替代率。",
+    }.get(sid)
+
+
 def now():
     return datetime.now(CN).isoformat(timespec="seconds")
 
@@ -196,6 +203,8 @@ def batch(db, source, articles, scores, stamp):
             continue
         last = old.get("编号", "")
         key = uid("B", sid, identity, last, [s.get(k) for k in compare])
+        if score_limit(sid) and not s.get("不可推导边界"):
+            s = {**s, "不可推导边界": score_limit(sid)}
         db.put("跑分档案", key, **s, 信源编号=sid, 采集时间=stamp, 上次编号=last)
         delta += 1
         if baseline or same:

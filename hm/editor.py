@@ -214,12 +214,15 @@ def _ask(prompt, data):
         return None
 
 
-def _valid_topic(topic, ids):
-    if not isinstance(topic, dict) or set(topic) != set(TOPIC_FIELDS):
+def _valid_topic(topic, ids, extra_columns=()):
+    if not isinstance(topic, dict):
+        return False
+    topic = {"栏目": "", **topic}
+    if set(topic) != set(TOPIC_FIELDS) or not isinstance(topic["栏目"], str):
         return False
     if any(
         not isinstance(topic[key], str) or not topic[key].strip()
-        for key in ("题目", "评测", "情报编号", "栏目", "理由")
+        for key in ("题目", "评测", "情报编号", "理由")
     ):
         return False
     references = {identifier.strip() for identifier in topic["情报编号"].split(",")}
@@ -229,9 +232,10 @@ def _valid_topic(topic, ids):
     if any(type(score) is not int or not 1 <= score <= 3 for score in scores):
         return False
     column = topic["栏目"]
-    return (column in SHORT_COLUMNS and sum(scores) >= 6) or (
-        column in LONG_COLUMNS and sum(scores) >= 7
-    )
+    return (
+        (not column or column in SHORT_COLUMNS or column in extra_columns)
+        and sum(scores) >= 6
+    ) or (column in LONG_COLUMNS and sum(scores) >= 7)
 
 
 def shortlist(items, feedback=""):

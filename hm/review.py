@@ -171,7 +171,7 @@ def _topics_section(posts, snapshots, end, works, topics, intelligence, sources)
     for post, actual in posts:
         work = works.get(post.get("作品编号"), {})
         topic = topics.get(work.get("选题编号"), {})
-        column = _cell(topic.get("栏目"))
+        column = _cell(work.get("栏目") or topic.get("栏目"))
         if post.get("平台") == "小红书":
             column_counts[column] += 1
         fields = snapshots.get((post["编号"], "7天"), {})

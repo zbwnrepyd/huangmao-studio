@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import editor, review, evidence
+from . import editor, review, evidence, cloud, columns, desk
 from .intake import CN, canonical, now
 from .store import QUESTIONS, uid
 
@@ -52,7 +52,8 @@ def brief(db, topic=None, platform="小红书"):
 
 def propose(db, pitches=None, ai=False):
     b = brief(db)
-    if pitches is None:
+    automatic = pitches is None
+    if automatic:
         used = sum(x.get("创建时间", "")[:10] == now()[:10] for x in db.rows("选题库"))
         if used >= 5:
             return []
@@ -61,15 +62,27 @@ def propose(db, pitches=None, ai=False):
         raise ValueError("需要不超过五条的选题数组")
     valid = {r["编号"] for r in db.rows("情报库")}
     keys = []
-    for p in pitches:
-        if not editor._valid_topic(p, valid):
+    for value in pitches:
+        if not isinstance(value, dict):
+            raise ValueError("请检查提案格式")
+        p = dict(value)
+        angle = p.pop("黄毛切入角度", "")
+        if not isinstance(angle, str) or not editor._valid_topic(p, valid):
             raise ValueError("选题未通过校验，请核对栏目、评测、情报编号和 HKR")
+        suggestion = p.pop("栏目", "")
+        if suggestion:
+            p["建议栏目"] = suggestion
+            if not automatic:
+                p["栏目"] = suggestion
+        if angle:
+            p["黄毛切入角度"] = angle
         key = uid("T", p["题目"], sorted(ids(p["情报编号"])))
         if not db.get("选题库", key):
             db.put(
                 "选题库",
                 key,
                 **p,
+                下一步="选择切入角度",
                 总分=sum(p[k] for k in "HKR"),
                 状态="待处理",
                 已核实=False,
@@ -92,6 +105,21 @@ def draft(db, topic, platform, copy=None, ai=False):
         7 if platform == "公众号" else 6
     ):
         raise ValueError("此平台的 HKR 分数不达标")
+    if db.remote and not t.get("制作模式"):
+        raise ValueError("请先确认选材、观点和大纲，使用 decide 记录制作方案")
+    if t.get("制作模式"):
+        if t.get("状态") == "已发布":
+            raise ValueError("请从已发布稿件衍生新选题")
+        if platform != t.get("平台"):
+            raise ValueError("平台与已确认方案不符，跨平台请从母稿衍生")
+        if ai:
+            raise ValueError("请在本地按已确认的方案写作，使用 --file 导入")
+        selected = columns.load(db, t["栏目"], platform, desk.account_for(platform))
+        if (
+            t.get("栏目指纹") != uid("C", selected["规范"])
+            or t.get("栏目版本") != selected["版本"]
+        ):
+            raise ValueError("栏目规范有变化，请重新确认制作方案")
     if copy is None:
         copy = editor.draft(t, b["items"], platform, ai)
     if not isinstance(copy, dict):
@@ -102,6 +130,9 @@ def draft(db, topic, platform, copy=None, ai=False):
         raise ValueError("检查标题、两行备选标题、评测名、五问、正文、出处和字数")
     if facts:
         copy["事实依据"] = facts
+    for field in ("栏目", "栏目版本", "栏目指纹", "制作模式", "关联母稿"):
+        if t.get(field):
+            copy[field] = t[field]
     key = uid("W", topic, platform, copy)
     if not db.get("作品库", key):
         db.put(
@@ -109,29 +140,61 @@ def draft(db, topic, platform, copy=None, ai=False):
             key,
             选题编号=topic,
             平台=platform,
+            常青=bool(t.get("常青")),
             **copy,
             状态="待审核",
             创建时间=now(),
         )
-        if t.get("状态") == "已选":
-            db.put("选题库", topic, 状态="写作中")
+        if t.get("状态") != "已发布":
+            db.put(
+                "选题库",
+                topic,
+                状态="写作中",
+                当前稿件=key,
+                平台=platform,
+                已核实=False,
+                可发存稿=False,
+                下一步="核稿并手动更新云端",
+            )
     return key
+
+
+def document_url(w, t):
+    if t.get("当前稿件") == w.get("编号") and t.get("云稿链接"):
+        return t["云稿链接"]
+    return w.get("文档链接", "")
+
+
+def signature(w, t):
+    fields = (*editor.DRAFT_FIELDS, "平台", "选题编号", "商单合作", "标注已检查")
+    fields += tuple(
+        k
+        for k in ("事实依据", "栏目指纹", "栏目版本", "云稿地址", "云稿版本")
+        if w.get(k)
+    )
+    return uid("V", *[w.get(k) or "" for k in fields], t.get("评测"), t.get("情报编号"))
 
 
 def content(db, key):
     w = db.require("作品库", key)
     t = db.require("选题库", w["选题编号"])
-    fields = (*editor.DRAFT_FIELDS, "平台", "选题编号", "商单合作", "标注已检查")
-    if w.get("事实依据"):
-        fields += ("事实依据",)
-    signature = uid(
-        "V", *[w.get(k) or "" for k in fields], t.get("评测"), t.get("情报编号")
-    )
-    return w, t, signature
+    url = document_url(w, t)
+    if url:
+        if not db.remote:
+            raise ValueError("已关联云稿，须连接飞书读取最终版本")
+        snapshot = cloud.read(db.remote, url)
+        w = {**cloud.apply(w, snapshot), "云稿地址": url, "云稿版本": snapshot["版本"]}
+    return w, t, signature(w, t)
 
 
 def approve(db, key):
     w, t, _ = content(db, key)
+    if t.get("状态") == "弃用":
+        raise ValueError("此题已经弃用")
+    if t.get("制作模式") and t.get("当前稿件") != key:
+        raise ValueError("请审核当前版本")
+    if db.remote and t.get("制作模式") and not w.get("云稿地址"):
+        raise ValueError("请先手动更新飞书文档并填写云稿链接")
     if not all(
         str(w.get(k, "")).strip() and "待补" not in w[k] for k in editor.DRAFT_FIELDS
     ):
@@ -153,17 +216,42 @@ def approve(db, key):
     if w["平台"] == "小红书" and re.search("公众号|微信号|https?://", w["正文"]):
         raise ValueError("小红书正文请去除外链和公众号引导")
     db.put("作品库", key, 标注已检查=True)
-    sign = content(db, key)[2]
+    sign = signature({**w, "标注已检查": True}, t)
     db.put("作品库", key, 状态="已核实", 审核指纹=sign)
-    db.put("选题库", t["编号"], 状态="已核实", 已核实=True)
+    if t.get("状态") != "已发布":
+        db.put(
+            "选题库",
+            t["编号"],
+            状态="写作中",
+            已核实=True,
+            下一步="安排发布",
+            可发存稿=bool(t.get("常青")),
+        )
     return sign
 
 
 def checked(db, key):
     w, t, sig = content(db, key)
-    if not t.get("已核实") or w.get("状态") != "已核实" or sig != w.get("审核指纹"):
+    if (
+        t.get("状态") == "弃用"
+        or not t.get("已核实")
+        or w.get("状态") != "已核实"
+        or sig != w.get("审核指纹")
+    ):
         raise ValueError("稿件未核实或内容已变，请重新审核")
     return w, t, sig
+
+
+def limits(db, t):
+    lines = []
+    for r in brief(db, t["编号"])["items"]:
+        score = r.get("跑分记录")
+        if score:
+            lines.append(
+                "不可推导边界 · "
+                + (score.get("不可推导边界") or "尚未填写，请核实目前证据能支持的结论")
+            )
+    return ("\n\n".join(lines) + "\n\n") if lines else ""
 
 
 def export(db, key, root, demo=False, preview=False):
@@ -195,6 +283,7 @@ def export(db, key, root, demo=False, preview=False):
     (folder / "核稿.md").write_text(
         prefix
         + "\n\n"
+        + limits(db, t)
         + evidence.check(w, brief(db, t["编号"])["items"])
         + "\n\n"
         + "\n\n".join(f"## {q}\n\n{w[q]}" for q in QUESTIONS + ["备选标题", "出处"]),
@@ -234,6 +323,7 @@ def schedule(db, key, account, at):
         状态="待发布",
         审核指纹=sig,
     )
+    db.put("选题库", t["编号"], 可发存稿=False, 下一步="按排期人工发布")
     return pid
 
 
@@ -253,7 +343,9 @@ def published(db, pid, url, at=None):
         链接=url,
         状态="已发布",
     )
-    db.put("选题库", t["编号"], 状态="已发布")
+    db.put(
+        "选题库", t["编号"], 状态="已发布", 可发存稿=False, 下一步="按观察期回填数据"
+    )
 
 
 def recap(db, day, window="7天", csv_path=None):
@@ -280,10 +372,25 @@ def recap(db, day, window="7天", csv_path=None):
 def board(db, day):
     today = datetime.fromisoformat(day).date()
     i = today.weekday()
+
+    def available(platform, preferred):
+        try:
+            names = columns.active(db, platform)
+        except ValueError:
+            return "请检查知识库栏目设置"
+        return (
+            preferred
+            if preferred in names
+            else "、".join(names[:3]) or "暂无已启用栏目"
+        )
+
     lines = [
-        day + "  " + editor.SHORT_COLUMNS[i],
+        day + "  " + available("小红书", editor.SHORT_COLUMNS[i]),
         "本周深度稿  "
-        + editor.LONG_COLUMNS[((today - datetime(2027, 1, 4).date()).days // 7) % 4],
+        + available(
+            "公众号",
+            editor.LONG_COLUMNS[((today - datetime(2027, 1, 4).date()).days // 7) % 4],
+        ),
     ]
     for table, field, status in [
         ("选题库", "题目", "待处理"),

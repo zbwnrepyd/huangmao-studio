@@ -1,0 +1,123 @@
+import pytest
+from hm import desk, intake, work, columns, cloud
+from hm.store import Store, SCHEMA, QUESTIONS
+from tests.test_work import MemoryRemote
+
+
+def ready(remote=None):
+    db = Store(remote=remote)
+    intake.seed(db)
+    columns.seed(db)
+    db.put(
+        "情报库",
+        "i",
+        标题="TestBench research",
+        状态="待处理",
+        原始链接="https://example.com/test",
+    )
+    key = work.propose(
+        db,
+        [
+            dict(
+                题目="TestBench 如何测试？",
+                评测="TestBench",
+                情报编号="i",
+                H=3,
+                K=3,
+                R=2,
+                理由="测试",
+                黄毛切入角度="真实场景差异",
+            )
+        ],
+    )[0]
+    assert "栏目" not in db.require("选题库", key)
+    assert desk.today(db)["候选"][0]["编号"] == key
+    db.put("选题库", key, 状态="已选", 常青=True)
+    return db, key
+
+
+def decision(mode, platform, column):
+    return dict(
+        制作模式=mode,
+        平台=platform,
+        栏目=column,
+        黄毛切入角度="真实场景差异",
+        核心观点="环境影响表现",
+        入选素材="图一",
+        行文大纲="先讲场景再讲方法",
+        下一步="出稿",
+    )
+
+
+def copy():
+    return {q: "有待进一步验证" for q in QUESTIONS} | dict(
+        标题="TestBench 测什么",
+        正文="测试正文",
+        备选标题="标题二\n标题三",
+        出处="https://example.com/test",
+    )
+
+
+@pytest.mark.parametrize(
+    "mode,platform,column,minutes",
+    [("深度", "公众号", "榜单与命运", 240), ("快速", "小红书", "Benchmark词典", 60)],
+)
+def test_modes_and_child(mode, platform, column, minutes):
+    db, t = ready()
+    assert len(SCHEMA) == 18
+    db.save()
+    plan = desk.plan(db, t, mode, platform, column)
+    assert not db.changes and sum(plan["分钟"].values()) == minutes
+    desk.decide(db, t, decision(mode, platform, column))
+    w = work.draft(db, t, platform, copy())
+    work.approve(db, w)
+    assert db.require("选题库", t)["可发存稿"]
+    child = desk.derive(db, w, "下一篇")
+    assert child == desk.derive(db, w, "下一篇")
+    c = db.require("选题库", child)
+    assert c["关联母稿"] == w and c["情报编号"] == "i"
+    assert c["状态"] == "待处理" and not c["已核实"] and not c.get("栏目")
+    assert db.require("选题库", t)["已核实"]
+    assert (
+        desk.plan(db, child, "快速", "小红书", "黄毛实测")["母稿"]["正文"] == "测试正文"
+    )
+
+
+def test_manual_cloud_authority_no_sync(monkeypatch, tmp_path):
+    db, t = ready(MemoryRemote())
+    desk.decide(db, t, decision("深度", "公众号", "考卷经济学"))
+    key = work.draft(db, t, "公众号", copy())
+    with pytest.raises(ValueError, match="云稿链接"):
+        work.approve(db, key)
+    db.put("选题库", t, 云稿链接="https://demo.feishu.cn/docx/abc")
+    doc = dict(标题="TestBench 云端版", 正文="手动定稿", 版本="1")
+    monkeypatch.setattr(cloud, "read", lambda api, url: doc)
+    db.save()
+    db = Store(remote=db.remote)
+    work.approve(db, key)
+    db.save()
+    folder = work.export(db, key, tmp_path)
+    assert "手动定稿" in (folder / "正文.md").read_text()
+    assert db.require("作品库", key)["正文"] == "测试正文"
+    doc["版本"] = "2"
+    with pytest.raises(ValueError, match="重新审核"):
+        work.export(db, key, tmp_path)
+    assert not db.changes
+
+
+def test_disabled_and_missing_decisions():
+    db, t = ready()
+    values = decision("快速", "小红书", "黄毛实测")
+    with pytest.raises(ValueError):
+        desk.decide(db, t, {**values, "行文大纲": ""})
+    desk.decide(db, t, values)
+    row = next(r for r in db.rows("知识库") if r["标题"] == "黄毛实测")
+    db.put("知识库", row["编号"], 启用=False)
+    with pytest.raises(ValueError, match="未启用"):
+        work.draft(db, t, "小红书", copy())
+    db.save()
+    desk.upgrade(db)
+    db.save()
+    desk.upgrade(db)
+    assert not db.changes
+    assert "黄毛实测" not in columns.active(db, "小红书")

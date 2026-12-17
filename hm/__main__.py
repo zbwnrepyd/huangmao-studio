@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import intake as ingest
-from . import work
+from . import work, desk, columns, cloud, views
 from .feishu import Feishu
 from .store import SCHEMA, Store, uid
 
@@ -20,6 +20,9 @@ def cli():
     cmds = p.add_subparsers(dest="cmd", required=True)
     for cmd in (
         "init",
+        "today",
+        "columns",
+        "views",
         "upgrade",
         "samples",
         "form",
@@ -32,6 +35,21 @@ def cli():
         "schema",
     ):
         cmds.add_parser(cmd)
+    c = cmds.add_parser("plan")
+    c.add_argument("id")
+    c.add_argument("--mode", choices=desk.BUDGETS, required=True)
+    c.add_argument("--platform", choices=["小红书", "公众号"], required=True)
+    c.add_argument("--column", required=True)
+    c.add_argument("--account", choices=["xhs", "wx", "mirror"])
+    c = cmds.add_parser("decide")
+    c.add_argument("id")
+    c.add_argument("--file", type=Path, required=True)
+    c = cmds.add_parser("derive")
+    c.add_argument("id")
+    c.add_argument("--title", required=True)
+    c = cmds.add_parser("cloud")
+    c.add_argument("id")
+    c.add_argument("--url")
     c = cmds.add_parser("collect")
     c.add_argument("--only")
     c.add_argument("--force", action="store_true")
@@ -88,7 +106,7 @@ def main():
         dump(SCHEMA)
         return
     online = a.online or os.getenv("HM_MODE") == "feishu"
-    if cmd in ("check", "check-write", "form", "doc") and not online:
+    if cmd in ("check", "check-write", "form", "doc", "cloud", "views") and not online:
         raise ValueError("飞书命令需要 --online 或 HM_MODE=feishu")
     api = Feishu() if online else None
     root = Path("runtime") / ("feishu" if online else "local")
@@ -144,20 +162,60 @@ def main():
                 day[label].append(r["编号"])
         dump(list(days.values()))
         return
-    if cmd == "upgrade":
+    if cmd == "today":
+        dump(desk.today(db))
+        return
+    if cmd == "columns":
+        dump({p: columns.active(db, p) for p in ("小红书", "公众号")})
+        return
+    if cmd == "plan":
+        dump(desk.plan(db, a.id, a.mode, a.platform, a.column, a.account))
+        return
+    if cmd == "views":
+        result = views.setup(api)
+        dump(result)
+        if result["failed"]:
+            raise RuntimeError("部分视图创建或验证失败")
+        return
+    if cmd == "cloud":
+        w = db.require("作品库", a.id)
+        url = a.url or work.document_url(w, db.require("选题库", w["选题编号"]))
+        snap = cloud.read(api, url)
+        print("云端版本", snap["版本"], "本地副本", cloud.save(root, a.id, snap))
+        return
+    if cmd == "decide":
+        print(desk.decide(db, a.id, json.loads(a.file.read_text("utf-8-sig"))))
+    elif cmd == "derive":
+        print(desk.derive(db, a.id, a.title))
+    elif cmd == "upgrade":
         if api:
-            api.setup({k: SCHEMA[k] for k in ("信源库", "情报库", "作品库")})
+            api.setup(
+                {
+                    k: SCHEMA[k]
+                    for k in (
+                        "信源库",
+                        "情报库",
+                        "作品库",
+                        "选题库",
+                        "知识库",
+                        "跑分档案",
+                        "公司生死簿",
+                    )
+                }
+            )
         for s in ingest.config():
             if db.get("信源库", s["id"]):
                 db.put("信源库", s["id"], 信源角色=s["role"], 独立性=s["independence"])
         if db.get("信源库", "manual"):
             db.put("信源库", "manual", 信源角色="人工线索", 独立性="待核实")
         ingest.annotate(db)
+        desk.upgrade(db)
         print("升级已有表，情报行数", len(db.rows("情报库")))
     elif cmd == "init":
         if api:
             api.setup(SCHEMA)
         ingest.seed(db)
+        columns.seed(db)
         print("已初始化", "飞书" if online else "本地", len(SCHEMA), "张表的结构")
     elif cmd == "form":
         print("表单已就绪", api.form())
@@ -185,6 +243,11 @@ def main():
         )
         db.save()
         if cmd == "cycle":
+            try:
+                columns.seed(db)
+            except (ValueError, OSError):
+                print("栏目登记异常，请检查仓库中的栏目元数据")
+            desk.refresh(db)
             print("生成选题数", len(work.propose(db)))
             work.recap(db, day)
             work.board(db, day)
@@ -200,7 +263,7 @@ def main():
     elif cmd == "select":
         if db.require("选题库", a.id)["状态"] != "待处理":
             raise ValueError("需要待处理选题")
-        db.put("选题库", a.id, 状态="已选")
+        db.put("选题库", a.id, 状态="已选", 下一步="核对来源，讨论观点、素材与结构")
     elif cmd == "approve":
         print(work.approve(db, a.id))
     elif cmd in ("export", "preview"):
@@ -208,11 +271,14 @@ def main():
         return
     elif cmd == "doc":
         w = db.require("作品库", a.id)
-        if w.get("文档链接"):
+        t = db.require("选题库", w["选题编号"])
+        if work.document_url(w, t):
             print("已有文档，请在作品库查看")
             return
         url = api.doc(w["标题"], w["正文"] + "\n资料来源\n" + w["出处"])
         db.put("作品库", a.id, 文档链接=url)
+        if t.get("当前稿件") == a.id:
+            db.put("选题库", t["编号"], 云稿链接=url)
     elif cmd == "schedule":
         print(work.schedule(db, a.id, a.account, a.at))
     elif cmd == "published":

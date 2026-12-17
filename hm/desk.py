@@ -1,0 +1,236 @@
+"""主编工作台。按需读取资料，决策只在用户确认后记录。"""
+
+from . import columns
+from .intake import now, score_limit
+from .store import uid
+
+DECISIONS = {
+    "制作模式",
+    "平台",
+    "栏目",
+    "黄毛切入角度",
+    "核心观点",
+    "入选素材",
+    "行文大纲",
+    "下一步",
+}
+BUDGETS = {
+    "快速": {
+        "扫情报": 15,
+        "选题": 5,
+        "核实与截图": 8,
+        "集中讨论并起草": 12,
+        "制作图片": 15,
+        "发布与镜像": 5,
+    },
+    "深度": {
+        "梳理来源": 45,
+        "讨论大纲与取材": 30,
+        "写作": 90,
+        "核稿与排版": 30,
+        "标题封面与排期": 30,
+        "拆出卡片": 15,
+    },
+}
+
+
+def today(db):
+    rows = db.rows("选题库")
+
+    # 只展示决策字段，避免把研究全文和个人备注带到开场。
+    def compact(t):
+        return {
+            k: t[k]
+            for k in (
+                "编号",
+                "题目",
+                "状态",
+                "总分",
+                "黄毛切入角度",
+                "栏目",
+                "下一步",
+                "当前稿件",
+            )
+            if t.get(k)
+        }
+
+    pending = sorted(
+        [t for t in rows if t.get("状态") == "待处理"],
+        key=lambda t: (
+            str(t.get("创建时间", ""))[:10],
+            t.get("总分", 0),
+            t.get("创建时间", ""),
+        ),
+        reverse=True,
+    )
+    ongoing = [t for t in rows if t.get("状态") in ("已选", "写作中", "已核实")]
+    return {
+        "日期": now()[:10],
+        "待处理数": len(pending),
+        "候选": [compact(r) for r in pending[:5]],
+        "继续创作": [compact(r) for r in ongoing[-5:]],
+        "进行中总数": len(ongoing),
+        "可发存稿数": sum(t.get("可发存稿") is True for t in rows),
+    }
+
+
+def account_for(platform):
+    return {"小红书": "xhs", "公众号": "wx"}[platform]
+
+
+def plan(db, topic, mode, platform, column, account=None):
+    from .work import brief
+
+    if mode not in BUDGETS or platform not in ("小红书", "公众号"):
+        raise ValueError("请选快速或深度，平台为小红书或公众号")
+    account = account or account_for(platform)
+    if not db.require("账号库", account).get("启用"):
+        raise ValueError("账号未启用")
+    t = db.require("选题库", topic)
+    config = columns.load(db, column, platform, account)
+    source = brief(db, topic, platform)
+    if t.get("关联母稿"):
+        mother = db.require("作品库", t["关联母稿"])
+        mother_topic = db.require("选题库", mother["选题编号"])
+        from .work import document_url
+
+        url = document_url(mother, mother_topic)
+        source["母稿"] = {
+            k: mother.get(k, "") for k in ("编号", "标题", "文档链接", "出处")
+        }
+        source["母稿"]["文档链接"] = url
+        if not url:
+            source["母稿"]["正文"] = mother.get("正文", "")
+    return {
+        **source,
+        "分钟": BUDGETS[mode],
+        "制作模式": mode,
+        "配置": config,
+        "讨论": "集中确认观点、素材、叙事顺序，再出稿"
+        if mode == "快速"
+        else "先核实正反证据与观点，再讨论素材取舍和行文脉络，确认后动笔",
+        "核查重点": [
+            "判断是否超出测试条件",
+            "核实每个数字与原始出处",
+            "说明无法推导的结论",
+        ],
+    }
+
+
+def decide(db, topic, values):
+    t = db.require("选题库", topic)
+    if t.get("状态") not in ("已选", "写作中"):
+        raise ValueError("请先选定此题；已发布作品请另建衍生稿")
+    if (
+        not isinstance(values, dict)
+        or set(values) != DECISIONS
+        or not all(isinstance(v, str) and v.strip() for v in values.values())
+    ):
+        raise ValueError("请完整记录已确认的 " + "、".join(sorted(DECISIONS)))
+    platform = values["平台"]
+    if values["制作模式"] not in BUDGETS or platform not in ("小红书", "公众号"):
+        raise ValueError("请核对平台和制作模式")
+    config = columns.load(db, values["栏目"], platform, account_for(platform))
+    if (
+        t.get("当前稿件")
+        and db.get("作品库", t["当前稿件"])
+        and db.require("作品库", t["当前稿件"]).get("状态") == "已核实"
+    ):
+        raise ValueError("已审核版本请保留，修订或跨平台改编使用 derive")
+    db.put(
+        "选题库",
+        topic,
+        **values,
+        状态="写作中",
+        栏目版本=config["版本"],
+        栏目指纹=uid("C", config["规范"]),
+    )
+    return topic
+
+
+def derive(db, mother, title):
+    w = db.require("作品库", mother)
+    t = db.require("选题库", w["选题编号"])
+    title = title.strip()
+    if not title:
+        raise ValueError("请输入衍生题目")
+    key = uid("T", "衍生", mother, title)
+    if not db.get("选题库", key):
+        fields = {
+            k: t[k] for k in ("评测", "情报编号", "H", "K", "R", "总分") if k in t
+        }
+        db.put(
+            "选题库",
+            key,
+            **fields,
+            题目=title,
+            关联母稿=mother,
+            状态="待处理",
+            创建时间=now(),
+            已核实=False,
+            可发存稿=False,
+            下一步="复查母稿来源，重新确定角度和选材",
+            理由="沿用母稿线索及初评分，需独立核实",
+        )
+    return key
+
+
+def refresh(db):
+    """只维护列表投影。云稿的实时版本在用户要求核稿或导出时再读取。"""
+    works = {w["编号"]: w for w in db.rows("作品库")}
+    reserved = {
+        p.get("作品编号")
+        for p in db.rows("发布记录")
+        if p.get("状态") in ("待发布", "已发布")
+    }
+    for t in db.rows("选题库"):
+        key = t.get("当前稿件")
+        w = works.get(key)
+        if not w:
+            continue
+        ready = bool(
+            t.get("常青")
+            and t.get("已核实")
+            and t.get("状态") in ("写作中", "已核实")
+            and w.get("状态") == "已核实"
+            and key not in reserved
+        )
+        if ready != bool(t.get("可发存稿")):
+            db.put("选题库", t["编号"], 可发存稿=ready)
+
+
+def upgrade(db):
+    columns.seed(db)
+    for score in db.rows("跑分档案"):
+        if score.get("不可推导边界"):
+            continue
+        boundary = score_limit(score.get("信源编号"))
+        if boundary:
+            db.put("跑分档案", score["编号"], 不可推导边界=boundary)
+    works = {}
+    for w in db.rows("作品库"):
+        tid = w.get("选题编号")
+        if tid not in works or w.get("创建时间", "") > works[tid].get("创建时间", ""):
+            works[tid] = w
+    for t in db.rows("选题库"):
+        key = t["编号"]
+        if t.get("状态") == "已核实":
+            db.put("选题库", key, 状态="写作中")
+        if (
+            t.get("状态") == "待处理"
+            and t.get("栏目")
+            and not t.get("建议栏目")
+            and not t.get("制作模式")
+        ):
+            db.put("选题库", key, 建议栏目=t["栏目"])
+        if not t.get("当前稿件") and key in works:
+            w = works[key]
+            db.put(
+                "选题库",
+                key,
+                当前稿件=w["编号"],
+                平台=w.get("平台"),
+                云稿链接=t.get("云稿链接") or w.get("文档链接"),
+                常青=t.get("常青", w.get("常青")),
+            )
+    refresh(db)

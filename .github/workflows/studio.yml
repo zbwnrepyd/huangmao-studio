@@ -1,5 +1,8 @@
 name: 黄毛编辑部
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -7,7 +10,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [bootstrap, upgrade, audit, check, check-write, init, form, cycle, board, review]
+        options: [bootstrap, upgrade, views, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
 permissions:
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '3ee3ba5e7ffc7f4b0cd998f3f816f1121fc6bbea')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -30,7 +33,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ inputs.job || 'cycle' }}
+          ACTION: ${{ github.event_name == 'push' && 'upgrade' || inputs.job || 'cycle' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
@@ -54,6 +57,11 @@ jobs:
               if t == '情报库':
                   print('有评测或方法主题',sum(bool(r.get('评测')) for r in rows),'有事件编号',sum(bool(r.get('事件编号')) for r in rows))
                   print('事件数',len({r['事件编号'] for r in rows if r.get('事件编号')}))
+              if t == '知识库':
+                  c = [r for r in rows if r.get('分类') == '栏目']
+                  print('栏目登记',len(c),'启用',sum(r.get('启用') is True for r in c))
+              if t == '跑分档案':
+                  print('边界已标注',sum(bool(r.get('不可推导边界')) for r in rows))
               if t == '信源库':
                   print('有成功记录的信源', sum(bool(r.get('最近成功')) for r in rows))
           PY
@@ -66,13 +74,15 @@ jobs:
               done
               rc=0
               python -m hm --online form || rc=1
+              python -m hm --online views || rc=1
               python -m hm --online cycle || rc=1
               audit
               exit "$rc" ;;
             upgrade)
               python -m hm --online upgrade
-              python -m hm --online cycle
-              audit ;;
+              audit
+              python -m hm --online views ;;
+            views) python -m hm --online views ;;
             audit) audit ;;
             check|check-write|init|form|cycle) python -m hm --online "$ACTION" ;;
             board|review) python -m hm --online "$ACTION" > /dev/null ;;
