@@ -44,6 +44,7 @@ def candidates(db):
             sid not in ORIGINS
             or row.get("_rid")
             or row.get("采集方式") != "自动"
+            or row.get("附件")
             or row.get("我的想法")
             or row.get("晚上聊")
             or row.get("收件编号")
@@ -231,6 +232,7 @@ def _run(db, rows, key):
             current.get(k)
             for k in (
                 "收件编号",
+                "附件",
                 "我的想法",
                 "晚上聊",
                 "备注",

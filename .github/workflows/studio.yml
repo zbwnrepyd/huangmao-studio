@@ -1,8 +1,5 @@
 name: 黄毛编辑部
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -10,7 +7,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [bootstrap, upgrade, views, audit, check, check-write, init, form, cycle, board, review]
+        options: [bootstrap, upgrade, sync-columns, views, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
     - cron: '43 11 * * 0'
@@ -22,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '9cc4a3dbebbe21b8649ecb3eb919e5a14f5787db' && github.run_attempt == 1)
+    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -35,7 +32,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ github.event_name == 'push' && 'layout' || inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
+          ACTION: ${{ inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event.schedule == '23 */2 * * *' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
@@ -71,37 +68,6 @@ jobs:
           PY
           }
           case "$ACTION" in
-            layout)
-              python -u - <<'PYTHON'
-          from hm.feishu import Feishu, FeishuError
-          from hm import layout, views, desk, work
-          from hm.store import Store
-          api=Feishu()
-          tables=api.tables()
-          def check():
-              return {t: {r["_rid"]: {k:v for k,v in r.items() if k not in ("记录类型","附件","截图")} for r in api.read(t if t in tables else layout.NAMES[t])} for t in ("工作台","情报库","选题库","跑分档案","知识库","信源库","公司生死簿")}
-          before=check()
-          print("MIG 迁移前", {t:len(rows) for t,rows in before.items()})
-          layout.migrate(api)
-          tables=api.tables()
-          print("MIG 在用",len(tables.keys() & layout.PHYSICAL.keys()),"封存",len(tables.keys() & set(layout.ARCHIVE.values())))
-          after=check()
-          for t,rows in before.items():
-              assert all(all(after[t][key].get(k)==v for k,v in row.items()) for key,row in rows.items()),t
-          print("MIG 保留原记录及预算账本",sum(map(len,before.values())))
-          db=Store(remote=layout.Remote(api))
-          print("MIG 只读开工候选",len(desk.today(db)["候选"]),"复盘",len(db.rows("复盘")),"开工待选",len(work.brief(db)["items"]))
-          result=views.setup(api,compact=True)
-          print("MIG 视图",result["verified"],[x for x in result["details"] if x["status"]!="verified"])
-          try:
-              api.form(layout.NAMES["情报库"],"随手记")
-              print("MIG 随手记已创建")
-          except FeishuError as e:
-              print("MIG 随手记",views._api_error(e))
-              raise
-          assert not result["failed"]
-          PYTHON
-              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
@@ -120,7 +86,7 @@ jobs:
               python -m hm --online views ;;
             views) python -m hm --online views ;;
             audit) audit ;;
-            check|check-write|init|form|cycle) python -m hm --online "$ACTION" ;;
+            check|check-write|init|form|cycle|sync-columns) python -m hm --online "$ACTION" ;;
             month) python -m hm --online review --window 30天 > /dev/null ;;
             board|review) python -m hm --online "$ACTION" > /dev/null ;;
             *) exit 2 ;;

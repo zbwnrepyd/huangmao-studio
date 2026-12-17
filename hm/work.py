@@ -66,12 +66,12 @@ def brief(db, topic=None, platform="小红书"):
 
 
 def propose(db, pitches=None):
-    b = brief(db)
     automatic = pitches is None
     if automatic:
         used = sum(x.get("创建时间", "")[:10] == now()[:10] for x in db.rows("选题库"))
         if used >= 5:
             return []
+        b = brief(db)
         pitches = editor.propose(b["items"], b["feedback"])[: 5 - used]
     if not isinstance(pitches, list) or len(pitches) > 5:
         raise ValueError("需要不超过五条的选题数组")

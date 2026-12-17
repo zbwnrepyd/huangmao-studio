@@ -22,6 +22,7 @@ def cli():
         "init",
         "today",
         "columns",
+        "sync-columns",
         "views",
         "upgrade",
         "samples",
@@ -230,6 +231,9 @@ def main():
             len(layout.PHYSICAL) if online else len(SCHEMA),
             "张表的结构",
         )
+    elif cmd == "sync-columns":
+        columns.seed(db)
+        print("登记栏目版本，保留飞书启用设置")
     elif cmd == "form":
         print("表单已就绪", api.form(layout.NAMES["情报库"], "随手记"))
         return

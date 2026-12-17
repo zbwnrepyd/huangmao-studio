@@ -2,8 +2,9 @@
 
 import json
 from pathlib import Path
-from .store import SCHEMA
+
 from .review import METRICS, PERIODS
+from .store import SCHEMA
 
 NAMES = {
     "情报库": "01 情报中心",
@@ -66,16 +67,20 @@ class Remote:
     def _call(self, *args, **kwargs):
         return self.api._call(*args, **kwargs)
 
+    def _shared_rows(self, table):
+        if table not in self.cache:
+            self.cache[table] = self.api.read(NAMES[table])
+        return self.cache[table]
+
     def read(self, name):
         if name == "账号库":
             return accounts()
         if name == "运营快照":
-            self.read("发布记录")
             return list(
                 snapshots(
                     row
-                    for row in self.cache["发布记录"]
-                    if row.get("记录类型", "发布") == "发布"
+                    for row in self._shared_rows("发布记录")
+                    if (row.get("记录类型") or "发布") == "发布"
                 )
             )
         table = PARENT.get(name, name)
@@ -83,11 +88,9 @@ class Remote:
             raise ValueError("该表已封存，请从飞书历史表查看")
         if name not in TYPES:
             return self.api.read(NAMES[table])
-        if table not in self.cache:
-            self.cache[table] = self.api.read(NAMES[table])
         return [
             {k: v for k, v in row.items() if k == "_rid" or k in SCHEMA[name]}
-            for row in self.cache[table]
+            for row in self._shared_rows(table)
             if (row.get("记录类型") or TYPES[table]) == TYPES[name]
         ]
 
@@ -146,14 +149,13 @@ def migrate(api):
         r.get("状态") not in ("已处理", "忽略") for r in api.read("人工收件箱")
     ):
         raise ValueError("旧收件箱仍有未处理投稿，请先处理")
-    if "账号库" in tables:
-        if _index(
-            [
-                {k: v for k, v in r.items() if k in SCHEMA["账号库"]}
-                for r in api.read("账号库")
-            ]
-        ) != _index(accounts()):
-            raise ValueError("账号配置与旧表不同，保留旧表，需先核对账号")
+    if "账号库" in tables and _index(
+        [
+            {k: v for k, v in r.items() if k in SCHEMA["账号库"]}
+            for r in api.read("账号库")
+        ]
+    ) != _index(accounts()):
+        raise ValueError("账号配置与旧表不同，保留旧表，需先核对账号")
     api.setup({current[k]: v for k, v in FIELDS.items()})
     for name in ("选题库", "发布记录"):
         rows = api.read(current[name])

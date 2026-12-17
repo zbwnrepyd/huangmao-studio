@@ -1,8 +1,9 @@
 import pytest
-from hm import layout, intake, flash, views, work
-from hm.store import Store, SCHEMA
-from tests.test_work import MemoryRemote
+
+from hm import flash, intake, layout, views, work
+from hm.store import SCHEMA, Store
 from tests.test_views import FakeFeishu
+from tests.test_work import MemoryRemote
 
 
 class Backend(MemoryRemote):
@@ -98,7 +99,7 @@ def test_form_dedup():
 
 
 def test_two_windows_one_post(tmp_path):
-    api, db = migrated()
+    _api, db = migrated()
     db.put("发布记录", "P-1", 状态="已发布", 实际时间="2026-12-01", 账号="主号")
     db.save()
     csv = tmp_path / "test.csv"
@@ -123,3 +124,42 @@ def test_compact_views():
     assert result["verified"] == result["created"] >= 20
     assert views.setup(api, compact=True)["created"] == 0
     assert len(layout.ARCHIVE) + len(layout.NAMES) == len(SCHEMA)
+
+
+def test_rename_failure_restores_original_tables():
+    api = Backend()
+    original = api.tables()
+    rename = api._call
+
+    def interrupt(method, path, body):
+        if body["name"] == layout.NAMES["工作台"]:
+            raise RuntimeError("暂时失败")
+        return rename(method, path, body)
+
+    api._call = interrupt
+    with pytest.raises(RuntimeError, match="暂时失败"):
+        layout.migrate(api)
+    assert api.tables() == original
+
+
+def test_cycle_does_not_poll_archives(monkeypatch):
+    import sys
+
+    from hm import __main__, columns, desk
+
+    api, db = migrated()
+    intake.seed(db)
+    columns.seed(db)
+    db.save()
+    api.reads.clear()
+    monkeypatch.setattr(__main__, "Feishu", lambda: api)
+    monkeypatch.setattr(intake, "due", lambda *a: False)
+    monkeypatch.setattr(sys, "argv", ["hm", "--online", "cycle"])
+    monkeypatch.delenv("HM_DEEPSEEK_API_KEY", raising=False)
+    __main__.main()
+    assert set(api.reads) == {
+        layout.NAMES[x] for x in ("信源库", "情报库", "选题库", "发布记录")
+    }
+    api.reads.clear()
+    desk.today(Store(remote=layout.Remote(api)))
+    assert set(api.reads) == {layout.NAMES[x] for x in ("情报库", "选题库")}

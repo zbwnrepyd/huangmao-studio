@@ -123,31 +123,7 @@ def manual(db):
                 entry["_blank"] = True
                 db.data[inbox][key] = entry
                 db.changes.get(inbox, {}).pop(rid, None)
-        if not old or (direct and key == rid):
-            db.put(
-                "情报库",
-                key,
-                标题=(note or url or "截图待核实")[:120],
-                原始链接=url,
-                采集时间=now(),
-                类型="人工线索",
-                信源编号="manual",
-                状态="待处理",
-            )
-        prev = old or {}
-        fields = {
-            "采集方式": "人工"
-            if prev.get("信源编号", "manual") == "manual"
-            else "自动+人工",
-            "收件编号": ",".join(
-                dict.fromkeys(filter(None, [*prev.get("收件编号", "").split(","), rid]))
-            ),
-        }
-        if note and note not in prev.get("备注", "").splitlines():
-            fields["备注"] = (prev.get("备注", "") + "\n" + note).strip()
-        if r.get("评测") and not prev.get("评测"):
-            fields["评测"] = r["评测"]
-        db.put("情报库", key, **fields)
+        _merge_submission(db, key, rid, url, note, r.get("评测"), old)
         if not direct:
             db.put(inbox, rid, 状态="已处理", 情报编号=key)
         elif old and rid != key:
@@ -364,35 +340,39 @@ def collect(db, force=False, only=None):
     return fail
 
 
+def _merge_submission(db, key, rid, url, note, benchmark, old):
+    row = old or {}
+    if not row or key == rid:
+        db.put(
+            "情报库",
+            key,
+            标题=(note or url or "截图待核实")[:120],
+            原始链接=url,
+            采集时间=now(),
+            类型="人工线索",
+            信源编号="manual",
+            状态="待处理",
+        )
+    fields = {
+        "采集方式": "人工"
+        if row.get("信源编号", "manual") == "manual"
+        else "自动+人工",
+        "收件编号": ",".join(
+            dict.fromkeys(filter(None, [*row.get("收件编号", "").split(","), rid]))
+        ),
+    }
+    if note and note not in row.get("备注", "").splitlines():
+        fields["备注"] = (row.get("备注", "") + "\n" + note).strip()
+    if benchmark and not row.get("评测"):
+        fields["评测"] = benchmark
+    db.put("情报库", key, **fields)
+
+
 def submit(db, url, note, benchmark):
     rid = uid("M", url, note, benchmark)
     if getattr(db.remote, "compact", False):
         key = uid("I", canonical(url)) if url else uid("I", rid)
-        row = db.get("情报库", key) or {}
-        if not row:
-            db.put(
-                "情报库",
-                key,
-                标题=(note or url)[:120],
-                原始链接=url,
-                采集时间=now(),
-                类型="人工线索",
-                信源编号="manual",
-                状态="待处理",
-            )
-        fields = {
-            "采集方式": "人工"
-            if row.get("信源编号", "manual") == "manual"
-            else "自动+人工",
-            "收件编号": ",".join(
-                dict.fromkeys(filter(None, [*row.get("收件编号", "").split(","), rid]))
-            ),
-        }
-        if note and note not in row.get("备注", "").splitlines():
-            fields["备注"] = (row.get("备注", "") + "\n" + note).strip()
-        if benchmark and not row.get("评测"):
-            fields["评测"] = benchmark
-        db.put("情报库", key, **fields)
+        _merge_submission(db, key, rid, url, note, benchmark, db.get("情报库", key))
         return key
     db.put("人工收件箱", rid, 原始链接=url, 备注=note, 评测=benchmark)
     manual(db)
