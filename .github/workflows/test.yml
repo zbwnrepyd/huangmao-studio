@@ -15,3 +15,71 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
       - run: python -m pip install -r requirements.txt 'pytest>=8,<10'
       - run: python -m pytest -q && python -m hm demo
+      - name: 核对公开信源格式和日期
+        if: github.event_name == 'push' && github.event.before == '3c17270a39b47443dc2e5d88ce5b097b33faa1bc'
+        run: |
+          python - <<'PYTHON'
+          from hm import collect
+          import concurrent.futures as futures, json
+          from pathlib import Path
+          import urllib.parse as u
+          links="""epochfeed https://epoch.ai/atom.xml
+          arcp https://arcprize.org/feed.xml
+          openrouter-news https://openrouter.ai/announcements/feed.xml
+          pwc https://huggingface.co/papers/rss
+          ml https://www.latent.space/feed
+          tldr https://techcrunch.com/tag/artificial-intelligence/feed/
+          spectrum https://spectrum.ieee.org/feeds/topic/artificial-intelligence.rss
+          latent-main https://podcast.latent.space/feed.xml
+          latent-eng https://podcast.latent.space/eng.xml
+          latent-blog https://www.latent.space/feed
+          epoch https://epoch.ai/rss.xml
+          epoch2 https://epoch.ai/blog/rss.xml
+          openai https://openai.com/news/rss.xml
+          hf-blog https://huggingface.co/blog/feed.xml
+          interconnects https://www.interconnects.ai/feed
+          ahead https://magazine.sebastianraschka.com/feed
+          dwarkesh https://www.dwarkesh.com/feed
+          semi https://semianalysis.com/feed/
+          qwen https://qwenlm.github.io/blog/index.xml
+          anthropic https://www.anthropic.com/research/rss.xml
+          tech-ai https://techcrunch.com/category/artificial-intelligence/feed/
+          venturebeat https://venturebeat.com/category/ai/feed/
+          the-decoder https://the-decoder.com/feed/
+          mlcommons https://mlcommons.org/feed/
+          osworld https://github.com/xlang-ai/OSWorld/releases.atom
+          inspect https://github.com/UKGovernmentBEIS/inspect_ai/releases.atom
+          opencompass https://github.com/open-compass/opencompass/releases.atom
+          lm-eval https://github.com/EleutherAI/lm-evaluation-harness/releases.atom
+          swe https://github.com/SWE-bench/SWE-bench/releases.atom
+          arc https://arcprize.org/rss.xml
+          reddit-local https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day
+          reddit-ml https://www.reddit.com/r/MachineLearning/top/.rss?t=day
+          hn https://hn.algolia.com/api/v1/search_by_date?query=benchmark&tags=story&numericFilters=points%3E20&hitsPerPage=20
+          papers https://huggingface.co/api/daily_papers?limit=50
+          deepseek https://huggingface.co/api/models?author=deepseek-ai&sort=createdAt&direction=-1&limit=15
+          router https://openrouter.ai/api/v1/models
+          simon https://simonwillison.net/atom/everything/
+          import-ai https://jack-clark.net/feed/
+          latentsci https://podcast.latent.space/science.xml
+          openrouter-rss https://openrouter.ai/announcements/rss.xml
+          a16z https://a16z.com/feed/
+          ail https://www.oneusefulthing.org/feed
+          opencompass2 https://github.com/open-compass/opencompass/commits/main.atom
+          epresearch https://epoch.ai/feed.xml
+          artificial https://artificialanalysis.ai/feed.xml"""
+          def probe(pair):
+           name,url=pair.split()
+           try:
+            data=collect._download(url)
+            Path('/tmp/f_'+name).write_bytes(data)
+            if data.strip().startswith((b"[",b"{")):
+             obj=json.loads(data)
+             return (name,"json",len(obj),list((obj if type(obj)==dict else obj[0]).keys())[:9])
+            a=collect._news(data,dict(url=url,benchmark="",kind="rss"))
+            return name,len(a),sum(bool(x["摘要"]) for x in a),max([x["发布时间"][:10] for x in a]+['']),sorted(set(u.urlsplit(x['原始链接']).hostname for x in a))[:4]
+           except Exception as e: return name,type(e).__name__,getattr(e,"code",0)
+          if __name__=="__main__":
+           with futures.ThreadPoolExecutor(5) as pool:
+            for r in pool.map(probe,links.splitlines()): print("CHECK",r,flush=True)
+          PYTHON
