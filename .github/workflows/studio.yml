@@ -1,8 +1,5 @@
 name: 黄毛编辑部
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -20,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'c51dde92e82fcd641e88e9526d365955261cd47a' && github.run_attempt == 1)
+    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -33,7 +30,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ github.event_name == 'push' && 'sync-intel' || inputs.job || 'cycle' }}
+          ACTION: ${{ inputs.job || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
@@ -68,29 +65,6 @@ jobs:
           PY
           }
           case "$ACTION" in
-            sync-intel)
-              python - <<'PYTHON'
-          from collections import Counter
-          from hm import intake,reading,intel
-          from hm.store import Store
-          from hm.feishu import Feishu
-          db=Store(remote=Feishu())
-          db.max_writes=1000
-          intake.annotate(db)
-          reading.refresh(db)
-          db.save()
-          rows=db.rows("情报库")
-          chosen=[r for r in rows if r.get("阅读中")]
-          print("SYNC total",len(rows),"selected",len(chosen),"related",sum(bool(r.get("同题来源")) for r in rows),"visible related",sum(bool(r.get("同题来源")) for r in chosen))
-          for part in [rows,chosen]:
-              print("SYNC counts",{k:sum(r.get("情报分类")==k for r in part) for k in intel.KINDS})
-          print("SYNC visible channels",len(set(r.get("信源编号") for r in chosen)))
-          print("SYNC featured",[(r.get("信源编号"),r.get("情报分类")) for r in chosen])
-          print("SYNC example",[(r.get("信源编号"),r.get("阅读中",False),bool(r.get("同题来源"))) for r in rows if r.get("采集方式")=="自动" and r.get("标题") in ("Meet Skydive","Google launches Titanium, its first dedicated frontier cyber model","How Harbor Became the Standard for AI Agent Evals — Alex Shaw, Manifest")])
-          assert len(chosen)<=12 and all(r.get("手机速读") for r in chosen)
-          assert all(sum(bool(r.get("阅读中")) for r in group)<=1 for group in intel.clusters([r for r in rows if r.get("手机速读")]))
-          PYTHON
-              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
