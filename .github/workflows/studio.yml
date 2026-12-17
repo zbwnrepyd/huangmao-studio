@@ -1,8 +1,5 @@
 name: 黄毛编辑部
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -20,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '84f325fa75d54e49f9e51c6d7212498ca1d1500e' && github.run_attempt == 1)
+    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -33,9 +30,8 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          HM_ENABLED: ${{ vars.HM_ENABLED }}
-          ACTION: ${{ github.event_name == 'push' && 'flash-connect' || inputs.job || 'cycle' }}
-          HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'cycle' || (github.event_name == 'push' && github.event.before == '84f325fa75d54e49f9e51c6d7212498ca1d1500e' && github.run_attempt == 1)) && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
+          ACTION: ${{ inputs.job || 'cycle' }}
+          HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
@@ -69,90 +65,6 @@ jobs:
           PY
           }
           case "$ACTION" in
-            flash-connect)
-              python - <<'PYTHON'
-          import os, json, sys
-          from datetime import date, datetime, timedelta
-          from http.client import HTTPSConnection
-          from hm import flash, intake, reading, collect
-          from hm.feishu import Feishu
-          from hm.store import Store
-
-          def check(path):
-              conn=HTTPSConnection("api.deepseek.com", timeout=20)
-              try:
-                  conn.request("GET",path,headers={"Authorization":"Bearer "+key})
-                  response=conn.getresponse()
-                  print("联调",path,"HTTP",response.status)
-                  if response.status!=200:
-                      raise SystemExit(1)
-                  return json.loads(response.read(32768))
-              finally:
-                  conn.close()
-
-          def verify():
-              if not key:
-                  raise SystemExit("联调 未取得专用密钥或已暂停")
-              print("联调 定时任务开关",os.getenv("HM_ENABLED")=="true")
-              models = check("/models")["data"]
-              if not any(m["id"]==flash.MODEL for m in models):
-                  raise SystemExit("联调 模型列表无指定型号")
-              print("联调 Flash 可用")
-              if check("/user/balance").get("is_available") is not True:
-                  raise SystemExit("联调 账户当前不可用，检查余额")
-              print("联调 账户可用")
-              db=Store(remote=Feishu())
-              db.max_writes=50
-              state=flash._read(db.require("工作台",flash.LEDGER),date.fromisoformat(intake.now()[:10]))
-              db.require("工作台",flash.LEDGER+"-guard")
-              print("联调 预算账本正常，当日与当月占额次数",state["count"],len(state["keys"]))
-              rows=db.rows("情报库")
-              print("联调 已有速读与中文条数",sum(bool(r.get("阅读中")) for r in rows),sum(bool(r.get("中文标题")) for r in rows))
-              if state["count"]>0:
-                  return
-              # 只看还未入库的公开新投稿，原文从公开源获取，排除人工同链。
-              inbox={intake.canonical(r["原始链接"]) for r in db.rows("人工收件箱") if isinstance(r.get("原始链接"),str) and r["原始链接"].startswith(("https://","http://"))}
-              found=[]
-              stamp=intake.now()
-              for s in intake.config():
-                  if s["id"] not in flash.ORIGINS or not db.require("信源库",s["id"]).get("启用"):
-                      continue
-                  try:
-                      items,_=collect.fetch(s)
-                  except Exception:
-                      print("联调 源读取失败",s["id"])
-                      continue
-                  staging=Store()
-                  new=[a for a in items if a.get("发布时间") and timedelta(0)<=datetime.fromisoformat(stamp)-datetime.fromisoformat(a["发布时间"])<=timedelta(days=2) and intake.canonical(a["原始链接"]) not in inbox]
-                  intake.batch(staging,s,new,[],stamp)
-                  fresh=[a for a in flash.candidates(staging) if not db.get("情报库",a["编号"]) and flash.payload(a)]
-                  print("联调 近两日文章及合格新增数",s["id"],len(new),len(fresh))
-                  found.extend(fresh)
-              if not found:
-                  print("联调 无符合条件的新增，不调用生成接口")
-                  return
-              item=max(found,key=lambda r:r["发布时间"])
-              ident=item["编号"]
-              db.put("情报库",ident,**{k:v for k,v in item.items() if k!="编号"})
-              intake.annotate(db)
-              batch=flash.candidates(db)
-              db.save()
-              if len(batch)!=1 or batch[0]["编号"]!=ident:
-                  raise SystemExit("联调 校验失败，未发起扣费请求")
-              flash._run(db,batch,key)
-              reading.refresh(db)
-              db.save()
-              row=db.require("情报库",ident)
-              print("联调 回读中文标题、摘要、摘录及阅读页",*[bool(row.get(k)) for k in ("中文标题","中文摘要","事实摘录","阅读中")])
-
-          key=os.environ.get("HM_DEEPSEEK_API_KEY","").strip()
-          try:
-              verify()
-          except Exception as exc:
-              print("联调 异常类型",type(exc).__name__)
-              sys.exit(1)
-          PYTHON
-              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
