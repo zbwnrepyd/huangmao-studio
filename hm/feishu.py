@@ -197,16 +197,15 @@ class Feishu:
             for batch in batched(records, self._batch_size):
                 self._call("POST", f"{path}/records/{action}", {"records": list(batch)})
 
-    def form(self) -> str:
+    def form(self, table="人工收件箱", name="人工收件箱填报") -> str:
         """创建或配置人工收件箱表单，关闭分享并返回视图 ID。"""
-        path = self._table_path("人工收件箱")
+        path = self._table_path(table)
         fields = self._fields(path)
         shown = ("原始链接", "备注", "附件", "评测")
         required = {*shown, "编号", "状态"}
         if missing := required - fields.keys():
             raise FeishuError("人工收件箱缺少字段 " + "、".join(sorted(missing)))
         views_path = path + "/views"
-        name = "人工收件箱填报"
         view = next(
             (
                 item

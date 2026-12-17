@@ -358,6 +358,8 @@ def schedule(db, key, account, at):
         "发布记录",
         pid,
         作品编号=key,
+        选题编号=t["编号"],
+        稿件标题=w["标题"],
         账号=a["名称"],
         平台=a["平台"],
         计划时间=at,
@@ -402,7 +404,6 @@ def recap(db, day, window="7天", csv_path=None):
             "情报库",
             "信源库",
             "运营快照",
-            "商单",
         ]
     }
     result = review.report(data, day, window)
@@ -436,7 +437,6 @@ def board(db, day):
     for table, field, status in [
         ("选题库", "题目", "待处理"),
         ("作品库", "标题", "待审核"),
-        ("任务", "任务", "待办"),
     ]:
         rows = [r for r in db.rows(table) if r.get("状态") == status]
         lines.append(f"{status} {len(rows)} 项")
@@ -456,5 +456,4 @@ def board(db, day):
         if "失败" in r.get("运行结果", ""):
             lines.append("检查信源 " + r["名称"])
     result = "\n".join(lines)
-    db.put("工作台", "today", 日期=day, 今日安排=result)
     return result

@@ -121,7 +121,87 @@ def _api_error(exc):
     return "飞书请求失败" + ("（" + "，".join(suffix) + "）" if suffix else "")
 
 
-def setup(api) -> dict:
+def _compact_specs():
+    from .layout import FIELDS
+
+    specs = {k: v.copy() for k, v in _SPECS.items()}
+
+    def grid(table, title, show, field=None, value=None):
+        hidden = " ".join(
+            k for k in FIELDS[table] if k not in show.split() and k != "编号"
+        )
+        specs.setdefault(table, {})[title] = (
+            field,
+            FIELDS[table][field] if field else None,
+            value,
+            hidden,
+        )
+
+    for title, spec in specs["情报库"].items():
+        if title != "全部情报":
+            specs["情报库"][title] = (*spec[:3], spec[3] + " 附件")
+    grid(
+        "情报库",
+        "我的投稿",
+        "标题 原始链接 备注 附件 评测 状态 晚上聊 我的想法",
+        "采集方式",
+        "人工",
+    )
+    grid(
+        "选题库",
+        "今日待处理",
+        "题目 评测 黄毛切入角度 亮点 视觉抓手 推荐平台 状态 下一步",
+        "状态",
+        "待处理",
+    )
+    grid(
+        "选题库",
+        "栏目看板",
+        "题目 栏目 状态 平台 制作模式 下一步 云稿链接",
+        "记录类型",
+        "选题",
+    )
+    grid(
+        "选题库", "存稿库", "题目 栏目 平台 云稿链接 下一步 当前稿件", "可发存稿", True
+    )
+    grid(
+        "选题库",
+        "继续创作",
+        "题目 栏目 制作模式 黄毛切入角度 核心观点 入选素材 行文大纲 下一步 云稿链接 已核实",
+        "状态",
+        "写作中",
+    )
+    grid(
+        "选题库",
+        "稿件历史",
+        "标题 选题编号 创建时间 平台 状态 文档链接",
+        "记录类型",
+        "稿件",
+    )
+    grid(
+        "发布记录",
+        "待发布",
+        "稿件标题 账号 平台 计划时间 状态 作品编号",
+        "状态",
+        "待发布",
+    )
+    for period in ("24小时", "7天"):
+        grid(
+            "发布记录",
+            period + "回填",
+            "稿件标题 账号 实际时间 链接 "
+            + " ".join(k for k in FIELDS["发布记录"] if k.startswith(period)),
+            "状态",
+            "已发布",
+        )
+    grid("发布记录", "复盘报告", "日期 观察期 报告 下周调整", "记录类型", "复盘")
+    grid("跑分档案", "查跑分", "评测 模型 得分 单位 日期 条件 不可推导边界 原始链接")
+    grid("公司生死簿", "查公司", "公司 赛道 融资 日期 事件 来源 关联跑分")
+    grid("工作台", "预算用量", "日期 今日安排", "编号", "flash-budget-v1")
+    return specs
+
+
+def setup(api, compact=False) -> dict:
     """创建缺少的视图，仅迁移完全匹配旧默认值的视图，返回可写入 Actions 日志的结果。"""
     totals = Counter(created=0, verified=0, conflicts=0, failed=0)
     details = []
@@ -132,9 +212,11 @@ def setup(api) -> dict:
             {"table": table, "view": name, "status": status, "message": message}
         )
 
-    for table, specs in _SPECS.items():
+    from .layout import NAMES
+
+    for table, specs in (_compact_specs() if compact else _SPECS).items():
         try:
-            path = api._table_path(table)
+            path = api._table_path(NAMES[table] if compact else table)
             fields = api._fields(path)
             views_path = path + "/views"
             existing = list(api._pages(views_path))
@@ -197,6 +279,20 @@ def setup(api) -> dict:
                     )
                     if desired != previous and _matches(read_back, name, previous):
                         phase = "隐藏旧版总分"
+                        api._call("PATCH", view_path, {"property": desired})
+                        read_back = api._call("GET", view_path)["view"]
+                old_spec = _SPECS.get(table, {}).get(name)
+                if (
+                    compact
+                    and same_name
+                    and old_spec
+                    and not _matches(read_back, name, desired)
+                ):
+                    previous = _properties(fields, *old_spec)
+                    if name == "晚上聊":
+                        previous["filter_info"] = desired["filter_info"]
+                    if _matches(read_back, name, previous):
+                        phase = "精简默认视图"
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
                 if not _matches(read_back, name, desired):

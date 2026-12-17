@@ -7,9 +7,9 @@ import sys
 from pathlib import Path
 
 from . import intake as ingest
-from . import work, desk, columns, cloud, views, flash, reading
+from . import work, desk, columns, cloud, views, flash, reading, layout
 from .feishu import Feishu
-from .store import SCHEMA, Store, uid
+from .store import SCHEMA, Store
 
 
 def cli():
@@ -114,21 +114,21 @@ def main():
         run()
         return
     if cmd == "schema":
-        dump(SCHEMA)
+        dump(layout.PHYSICAL)
         return
     online = a.online or os.getenv("HM_MODE") == "feishu"
     if cmd in ("check", "check-write", "form", "doc", "cloud", "views") and not online:
         raise ValueError("飞书命令需要 --online 或 HM_MODE=feishu")
     api = Feishu() if online else None
     root = Path("runtime") / ("feishu" if online else "local")
-    db = Store(remote=api) if online else Store(root / "data.json")
+    db = Store(remote=layout.Remote(api)) if online else Store(root / "data.json")
     day = ingest.now()[:10]
     failed = []
     if cmd == "check":
         print("已通过应用凭证读取数据表，数量", len(api.tables()))
         return
     if cmd == "check-write":
-        api.setup({"工作台": SCHEMA["工作台"]})
+        layout.check_write_table(api)
         stamp = ingest.now()
         db.put("工作台", "connection", 日期=day, 今日安排="连接自检 " + stamp)
         db.save()
@@ -183,7 +183,7 @@ def main():
         dump(desk.plan(db, a.id, a.mode, a.platform, a.column, a.account))
         return
     if cmd == "views":
-        result = views.setup(api)
+        result = views.setup(api, compact=True)
         dump(result)
         if result["failed"]:
             raise RuntimeError("部分视图创建或验证失败")
@@ -207,21 +207,7 @@ def main():
         print(desk.derive(db, a.id, a.title))
     elif cmd == "upgrade":
         if api:
-            api.setup(
-                {
-                    k: SCHEMA[k]
-                    for k in (
-                        "工作台",
-                        "信源库",
-                        "情报库",
-                        "作品库",
-                        "选题库",
-                        "知识库",
-                        "跑分档案",
-                        "公司生死簿",
-                    )
-                }
-            )
+            layout.migrate(api)
         for s in ingest.config():
             if db.get("信源库", s["id"]):
                 db.put("信源库", s["id"], 信源角色=s["role"], 独立性=s["independence"])
@@ -234,29 +220,25 @@ def main():
         print("升级已有表，情报行数", len(db.rows("情报库")))
     elif cmd == "init":
         if api:
-            api.setup(SCHEMA)
+            layout.migrate(api)
         ingest.seed(db)
         flash.provision(db)
         columns.seed(db)
-        print("已初始化", "飞书" if online else "本地", len(SCHEMA), "张表的结构")
+        print(
+            "已初始化",
+            "飞书" if online else "本地",
+            len(layout.PHYSICAL) if online else len(SCHEMA),
+            "张表的结构",
+        )
     elif cmd == "form":
-        print("表单已就绪", api.form())
+        print("表单已就绪", api.form(layout.NAMES["情报库"], "随手记"))
         return
     elif cmd == "inbox":
         if not (a.note or a.url):
             raise ValueError("至少提供 --url 或 --note")
         if a.url:
             ingest.canonical(a.url)
-        print(
-            db.put(
-                "人工收件箱",
-                uid("M", a.url, a.note, a.benchmark),
-                原始链接=a.url,
-                备注=a.note,
-                评测=a.benchmark,
-            )
-        )
-        ingest.manual(db)
+        print(ingest.submit(db, a.url, a.note, a.benchmark))
     elif cmd == "manual":
         print("处理人工记录", ingest.manual(db))
     elif cmd in ("cycle", "collect"):
@@ -268,14 +250,7 @@ def main():
         if cmd == "cycle":
             flash.run(db, fresh)
             print("手机阅读条数", reading.refresh(db))
-            try:
-                columns.seed(db)
-            except (ValueError, OSError):
-                print("栏目登记异常，请检查仓库中的栏目元数据")
-            desk.refresh(db)
             print("生成选题数", len(work.propose(db)))
-            work.recap(db, day)
-            work.board(db, day)
     elif cmd == "brief":
         dump(work.brief(db, a.topic, a.platform))
         return
@@ -300,7 +275,7 @@ def main():
         w = db.require("作品库", a.id)
         t = db.require("选题库", w["选题编号"])
         if work.document_url(w, t):
-            print("已有文档，请在作品库查看")
+            print("已有文档，请在创作中心查看")
             return
         url = api.doc(w["标题"], cloud.document_body(w))
         db.put("作品库", a.id, 文档链接=url)

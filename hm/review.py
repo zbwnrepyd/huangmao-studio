@@ -346,5 +346,6 @@ def report(data: dict[str, list[dict]], day: str, window: str = "7天") -> str:
     ]
     if backlog < 5:
         lines.append(f"库存预警：距 5 套目标还差 {5 - backlog} 套。")
-    lines += ["", *_commercial(list(_index(data, "商单").values()), start, end)]
+    if "商单" in data:
+        lines += ["", *_commercial(list(_index(data, "商单").values()), start, end)]
     return "\n".join(lines) + "\n"

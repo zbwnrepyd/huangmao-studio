@@ -54,21 +54,12 @@ def seed(db):
         信源角色="人工线索",
         独立性="待核实",
     )
-    for key, name, platform, t in [
-        ("xhs", "黄毛 Benchmark", "小红书", "跑分五问与工具选择"),
-        ("wx", "AI Startups", "公众号", "评测与商业研究"),
-        ("mirror", "黄毛 Benchmark 镜像", "公众号", "同步小红书卡片"),
-    ]:
+    from .layout import accounts
+
+    for account in accounts():
+        key = account.pop("编号")
         if not db.get("账号库", key):
-            db.put(
-                "账号库",
-                key,
-                名称=name,
-                平台=platform,
-                定位=t,
-                启用=True,
-                负责人="主编",
-            )
+            db.put("账号库", key, **account)
     for k, t, s in [
         (
             "verify",
@@ -104,7 +95,13 @@ def canonical(link):
 
 def manual(db):
     count = 0
-    for r in db.rows("人工收件箱"):
+    direct = getattr(db.remote, "compact", False)
+    inbox = "情报库" if direct else "人工收件箱"
+    for r in db.rows(inbox):
+        if direct and (
+            r.get("采集方式") or r.get("信源编号") or r.get("状态") == "合并"
+        ):
+            continue
         if r.get("状态") in ("已处理", "忽略"):
             continue
         rid = r["编号"]
@@ -115,10 +112,18 @@ def manual(db):
         try:
             key = uid("I", canonical(url)) if url else uid("I", rid)
         except ValueError:
-            db.put("人工收件箱", rid, 状态="请修正链接")
+            db.put(inbox, rid, 状态="请修正链接")
             continue
         old = db.get("情报库", key)
-        if not old:
+        if direct and not old:
+            # 表单行原位补编号，保留原 record_id、附件和用户笔记。
+            if rid != key:
+                entry = db.data[inbox].pop(rid)
+                entry["编号"] = key
+                entry["_blank"] = True
+                db.data[inbox][key] = entry
+                db.changes.get(inbox, {}).pop(rid, None)
+        if not old or (direct and key == rid):
             db.put(
                 "情报库",
                 key,
@@ -143,7 +148,17 @@ def manual(db):
         if r.get("评测") and not prev.get("评测"):
             fields["评测"] = r["评测"]
         db.put("情报库", key, **fields)
-        db.put("人工收件箱", rid, 状态="已处理", 情报编号=key)
+        if not direct:
+            db.put(inbox, rid, 状态="已处理", 情报编号=key)
+        elif old and rid != key:
+            db.put(
+                inbox,
+                rid,
+                状态="合并",
+                收件编号=key,
+                采集方式="重复投稿",
+                标题="重复投稿，已并入 " + key,
+            )
         count += 1
     return count
 
@@ -236,6 +251,7 @@ def annotate(db):
     data = [
         screen.enrich(row, catalog.get(row.get("信源编号"), {}))
         for row in db.rows("情报库")
+        if row.get("信源编号") or not getattr(db.remote, "compact", False)
     ]
     for row in events.group(data):
         fields = {
@@ -346,3 +362,38 @@ def collect(db, force=False, only=None):
         print(sid, summary)
     annotate(db)
     return fail
+
+
+def submit(db, url, note, benchmark):
+    rid = uid("M", url, note, benchmark)
+    if getattr(db.remote, "compact", False):
+        key = uid("I", canonical(url)) if url else uid("I", rid)
+        row = db.get("情报库", key) or {}
+        if not row:
+            db.put(
+                "情报库",
+                key,
+                标题=(note or url)[:120],
+                原始链接=url,
+                采集时间=now(),
+                类型="人工线索",
+                信源编号="manual",
+                状态="待处理",
+            )
+        fields = {
+            "采集方式": "人工"
+            if row.get("信源编号", "manual") == "manual"
+            else "自动+人工",
+            "收件编号": ",".join(
+                dict.fromkeys(filter(None, [*row.get("收件编号", "").split(","), rid]))
+            ),
+        }
+        if note and note not in row.get("备注", "").splitlines():
+            fields["备注"] = (row.get("备注", "") + "\n" + note).strip()
+        if benchmark and not row.get("评测"):
+            fields["评测"] = benchmark
+        db.put("情报库", key, **fields)
+        return key
+    db.put("人工收件箱", rid, 原始链接=url, 备注=note, 评测=benchmark)
+    manual(db)
+    return rid
