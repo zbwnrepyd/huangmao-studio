@@ -164,7 +164,9 @@ def _platform_section(posts, snapshots, end):
     return lines
 
 
-def _topics_section(posts, snapshots, end, works, topics, intelligence, sources):
+def _topics_section(
+    posts, snapshots, end, works, topics, intelligence, sources, window
+):
     scores = defaultdict(list)
     column_counts = defaultdict(int)
     attributions = defaultdict(set)
@@ -201,7 +203,11 @@ def _topics_section(posts, snapshots, end, works, topics, intelligence, sources)
     eligible = [
         column for column in ranked if len(scores[column]) >= 3 and column != "未填写"
     ]
-    if eligible:
+    if window == "7天":
+        lines.extend(["", "本周只试验标题和封面，保持选题规则。"])
+    elif sum(map(len, scores.values())) < 15:
+        lines.extend(["", "有效样本未满 15 篇，暂不调整选题规则。"])
+    elif eligible:
         lines.extend(
             [
                 "",
@@ -317,6 +323,7 @@ def report(data: dict[str, list[dict]], day: str, window: str = "7天") -> str:
             _index(data, "选题库"),
             _index(data, "情报库"),
             _index(data, "信源库"),
+            window,
         ),
     ]
 

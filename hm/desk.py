@@ -45,7 +45,9 @@ def today(db):
                 "编号",
                 "题目",
                 "状态",
-                "总分",
+                "亮点",
+                "视觉抓手",
+                "推荐平台",
                 "黄毛切入角度",
                 "栏目",
                 "下一步",
@@ -58,7 +60,6 @@ def today(db):
         [t for t in rows if t.get("状态") == "待处理"],
         key=lambda t: (
             str(t.get("创建时间", ""))[:10],
-            t.get("总分", 0),
             t.get("创建时间", ""),
         ),
         reverse=True,
@@ -170,7 +171,7 @@ def derive(db, mother, title):
             已核实=False,
             可发存稿=False,
             下一步="复查母稿来源，重新确定角度和选材",
-            理由="沿用母稿线索及初评分，需独立核实",
+            理由="沿用母稿线索，需独立核实",
         )
     return key
 

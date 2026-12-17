@@ -50,14 +50,14 @@ def brief(db, topic=None, platform="小红书"):
     )
 
 
-def propose(db, pitches=None, ai=False):
+def propose(db, pitches=None):
     b = brief(db)
     automatic = pitches is None
     if automatic:
         used = sum(x.get("创建时间", "")[:10] == now()[:10] for x in db.rows("选题库"))
         if used >= 5:
             return []
-        pitches = editor.propose(b["items"], b["feedback"], ai)[: 5 - used]
+        pitches = editor.propose(b["items"], b["feedback"])[: 5 - used]
     if not isinstance(pitches, list) or len(pitches) > 5:
         raise ValueError("需要不超过五条的选题数组")
     valid = {r["编号"] for r in db.rows("情报库")}
@@ -74,15 +74,9 @@ def propose(db, pitches=None, ai=False):
             long = columns.active(db, "公众号")
             if suggested not in short + long:
                 raise ValueError("请使用已启用的栏目，也可以暂不填栏目")
-            if (
-                suggested not in short
-                and all(type(p.get(k)) is int for k in "HKR")
-                and sum(p[k] for k in "HKR") < 7
-            ):
-                raise ValueError("公众号栏目 HKR 至少 7 分")
             extra = short + long
         if not isinstance(angle, str) or not editor._valid_topic(p, valid, extra):
-            raise ValueError("选题未通过校验，请核对栏目、评测、情报编号和 HKR")
+            raise ValueError("选题未通过校验，请核对栏目、评测、情报编号、亮点或平台")
         suggestion = p.pop("栏目", "")
         if suggestion:
             p["建议栏目"] = suggestion
@@ -96,8 +90,8 @@ def propose(db, pitches=None, ai=False):
                 "选题库",
                 key,
                 **p,
-                下一步="选择切入角度",
-                总分=sum(p[k] for k in "HKR"),
+                下一步="核查原文与角度，再决定做、换角度或弃用",
+                总分=sum(p[k] for k in "HKR") if "H" in p else None,
                 状态="待处理",
                 已核实=False,
                 创建时间=now(),
@@ -109,16 +103,11 @@ def propose(db, pitches=None, ai=False):
     return keys
 
 
-def draft(db, topic, platform, copy=None, ai=False):
+def draft(db, topic, platform, copy=None):
     b = brief(db, topic, platform)
     t = b["topic"]
     if t.get("状态") not in ("已选", "写作中", "已核实", "已发布"):
         raise ValueError("请主编先在选题库改为已选，或使用 select")
-    scores = [t.get(k) for k in "HKR"]
-    if any(v not in (1, 2, 3) for v in scores) or sum(scores) < (
-        7 if platform == "公众号" else 6
-    ):
-        raise ValueError("此平台的 HKR 分数不达标")
     if db.remote and not t.get("制作模式"):
         raise ValueError("请先确认选材、观点和大纲，使用 decide 记录制作方案")
     if t.get("制作模式"):
@@ -126,8 +115,6 @@ def draft(db, topic, platform, copy=None, ai=False):
             raise ValueError("请从已发布稿件衍生新选题")
         if platform != t.get("平台"):
             raise ValueError("平台与已确认方案不符，跨平台请从母稿衍生")
-        if ai:
-            raise ValueError("请在本地按已确认的方案写作，使用 --file 导入")
         selected = columns.load(db, t["栏目"], platform, desk.account_for(platform))
         if (
             t.get("栏目指纹") != uid("C", selected["规范"])
@@ -135,7 +122,7 @@ def draft(db, topic, platform, copy=None, ai=False):
         ):
             raise ValueError("栏目规范有变化，请重新确认制作方案")
     if copy is None:
-        copy = editor.draft(t, b["items"], platform, ai)
+        copy = editor.draft(t, b["items"], platform)
     if not isinstance(copy, dict):
         raise ValueError("稿件须为对象")
     facts = evidence.pack(copy, b["items"])

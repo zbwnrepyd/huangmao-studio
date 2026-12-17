@@ -161,7 +161,8 @@ def test_enable_extra_column_from_feishu():
     with pytest.raises(ValueError, match="启用"):
         work.propose(db, [pitch])
     db.put("知识库", key, 启用=True)
-    with pytest.raises(ValueError, match="7 分"):
-        work.propose(db, [{**pitch, "H": 2}])
-    (new,) = work.propose(db, [pitch])
+    with pytest.raises(ValueError, match="校验"):
+        work.propose(db, [{**pitch, "H": 0}])
+    (new,) = work.propose(db, [{**pitch, "H": 2}])
+    assert "总分" not in desk.today(db)["候选"][0]
     assert desk.plan(db, new, "深度", "公众号", "AI公司介绍")["配置"]["版本"] == "1"

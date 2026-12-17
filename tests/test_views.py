@@ -118,3 +118,18 @@ def test_missing_filter_field_skips_creation():
     report = views.setup(api)
     assert (report["created"], report["verified"], report["failed"]) == (3, 3, 1)
     assert "缺少筛选字段「可发存稿」" in str(report)
+
+
+def test_migrate_only_unchanged_legacy_views(monkeypatch):
+    api = FakeFeishu()
+    views.setup(api)
+    custom = api.saved["/选题库/views/2"]["property"]
+    custom["hidden_fields"].append("custom")
+    old = api._fields
+    monkeypatch.setattr(
+        api, "_fields", lambda p: {**old(p), "总分": {"field_id": "total", "type": 2}}
+    )
+    result = views.setup(api)
+    assert result["verified"] == 3 and result["conflicts"] == 1
+    assert "total" in api.saved["/选题库/views/1"]["property"]["hidden_fields"]
+    assert "total" not in api.saved["/选题库/views/2"]["property"]["hidden_fields"]

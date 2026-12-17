@@ -108,7 +108,7 @@ class ReviewTests(unittest.TestCase):
             "还差 4 套",
             "| 商单 | 1 | 12.50（1） | — |",
             "| 分佣 | 1 | 8.00（1） | 0.00（1） |",
-            "试验",
+            "有效样本未满 15 篇",
         ):
             self.assertIn(expected, result)
 
@@ -141,7 +141,16 @@ class ReviewTests(unittest.TestCase):
             )
         result = report(data, "2026-06-30")
         self.assertIn("收藏率 3.87%（4）", result)
-        self.assertIn("优先试做「固定栏目」", result)
+        self.assertIn("只试验标题和封面", result)
+        self.assertNotIn("优先试做", report(data, "2026-06-30", "30天"))
+        for i in range(11):
+            data["发布记录"].append(post(f"extra{i}", f"we{i}", "2026-06-01"))
+            data["作品库"].append({"编号": f"we{i}", "选题编号": "T2"})
+            data["运营快照"].append(
+                dict(发布编号=f"extra{i}", 观察期="7天", 阅读=100, 收藏=5, 涨粉=1)
+            )
+        self.assertIn("优先试做「固定栏目」", report(data, "2026-06-30", "30天"))
+        self.assertNotIn("优先试做", report(data, "2026-06-30"))
         self.assertLess(result.index("| 高分小样本 |"), result.index("| 固定栏目 |"))
 
     def test_report_excludes_conflicting_metric_only(self):

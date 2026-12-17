@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import intake as ingest
-from . import work, desk, columns, cloud, views
+from . import work, desk, columns, cloud, views, flash
 from .feishu import Feishu
 from .store import SCHEMA, Store, uid
 
@@ -66,9 +66,7 @@ def cli():
             c.add_argument("topic" if k == "draft" else "--topic")
             c.add_argument("--platform", choices=["小红书", "公众号"], default="小红书")
         if k != "brief":
-            opt = c.add_mutually_exclusive_group()
-            opt.add_argument("--file", type=Path)
-            opt.add_argument("--ai", action="store_true")
+            c.add_argument("--file", type=Path)
     for k in ("select", "approve", "schedule", "published", "doc", "export", "preview"):
         c = cmds.add_parser(k)
         c.add_argument("id")
@@ -204,6 +202,7 @@ def main():
                 {
                     k: SCHEMA[k]
                     for k in (
+                        "工作台",
                         "信源库",
                         "情报库",
                         "作品库",
@@ -221,11 +220,13 @@ def main():
             db.put("信源库", "manual", 信源角色="人工线索", 独立性="待核实")
         ingest.annotate(db)
         desk.upgrade(db)
+        flash.provision(db)
         print("升级已有表，情报行数", len(db.rows("情报库")))
     elif cmd == "init":
         if api:
             api.setup(SCHEMA)
         ingest.seed(db)
+        flash.provision(db)
         columns.seed(db)
         print("已初始化", "飞书" if online else "本地", len(SCHEMA), "张表的结构")
     elif cmd == "form":
@@ -252,8 +253,10 @@ def main():
         failed = ingest.collect(
             db, getattr(a, "force", False), getattr(a, "only", None)
         )
+        fresh = flash.candidates(db) if cmd == "cycle" and online else []
         db.save()
         if cmd == "cycle":
+            flash.run(db, fresh)
             try:
                 columns.seed(db)
             except (ValueError, OSError):
@@ -268,9 +271,9 @@ def main():
     elif cmd in ("propose", "draft"):
         data = json.loads(a.file.read_text("utf-8-sig")) if a.file else None
         if cmd == "draft":
-            print(work.draft(db, a.topic, a.platform, data, a.ai))
+            print(work.draft(db, a.topic, a.platform, data))
         else:
-            dump(work.propose(db, data, a.ai))
+            dump(work.propose(db, data))
     elif cmd == "select":
         if db.require("选题库", a.id)["状态"] != "待处理":
             raise ValueError("需要待处理选题")

@@ -15,19 +15,19 @@ _SPECS = {
             "状态",
             1,
             "待处理",
-            "H K R 理由 创建时间 已核实 关联母稿 制作模式 当前稿件 云稿链接 常青 可发存稿 核心观点 入选素材 行文大纲 栏目版本 栏目指纹 建议栏目",
+            "总分 H K R 理由 创建时间 已核实 关联母稿 制作模式 当前稿件 云稿链接 常青 可发存稿 核心观点 入选素材 行文大纲 栏目版本 栏目指纹 建议栏目",
         ),
         "栏目看板": (
             None,
             None,
             None,
-            "H K R 理由 情报编号 创建时间 可发存稿 核心观点 入选素材 行文大纲 栏目版本 栏目指纹 建议栏目",
+            "总分 H K R 理由 情报编号 创建时间 可发存稿 核心观点 入选素材 行文大纲 栏目版本 栏目指纹 建议栏目",
         ),
         "存稿库": (
             "可发存稿",
             7,
             True,
-            "H K R 理由 情报编号 创建时间 关联母稿 核心观点 入选素材 行文大纲 栏目版本 栏目指纹 建议栏目",
+            "总分 H K R 理由 情报编号 创建时间 关联母稿 核心观点 入选素材 行文大纲 栏目版本 栏目指纹 建议栏目",
         ),
     },
     "知识库": {
@@ -106,7 +106,7 @@ def _api_error(exc):
 
 
 def setup(api) -> dict:
-    """创建缺少的视图，只读校验已有视图，返回可写入 Actions 日志的结果。"""
+    """创建缺少的视图，仅迁移完全匹配旧默认值的视图，返回可写入 Actions 日志的结果。"""
     totals = Counter(created=0, verified=0, conflicts=0, failed=0)
     details = []
 
@@ -163,6 +163,14 @@ def setup(api) -> dict:
                     api._call("PATCH", view_path, {"property": desired})
                 phase = "回读校验"
                 read_back = api._call("GET", view_path)["view"]
+                if same_name and table == "选题库" and "总分" in fields:
+                    previous = _properties(
+                        fields, *spec[:3], spec[3].removeprefix("总分 ")
+                    )
+                    if desired != previous and _matches(read_back, name, previous):
+                        phase = "隐藏旧版总分"
+                        api._call("PATCH", view_path, {"property": desired})
+                        read_back = api._call("GET", view_path)["view"]
                 if not _matches(read_back, name, desired):
                     if same_name:
                         report(

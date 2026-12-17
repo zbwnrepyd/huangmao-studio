@@ -22,12 +22,14 @@ class EditorTests(unittest.TestCase):
         for topic in result:
             self.assertEqual(set(TOPIC_FIELDS), set(topic))
             self.assertIn(topic["评测"], topic["题目"])
-            self.assertGreaterEqual(sum(topic[key] for key in ("H", "K", "R")), 6)
+            self.assertNotIn("K", topic)
+            self.assertTrue(topic["黄毛切入角度"])
+            self.assertTrue(topic["视觉抓手"])
 
     def test_draft_uses_placeholders_and_real_link(self):
         topic = propose([ITEM])[0]
         with patch.dict("os.environ", {}, clear=True):
-            result = draft(topic, [ITEM], "小红书", ai=True)
+            result = draft(topic, [ITEM], "小红书")
         self.assertEqual(set(DRAFT_FIELDS), set(result))
         self.assertEqual(2, len(result["备选标题"].splitlines()))
         self.assertEqual(ITEM["原始链接"], result["出处"])
@@ -35,14 +37,14 @@ class EditorTests(unittest.TestCase):
             self.assertIn("【待补】", result[field])
             self.assertLessEqual(len(result[field]), 150)
 
-    def test_ai_does_not_send_marked_private_source_or_notes(self):
+    def test_public_items_exclude_private_sources_and_notes(self):
         private = dict(ITEM, 编号="I2", 备注="未公开")
         public = dict(
             ITEM, 备注="编辑安排", 原始链接="https://example.com/bench?session=3"
         )
-        with patch("hm.editor._ask", return_value=None) as ask:
-            propose([private, public], feedback="编辑反馈", ai=True)
-        data = ask.call_args.args[1]
+        from hm.editor import _public_items
+
+        data = {"items": _public_items([private, public])}
         self.assertEqual(["I1"], [row["编号"] for row in data["items"]])
         self.assertEqual(ITEM["原始链接"], data["items"][0]["原始链接"])
         self.assertNotIn("备注", data["items"][0])
