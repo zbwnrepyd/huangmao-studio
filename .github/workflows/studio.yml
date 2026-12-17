@@ -1,8 +1,5 @@
 name: 黄毛编辑部
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -22,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'd2a2bae8807add68d6419c796ff8f86f9574539f' && github.run_attempt == 1)
+    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -35,7 +32,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ github.event_name == 'push' && 'cleanup' || inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
+          ACTION: ${{ inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event.schedule == '23 */2 * * *' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
@@ -71,55 +68,6 @@ jobs:
           PY
           }
           case "$ACTION" in
-            cleanup)
-              python -u - <<'PYTHON'
-          from hm.feishu import Feishu
-          from hm.layout import PHYSICAL, Remote
-          from hm.store import Store
-          from hm.desk import today
-
-          api=Feishu()
-          before=api.tables()
-          active=set(PHYSICAL)
-          if len(active)!=8 or not active<=before.keys() or len(set(before.values()))!=len(before):
-              raise SystemExit("CLEAN 在用表或标识异常，停止")
-          extra=before.keys()-active
-          if not extra:
-              print("CLEAN 已只剩八张业务表，未删除")
-              raise SystemExit(0)
-          if len(extra)!=1:
-              raise SystemExit("CLEAN 清单有变，停止")
-          target=next(iter(extra))
-          keep={k:before[k] for k in active}
-
-          def snapshot():
-              result={}
-              for table in PHYSICAL:
-                  records=api.read(table)
-                  for row in records:
-                      for col in ("附件","截图"):
-                          if row.get(col):
-                              row[col]=[(item.get("file_token"),item.get("name")) for item in row[col]]
-                  result[table]={r["_rid"]:r for r in records}
-              return result
-
-          old=snapshot()
-          count=sum(map(len,old.values()))
-          print("CLEAN 删除前",len(before),"张，业务记录",count)
-          records=api.read(target)
-          print("CLEAN 唯一项目外表，行数",len(records),"有内容的行",sum(any(k!="_rid" and v not in (None,"",[]) for k,v in r.items()) for r in records))
-          if api.tables()!=before or before[target] in keep.values():
-              raise SystemExit("CLEAN 删除前清单发生变化，停止")
-          api._call("DELETE",api._table_path(target))
-          if api.tables()!=keep:
-              raise SystemExit("CLEAN 需核对删除后清单")
-          print("CLEAN 已删除唯一项目外表，剩余八张，标识一致")
-          if snapshot()!=old:
-              raise SystemExit("CLEAN 在用记录有变动，需核对")
-          db=Store(remote=Remote(api))
-          print("CLEAN 核对通过",count,"条，开工候选",len(today(db)["候选"]),"账号",len(db.rows("账号库")),"复盘",len(db.rows("复盘")))
-          PYTHON
-              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
