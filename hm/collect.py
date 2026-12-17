@@ -394,9 +394,85 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
     return stories
 
 
+def _index_news(payload, source):
+    """公开索引指向讨论、原论文或模型卡。仅收元数据，不把热度当跑分。"""
+    obj = json.loads(payload)
+    kind = source["kind"]
+    entries = obj["hits"] if kind == "hn" else obj
+    if not isinstance(entries, list):
+        raise ValueError("索引格式已变")
+    rows = []
+    for x in entries:
+        reference = ""
+        if kind == "hn":
+            if (
+                not str(x.get("objectID", "")).isdigit()
+                or not x.get("title")
+                or x.get("points", 0) < 20
+            ):
+                continue
+            title = x["title"]
+            url = "https://news.ycombinator.com/item?id=" + str(x["objectID"])
+            stamp = x["created_at"]
+            summary = f"采集时 {x['points']} 分，{x.get('num_comments') or 0} 条评论。热度仅供定位。"
+            if (x.get("url") or "").startswith("https://"):
+                reference = x["url"]
+        elif kind == "papers":
+            paper = x["paper"]
+            title = x.get("title") or paper["title"]
+            summary = x.get("summary") or paper.get("summary") or ""
+            if not (
+                EVALUATION_TERMS.search(title)
+                or re.search(
+                    r"\b[\w-]+bench\b|\b(?:benchmark|evaluat|metric)\w*", title, re.I
+                )
+                or re.search(
+                    r"\b(?:we (?:introduce|present|propose)|a new)\b.{0,100}\bbenchmark\b",
+                    summary,
+                    re.I,
+                )
+            ):
+                continue
+            url = "https://arxiv.org/abs/" + paper["id"]
+            stamp = x["publishedAt"]
+        elif kind == "models":
+            name = x.get("id", "")
+            owner = {"deepseek": "deepseek-ai", "qwen-hf": "Qwen"}[source["id"]]
+            if (
+                x.get("private")
+                or not name.startswith(owner + "/")
+                or not re.fullmatch(r"[\w.-]+/[\w.-]+", name)
+            ):
+                continue
+            url = "https://huggingface.co/" + name
+            title = name + " 模型卡"
+            stamp = x["createdAt"]
+            summary = (
+                "公开模型仓库新建。任务类型为 "
+                + (x.get("pipeline_tag") or "未标注")
+                + "，创建时间不代表正式发布日。"
+            )
+        else:
+            raise ValueError("未知索引")
+        row = dict(
+            标题=_plain_text(title),
+            原始链接=url,
+            发布时间=_date_time(stamp),
+            摘要=_plain_text(summary)[:MAX_SUMMARY_CHARS],
+            类型=source["role"],
+            评测="",
+        )
+        if reference:
+            row["引用链接"] = reference
+        rows.append(row)
+    return rows
+
+
 def fetch(source: dict) -> tuple[list[dict], list[dict]]:
     """接收版本库内可信配置的信源，返回（新闻条目，跑分条目）。"""
     kind = source["kind"]
+    if kind in {"hn", "papers", "models"}:
+        return _index_news(_download(source["url"]), source), []
     if kind not in {"swe_bench", "metr_horizon", "rss", "rss_opinion"}:
         raise ValueError(f"未知信源类型 {kind}")
     payload = _download(source["url"])
@@ -408,4 +484,11 @@ def fetch(source: dict) -> tuple[list[dict], list[dict]]:
         all(source.get(key) == item[key] for key in ("id", "url", "kind"))
         for item in config()
     )
-    return _news(payload, source, read_articles=read_articles), []
+    entries = _news(
+        payload,
+        source,
+        read_articles=read_articles and source.get("read_articles", True),
+    )
+    if not entries and kind == "rss":
+        raise ValueError("没有可解析的文章")
+    return entries, []

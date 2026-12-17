@@ -17,6 +17,11 @@ MODEL = "deepseek-flash"
 DAILY, MONTHLY, SLOT = 200_000, 5_000_000, 25_000
 MAX_BYTES, MAX_OUTPUT = 6000, 500
 ORIGINS = {
+    "latent-main": "latent.space",
+    "epochfeed": "epoch.ai",
+    "openai": "openai.com",
+    "arcp": "arcprize.org",
+    "mlcommons": "mlcommons.org",
     "metr-blog": "metr.org",
     "deepmind-blog": "deepmind.google",
     "simon-willison": "simonwillison.net",

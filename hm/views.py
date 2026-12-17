@@ -6,6 +6,7 @@ from collections import Counter
 from urllib.parse import quote
 
 from .feishu import FeishuError
+from .intel import KINDS
 
 # OpenAPI 未公开视图分组配置。栏目看板以表格视图创建，可在飞书中手动分组。
 _TYPE = "grid"
@@ -42,6 +43,13 @@ _SPECS = {
         ),
     },
 }
+_OLD_READING = _SPECS["情报库"]["白天读报"]
+_COMPACT = _OLD_READING[3] + " 引用链接 笔记待聊"
+_SPECS["情报库"]["白天读报"] = (*_OLD_READING[:3], _COMPACT)
+for kind in KINDS:
+    _SPECS["情报库"][kind] = ("情报分类", 1, kind, _COMPACT.replace("标题 ", "", 1))
+_SPECS["情报库"]["晚上聊"] = ("晚上聊", 7, True, _COMPACT.replace("标题 ", "", 1))
+_SPECS["情报库"]["全部情报"] = (None, None, None, "已聊指纹 阅读中 笔记待聊")
 _RESPONSE_ERRORS = (KeyError, TypeError, ValueError, AttributeError)
 
 
@@ -152,6 +160,12 @@ def setup(api) -> dict:
                     report(table, name, "conflicts", "发现多个同名视图，请在飞书核对")
                     continue
                 desired = _properties(fields, *spec)
+                if name == "晚上聊":
+                    note = _properties(fields, "笔记待聊", 7, True, "")
+                    desired["filter_info"]["conditions"].extend(
+                        note["filter_info"]["conditions"]
+                    )
+                    desired["filter_info"]["conjunction"] = "or"
                 if same_name:
                     view = same_name[0]
                 else:
@@ -171,6 +185,12 @@ def setup(api) -> dict:
                     api._call("PATCH", view_path, {"property": desired})
                 phase = "回读校验"
                 read_back = api._call("GET", view_path)["view"]
+                if same_name and name == "白天读报":
+                    previous = _properties(fields, *_OLD_READING)
+                    if desired != previous and _matches(read_back, name, previous):
+                        phase = "隐藏阅读辅助列"
+                        api._call("PATCH", view_path, {"property": desired})
+                        read_back = api._call("GET", view_path)["view"]
                 if same_name and table == "选题库" and "总分" in fields:
                     previous = _properties(
                         fields, *spec[:3], spec[3].removeprefix("总分 ")

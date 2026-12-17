@@ -137,8 +137,7 @@ def test_partial_feed_failure():
             TimeoutError(),
             ([], []),
             ([dict(标题="文章", 原始链接="https://e.org")], []),
-            ([], []),
-            ([], []),
+            *[([], []) for _ in intake.config()[3:]],
         ],
     ):
         broken = intake.collect(db, force=True)

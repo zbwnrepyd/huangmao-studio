@@ -21,7 +21,16 @@ def brief(db, topic=None, platform="小红书"):
             for k, v in row.items()
             if not k.startswith("_")
             and k
-            not in ("附件", "我的想法", "已聊指纹", "阅读中", "晚上聊", "手机速读")
+            not in (
+                "附件",
+                "我的想法",
+                "已聊指纹",
+                "阅读中",
+                "晚上聊",
+                "手机速读",
+                "同题来源",
+                "笔记待聊",
+            )
         }
 
     if topic:

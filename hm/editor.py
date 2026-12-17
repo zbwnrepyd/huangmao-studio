@@ -179,6 +179,15 @@ def _valid_topic(topic, ids, extra_columns=()):
 
 
 def _eligible(row):
+    if row.get("信源角色") in ("社区讨论", "评测工具", "访谈媒体", "研究通讯"):
+        return False
+    if row.get("情报分类") in (
+        "商业信号",
+        "观点解读",
+        "厂商发布",
+        "实测与争议",
+    ) and identify(row) in ("", "评测方法"):
+        return False
     if (
         not identify(row)
         or not row.get("原始链接")

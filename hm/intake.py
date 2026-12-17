@@ -2,7 +2,7 @@
 
 import json
 import os
-from . import events, screen
+from . import events, screen, intel
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -243,6 +243,7 @@ def annotate(db):
             for k in ("信源角色", "独立性", "证据角色", "事件编号", "关联事件")
             if row[k] or db.require("情报库", row["编号"]).get(k)
         }
+        fields["情报分类"] = intel.category(row, catalog.get(row.get("信源编号"), {}))
         if row["评测"] and row.get("状态") == "待处理":
             fields["评测"] = row["评测"]
         db.put("情报库", row["编号"], **fields)

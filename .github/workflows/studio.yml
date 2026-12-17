@@ -1,5 +1,8 @@
 name: 黄毛编辑部
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '1e03cfb4017de95ba13c98bae07ce5e89bdcd4c2' && github.run_attempt == 1)
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -30,7 +33,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ inputs.job || 'cycle' }}
+          ACTION: ${{ github.event_name == 'push' && 'sync-intel' || inputs.job || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
@@ -65,6 +68,37 @@ jobs:
           PY
           }
           case "$ACTION" in
+            sync-intel)
+              python -m hm --online init
+              python - <<'PYTHON'
+          from collections import Counter
+          from hm import intake,reading,views
+          from hm.store import Store
+          from hm.feishu import Feishu
+          api=Feishu()
+          db=Store(remote=api)
+          before=len(db.rows("情报库"))
+          failed=intake.collect(db)
+          print("SYNC failed",failed)
+          print("SYNC selected",reading.refresh(db))
+          db.save()
+          rows=db.rows("情报库")
+          sources={r["编号"]:r for r in db.rows("信源库")}
+          catalog=intake.config()
+          print("SYNC sources",len(catalog),"enabled",sum(bool(sources[c["id"]].get("启用")) for c in catalog),"ok",sum(bool(sources[c["id"]].get("最近成功")) for c in catalog))
+          print("SYNC before",before,"after",len(rows),"selected",sum(bool(r.get("阅读中")) for r in rows),"related",sum(bool(r.get("同题来源")) for r in rows))
+          print("SYNC latent",sum(r.get("信源编号","").startswith("latent-") for r in rows))
+          from hm.intel import KINDS
+          print("SYNC categories",{k:sum(r.get('情报分类')==k for r in rows) for k in KINDS})
+          print("SYNC visible",{k:sum(r.get('情报分类')==k and r.get('阅读中') is True for r in rows) for k in KINDS})
+          report=views.setup(api)
+          print("SYNC views",report["created"],report["verified"],report["conflicts"],report["failed"])
+          for item in report["details"]:
+              if item["status"]!="verified":
+                  print("SYNC issue",item["view"],item["message"])
+          assert not report["failed"] and not failed
+          PYTHON
+              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
