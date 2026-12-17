@@ -1,5 +1,8 @@
 name: 黄毛编辑部
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -19,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '2d8e9c5e9a83714a4b64fd50cf1f0842bfef1898' && github.run_attempt == 1)
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -32,7 +35,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
+          ACTION: ${{ github.event_name == 'push' && 'cleanup' || inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event.schedule == '23 */2 * * *' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
@@ -68,6 +71,71 @@ jobs:
           PY
           }
           case "$ACTION" in
+            cleanup)
+              python -u - <<'PYTHON'
+          from hm.feishu import Feishu
+          from hm.layout import ARCHIVE, NAMES, PHYSICAL, Remote
+          from hm.store import SCHEMA, Store
+          from hm.desk import today
+
+          api = Feishu()
+          before = api.tables()
+          empty = {"人工收件箱","作品库","运营快照"}
+          retired = {"任务","商单","商业月报","客户达人库","素材库"}
+          scope = empty | retired | {"账号库","复盘"}
+          if set(ARCHIVE)!=scope or len(PHYSICAL)!=8 or not set(PHYSICAL)<=before.keys():
+              raise SystemExit("CLEAN 布局不匹配")
+          targets = {k:"99 封存 · "+k for k in scope}
+          if targets!=ARCHIVE or len(set(before.values()))!=len(before):
+              raise SystemExit("CLEAN 标识不匹配")
+          kept = {k:v for k,v in before.items() if k not in targets.values()}
+          def snapshot():
+              return {t:{r["_rid"]:{k:v for k,v in r.items() if k not in ("附件","截图")} for r in api.read(t)} for t in PHYSICAL}
+          initial=snapshot()
+          print("CLEAN 核对在用表",len(initial),"原记录",sum(map(len,initial.values())))
+          def equivalent(t,rows):
+              other=Remote(api).read(t)
+              compare={r["编号"]:r for r in other if r.get("编号")}
+              return len(compare)==len(other) and len(rows)==len({r.get("编号") for r in rows}) and all(
+                  r.get("编号") in compare and all(v==compare[r["编号"]].get(k) for k,v in r.items() if k!="_rid" and v!="")
+                  for r in rows
+              )
+          removed=[]
+          skipped=[]
+          for key in sorted(scope):
+              name=targets[key]
+              if name not in before:
+                  print("CLEAN 已不存在",key)
+                  continue
+              if api.tables().get(name)!=before[name] or before[name] in kept.values():
+                  raise SystemExit("CLEAN 表标识发生变化")
+              path=api._table_path(name)
+              fields=api._fields(path)
+              if set(fields)!=set(SCHEMA[key]) or not all(fields[k]["type"]==v for k,v in SCHEMA[key].items()):
+                  print("CLEAN 保留结构已变化的表",key)
+                  skipped.append(key)
+                  continue
+              rows=api.read(name)
+              if (key in empty and rows) or (key in {"账号库","复盘"} and not equivalent(key,rows)):
+                  print("CLEAN 保留仍在使用的未迁移数据",key,len(rows))
+                  skipped.append(key)
+                  continue
+              if api.tables().get(name)!=before[name] or api._table_path(name)!=path:
+                  raise SystemExit("CLEAN 清理前标识发生变化")
+              api._call("DELETE",path)
+              removed.append(name)
+              print("CLEAN 已删除",key,"旧记录",len(rows))
+          after=api.tables()
+          if after!={k:v for k,v in before.items() if k not in removed}:
+              raise SystemExit("CLEAN 表清单核对异常")
+          current=snapshot()
+          if initial!=current:
+              raise SystemExit("CLEAN 在用表数据有变动，需进一步核对")
+          db=Store(remote=Remote(api))
+          print("CLEAN 已删",len(removed),"仍封存",len(skipped),"在用",len(PHYSICAL),"其他表",len(kept)-len(PHYSICAL),"原记录核对通过")
+          print("CLEAN 开工候选",len(today(db)["候选"]),"账号",len(db.rows("账号库")),"复盘",len(db.rows("复盘")))
+          PYTHON
+              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
