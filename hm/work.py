@@ -16,7 +16,13 @@ def ids(value):
 
 def brief(db, topic=None, platform="小红书"):
     def public(row):
-        return {k: v for k, v in row.items() if not k.startswith("_") and k != "附件"}
+        return {
+            k: v
+            for k, v in row.items()
+            if not k.startswith("_")
+            and k
+            not in ("附件", "我的想法", "已聊指纹", "阅读中", "晚上聊", "手机速读")
+        }
 
     if topic:
         row = db.require("选题库", topic)

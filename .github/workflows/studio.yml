@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'e652be69075527867c4798602a83217971480f67')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'dec187fa7f2eb3dc7d539b5ba660d9284c4ee002')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -70,7 +70,7 @@ jobs:
           case "$ACTION" in
             flash-setup)
               python - <<'PYTHON'
-          from hm import flash, intake
+          from hm import flash, intake, reading
           from hm.feishu import Feishu
           from hm.store import SCHEMA, Store
           from datetime import date
@@ -80,12 +80,15 @@ jobs:
               raise SystemExit("找不到已有表")
           api.setup(schema)
           db = Store(remote=api)
-          flash.provision(db)
+          expected = reading.refresh(db)
           db.save()
           for table,fields in schema.items():
               assert fields.keys() <= api._fields(api._table_path(table)).keys()
           state = flash._read(db.require("工作台",flash.LEDGER),date.fromisoformat(intake.now()[:10]))
           db.require("工作台",flash.LEDGER+"-guard")
+          count=sum(bool(row.get("手机速读") and row.get("阅读中")) for row in db.rows("情报库"))
+          assert count==expected
+          print("手机速读回读成功", count)
           print("Flash 字段和账本回读成功，今日已占次数",state["count"])
           PYTHON
               python -m hm --online views ;;

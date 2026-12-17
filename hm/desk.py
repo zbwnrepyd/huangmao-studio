@@ -1,6 +1,6 @@
 """主编工作台。按需读取资料，决策只在用户确认后记录。"""
 
-from . import columns
+from . import columns, reading
 from .intake import now, score_limit
 from .store import uid
 
@@ -64,11 +64,26 @@ def today(db):
         ),
         reverse=True,
     )
+    notes = reading.evening(db)
+    pinned = {n["情报编号"] for n in notes}
+
+    def related(t):
+        return any(key.strip() in pinned for key in t.get("情报编号", "").split(","))
+
+    for n in notes:
+        n["关联选题"] = [
+            t["编号"]
+            for t in rows
+            if n["情报编号"] in [k.strip() for k in t.get("情报编号", "").split(",")]
+        ]
     ongoing = [t for t in rows if t.get("状态") in ("已选", "写作中", "已核实")]
     return {
         "日期": now()[:10],
         "待处理数": len(pending),
-        "候选": [compact(r) for r in pending[:5]],
+        "晚上聊": notes,
+        "候选": [compact(r) for r in pending if not related(r)][
+            : max(0, 5 - len(notes))
+        ],
         "继续创作": [compact(r) for r in ongoing[-5:]],
         "进行中总数": len(ongoing),
         "可发存稿数": sum(t.get("可发存稿") is True for t in rows),

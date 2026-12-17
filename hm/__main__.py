@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import intake as ingest
-from . import work, desk, columns, cloud, views, flash
+from . import work, desk, columns, cloud, views, flash, reading
 from .feishu import Feishu
 from .store import SCHEMA, Store, uid
 
@@ -67,7 +67,16 @@ def cli():
             c.add_argument("--platform", choices=["小红书", "公众号"], default="小红书")
         if k != "brief":
             c.add_argument("--file", type=Path)
-    for k in ("select", "approve", "schedule", "published", "doc", "export", "preview"):
+    for k in (
+        "discussed",
+        "select",
+        "approve",
+        "schedule",
+        "published",
+        "doc",
+        "export",
+        "preview",
+    ):
         c = cmds.add_parser(k)
         c.add_argument("id")
         if k == "approve":
@@ -220,6 +229,7 @@ def main():
             db.put("信源库", "manual", 信源角色="人工线索", 独立性="待核实")
         ingest.annotate(db)
         desk.upgrade(db)
+        reading.refresh(db)
         flash.provision(db)
         print("升级已有表，情报行数", len(db.rows("情报库")))
     elif cmd == "init":
@@ -257,6 +267,7 @@ def main():
         db.save()
         if cmd == "cycle":
             flash.run(db, fresh)
+            print("手机阅读条数", reading.refresh(db))
             try:
                 columns.seed(db)
             except (ValueError, OSError):
@@ -274,6 +285,8 @@ def main():
             print(work.draft(db, a.topic, a.platform, data))
         else:
             dump(work.propose(db, data))
+    elif cmd == "discussed":
+        reading.done(db, a.id)
     elif cmd == "select":
         if db.require("选题库", a.id)["状态"] != "待处理":
             raise ValueError("需要待处理选题")

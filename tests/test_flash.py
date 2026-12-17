@@ -12,7 +12,11 @@ QUOTE = "METR evaluated agents on 42 development tasks."
 
 
 def response():
-    content = json.dumps(dict(摘要="METR 在 42 个开发任务上评测智能体。", 摘录=[QUOTE]))
+    content = json.dumps(
+        dict(
+            标题="智能体评测", 摘要="METR 在 42 个开发任务上评测智能体。", 摘录=[QUOTE]
+        )
+    )
     return dict(
         model="deepseek-flash",
         usage=dict(prompt_tokens=1000, completion_tokens=100),
@@ -212,10 +216,12 @@ def test_unknown_cost_or_bad_evidence_never_retried(setup, problem, capsys):
         del r["usage"]
     if problem == "quote":
         choice["message"]["content"] = json.dumps(
-            dict(摘要="无", 摘录=["invented evidence"])
+            dict(标题="测试", 摘要="无", 摘录=["invented evidence"])
         )
     if problem == "new_number":
-        choice["message"]["content"] = json.dumps(dict(摘要="评测 43 项", 摘录=[QUOTE]))
+        choice["message"]["content"] = json.dumps(
+            dict(标题="测试", 摘要="评测 43 项", 摘录=[QUOTE])
+        )
     if problem == "length":
         choice["finish_reason"] = "length"
     if problem == "model":
