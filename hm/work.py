@@ -67,7 +67,21 @@ def propose(db, pitches=None, ai=False):
             raise ValueError("请检查提案格式")
         p = dict(value)
         angle = p.pop("黄毛切入角度", "")
-        if not isinstance(angle, str) or not editor._valid_topic(p, valid):
+        suggested = p.get("栏目")
+        extra = []
+        if suggested and not automatic:
+            short = columns.active(db, "小红书")
+            long = columns.active(db, "公众号")
+            if suggested not in short + long:
+                raise ValueError("请使用已启用的栏目，也可以暂不填栏目")
+            if (
+                suggested not in short
+                and all(type(p.get(k)) is int for k in "HKR")
+                and sum(p[k] for k in "HKR") < 7
+            ):
+                raise ValueError("公众号栏目 HKR 至少 7 分")
+            extra = short + long
+        if not isinstance(angle, str) or not editor._valid_topic(p, valid, extra):
             raise ValueError("选题未通过校验，请核对栏目、评测、情报编号和 HKR")
         suggestion = p.pop("栏目", "")
         if suggestion:

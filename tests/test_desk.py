@@ -143,3 +143,25 @@ def test_local_proof_never_writes_or_reads_cloud_doc(tmp_path):
     )
     with pytest.raises(ValueError, match="五问"):
         cloud.apply(copy(), {"标题": title, "正文": body.replace("测什么：", "")})
+
+
+def test_enable_extra_column_from_feishu():
+    db, t = ready()
+    key = next(r["编号"] for r in db.rows("知识库") if r["标题"] == "AI公司介绍")
+    pitch = dict(
+        题目="TestBench 对公司有何价值",
+        评测="TestBench",
+        情报编号="i",
+        栏目="AI公司介绍",
+        H=3,
+        K=2,
+        R=2,
+        理由="公司使用",
+    )
+    with pytest.raises(ValueError, match="启用"):
+        work.propose(db, [pitch])
+    db.put("知识库", key, 启用=True)
+    with pytest.raises(ValueError, match="7 分"):
+        work.propose(db, [{**pitch, "H": 2}])
+    (new,) = work.propose(db, [pitch])
+    assert desk.plan(db, new, "深度", "公众号", "AI公司介绍")["配置"]["版本"] == "1"

@@ -3,7 +3,7 @@
 from datetime import timedelta
 from pathlib import Path
 
-from . import intake, work
+from . import intake, work, columns
 from .store import Store
 
 
@@ -12,6 +12,7 @@ def run(root=Path("runtime/demo")):
     db = Store()
     db.path = root / "演示数据.json"
     intake.seed(db)
+    columns.seed(db)
     stamp = work.local(intake.now()) - timedelta(days=9)
     url = "https://example.org/demo"
     db.put(

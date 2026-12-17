@@ -63,7 +63,7 @@ def test_setup_creates_and_verifies_four_views_then_is_read_only():
         properties["今日待处理"]["filter_info"]["conditions"][0]["value"]
         == '["待处理"]'
     )
-    assert properties["存稿库"]["filter_info"]["conditions"][0]["value"] == '["true"]'
+    assert properties["存稿库"]["filter_info"]["conditions"][0]["value"] == "[true]"
     assert properties["栏目管理"]["filter_info"]["conditions"][0]["value"] == '["栏目"]'
     assert set(properties["栏目看板"]["hidden_fields"]) == {"scoreH", "stock"}
     assert {view["view_type"] for view in api.saved.values()} == {"grid"}

@@ -40,7 +40,7 @@ def cli():
     c.add_argument("--mode", choices=desk.BUDGETS, required=True)
     c.add_argument("--platform", choices=["小红书", "公众号"], required=True)
     c.add_argument("--column", required=True)
-    c.add_argument("--account", choices=["xhs", "wx", "mirror"])
+    c.add_argument("--account", choices=["xhs", "wx"])
     c = cmds.add_parser("proof")
     c.add_argument("id")
     c.add_argument("--platform", choices=["小红书", "公众号"], required=True)
