@@ -72,9 +72,12 @@ def _day(row):
 
 def _role(row):
     title = _value(row, "标题")
-    source = " ".join(
-        _value(row, f) for f in ("信源角色", "证据角色", "独立性", "类型")
-    )
+    # 独立性列是核查提醒，例如“核对复现条件”，不能据此判定文章已经复现。
+    # 自动行的证据角色是派生值，避免旧分类反过来影响下一次分类。
+    source = " ".join(_value(row, f) for f in ("信源角色", "类型"))
+    if row.get("采集方式") not in ("自动", "自动+人工"):
+        source += " " + _value(row, "证据角色")
+
     for label, pattern in _FOLLOWUP:
         if pattern.search(f"{source} {title}"):
             return label

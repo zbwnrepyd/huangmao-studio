@@ -22,8 +22,16 @@ METHODS = [
 
 
 def identify(row):
-    if row.get("评测") and row["评测"] not in {"-", "无", "未知", "未填写", "待补"}:
+    if row.get("评测") and row["评测"] not in {
+        "-",
+        "无",
+        "未知",
+        "未填写",
+        "待补",
+        "评测方法",
+    }:
         return row["评测"]
+    generic = "评测方法" if row.get("评测") == "评测方法" else ""
     for key in ("标题", "备注", "摘要"):
         text = row.get(key, "")
         if not text or text.startswith(("http://", "https://")):
@@ -33,8 +41,11 @@ def identify(row):
             return hit[0]
         for pattern, label in METHODS[:-1] if key == "摘要" else METHODS:
             if re.search(pattern, text, re.I):
+                if label == "评测方法":
+                    generic = label
+                    break
                 return label
-    return ""
+    return generic
 
 
 def enrich(row, source):

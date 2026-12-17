@@ -135,3 +135,53 @@ def test_bounded_highlights_and_public_podcast_only():
     assert any(
         r.get("阅读中") and r["信源编号"] == "latent-main" for r in db.rows("情报库")
     )
+
+
+def test_named_launch_and_no_unrelated_diary_on_front():
+    db = Store()
+    for k, sid, title in [
+        ("1", "openai", "Meet Cloudberry"),
+        ("2", "the-decoder", "OpenAI's Cloudberry fails in the real world"),
+        ("3", "tech-ai", "Meta's Cloudberry has launched"),
+        ("4", "simon-willison", "Some photos of a pelican"),
+        ("5", "the-decoder", "OpenAI's Cloudberry is back"),
+    ]:
+        db.put("情报库", k, **item(sid, title, k))
+    db.put("情报库", "5", 发布时间="2026-12-01")
+    intake.annotate(db)
+    assert reading.refresh(db) == 3
+    peer = db.require("情报库", "1")["同题来源"]
+    assert "real world" in peer and "Meta" not in peer and "back" not in peer
+    assert not db.require("情报库", "4").get("阅读中")
+    assert len(db.rows("情报库")) == 5
+
+
+def test_instructions_to_check_replication_are_not_evidence_of_replication():
+    db = Store()
+    db.put(
+        "情报库",
+        "ml",
+        **item("mlcommons", "MLPerf methodology update", "ml", 证据角色="复测"),
+    )
+    db.put(
+        "情报库",
+        "comic",
+        **{
+            **item("simon-willison", "Internet comics", "comic"),
+            "摘要": "A cartoon. Tags: ai, llms",
+        },
+    )
+    db.put(
+        "情报库",
+        "ls",
+        **{
+            **item("latent-main", "Building AI agent evals", "episode"),
+            "摘要": "A conversation about Terminal-Bench.",
+        },
+    )
+    intake.annotate(db)
+    reading.refresh(db)
+    assert db.require("情报库", "ml")["证据角色"] == "一手"
+    assert db.require("情报库", "ml")["情报分类"] == "评测研究"
+    assert db.require("情报库", "ls")["评测"] == "Terminal-Bench"
+    assert not db.require("情报库", "comic").get("阅读中")

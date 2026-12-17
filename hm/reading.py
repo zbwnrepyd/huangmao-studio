@@ -1,5 +1,8 @@
 """飞书阅读页和晚间接续。人工想法不进入摘要请求或自动评分。"""
 
+import re
+from collections import Counter
+
 from . import editor, intake, events, intel
 from .store import uid
 
@@ -52,6 +55,10 @@ def _parallel(rows, names):
         title = (row.get("中文标题") or row["标题"])[:160]
         excerpt = (row.get("中文摘要") or row.get("摘要", ""))[:160]
         link = editor._public_items([row])[0]["原始链接"]
+        if re.fullmatch(
+            r"https://news\.ycombinator\.com/item\?id=\d+", row.get("原始链接", "")
+        ):
+            link = row["原始链接"]
         parts.append(
             f"{source} · {role} · {_stamp(row)[:10]}\n{title}\n{excerpt}\n{link}  {row['编号']}"
         )
@@ -87,33 +94,60 @@ def refresh(db):
 
     for group in groups:
         group.sort(key=rank, reverse=True)
-    groups.sort(
+
+    def relevant(group):
+        r = group[0]
+        if not r.get("摘要"):
+            return False
+        if r.get("信源编号") in ("simon-willison", "dwarkesh", "ail"):
+            return bool(
+                r.get("评测")
+                or re.search(
+                    r"\b(?:AI|LLMs?|agents?|inference|reasoning|GPT|OpenAI|Claude|Gemini|DeepSeek|Anthropic|machine learning)\b",
+                    r["标题"] + " " + r["摘要"].split("Tags:", 1)[0][:300],
+                    re.I,
+                )
+            )
+        return True
+
+    choices = [g for g in groups if relevant(g)]
+    choices.sort(
         key=lambda g: (latest(g)[:10], len(g) > 1, bool(g[0].get("评测")), latest(g)),
         reverse=True,
     )
     selected = set()
-    if groups:
-        newest = events._day(max(public, key=_stamp))
-        recent = [
-            g for g in groups if events._near(newest, events._day(max(g, key=_stamp)))
-        ]
-        # 最多为每类保留一个近期位置，其余按日期和证据补足。
+    used = Counter()
+
+    def add(group):
+        key = group[0]["编号"]
+        if key not in selected and len(selected) < 12:
+            selected.add(key)
+            used[group[0]["信源编号"]] += 1
+
+    if choices:
+        newest = events._day(max(choices[0], key=_stamp))
+
+        def within(g, days):
+            day = events._day(max(g, key=_stamp))
+            return newest and day and 0 <= (newest - day).days <= days
+
+        # 不让高频媒体占满首页。来源不足时放宽限制。
+        recent = [g for g in choices if within(g, 13)]
         for kind in intel.KINDS:
-            first = next(
-                (
-                    g[0]
-                    for g in recent
-                    if g[0].get("情报分类") == kind and g[0].get("摘要")
-                ),
-                None,
-            )
+            first = next((g for g in recent if g[0].get("情报分类") == kind), None)
             if first:
-                selected.add(first["编号"])
-        for group in groups:
-            if len(selected) >= 12:
-                break
-            if group[0].get("摘要"):
-                selected.add(group[0]["编号"])
+                add(first)
+        for g in recent:
+            if within(g, 3) and len(g) > 1 and used[g[0]["信源编号"]] < 2:
+                add(g)
+        for g in recent:
+            if within(g, 3) and g[0].get("评测") and used[g[0]["信源编号"]] < 2:
+                add(g)
+        for g in recent:
+            if used[g[0]["信源编号"]] < 2:
+                add(g)
+        for g in choices:
+            add(g)
     fields = {}
     for group in groups:
         for r in group:

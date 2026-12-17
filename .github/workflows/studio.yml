@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '1e03cfb4017de95ba13c98bae07ce5e89bdcd4c2' && github.run_attempt == 1)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == 'c51dde92e82fcd641e88e9526d365955261cd47a' && github.run_attempt == 1)
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -69,34 +69,26 @@ jobs:
           }
           case "$ACTION" in
             sync-intel)
-              python -m hm --online init
               python - <<'PYTHON'
           from collections import Counter
-          from hm import intake,reading,views
+          from hm import intake,reading,intel
           from hm.store import Store
           from hm.feishu import Feishu
-          api=Feishu()
-          db=Store(remote=api)
-          before=len(db.rows("情报库"))
-          failed=intake.collect(db)
-          print("SYNC failed",failed)
-          print("SYNC selected",reading.refresh(db))
+          db=Store(remote=Feishu())
+          db.max_writes=1000
+          intake.annotate(db)
+          reading.refresh(db)
           db.save()
           rows=db.rows("情报库")
-          sources={r["编号"]:r for r in db.rows("信源库")}
-          catalog=intake.config()
-          print("SYNC sources",len(catalog),"enabled",sum(bool(sources[c["id"]].get("启用")) for c in catalog),"ok",sum(bool(sources[c["id"]].get("最近成功")) for c in catalog))
-          print("SYNC before",before,"after",len(rows),"selected",sum(bool(r.get("阅读中")) for r in rows),"related",sum(bool(r.get("同题来源")) for r in rows))
-          print("SYNC latent",sum(r.get("信源编号","").startswith("latent-") for r in rows))
-          from hm.intel import KINDS
-          print("SYNC categories",{k:sum(r.get('情报分类')==k for r in rows) for k in KINDS})
-          print("SYNC visible",{k:sum(r.get('情报分类')==k and r.get('阅读中') is True for r in rows) for k in KINDS})
-          report=views.setup(api)
-          print("SYNC views",report["created"],report["verified"],report["conflicts"],report["failed"])
-          for item in report["details"]:
-              if item["status"]!="verified":
-                  print("SYNC issue",item["view"],item["message"])
-          assert not report["failed"] and not failed
+          chosen=[r for r in rows if r.get("阅读中")]
+          print("SYNC total",len(rows),"selected",len(chosen),"related",sum(bool(r.get("同题来源")) for r in rows),"visible related",sum(bool(r.get("同题来源")) for r in chosen))
+          for part in [rows,chosen]:
+              print("SYNC counts",{k:sum(r.get("情报分类")==k for r in part) for k in intel.KINDS})
+          print("SYNC visible channels",len(set(r.get("信源编号") for r in chosen)))
+          print("SYNC featured",[(r.get("信源编号"),r.get("情报分类")) for r in chosen])
+          print("SYNC example",[(r.get("信源编号"),r.get("阅读中",False),bool(r.get("同题来源"))) for r in rows if r.get("采集方式")=="自动" and r.get("标题") in ("Meet Skydive","Google launches Titanium, its first dedicated frontier cyber model","How Harbor Became the Standard for AI Agent Evals — Alex Shaw, Manifest")])
+          assert len(chosen)<=12 and all(r.get("手机速读") for r in chosen)
+          assert all(sum(bool(r.get("阅读中")) for r in group)<=1 for group in intel.clusters([r for r in rows if r.get("手机速读")]))
           PYTHON
               ;;
             bootstrap)
