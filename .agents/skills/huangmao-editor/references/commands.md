@@ -4,6 +4,7 @@
 python -m hm plan 选题编号 --mode 快速 --platform 小红书 --column 跑分周榜
 python -m hm plan 选题编号 --mode 深度 --platform 公众号 --column 跑分背后的钱 --account wx
 python -m hm decide 选题编号 --file runtime/决策.json
+python -m hm proof 选题编号 --platform 小红书 --file runtime/稿件.json
 python -m hm derive 母作品编号 --title 新题名
 python -m hm cloud 作品编号
 python -m hm cloud 作品编号 --url 云端文档URL
@@ -11,8 +12,7 @@ python -m hm cloud 作品编号 --url 云端文档URL
 
 `plan` 为只读操作，返回轻量规范和写作资料。账号可省略，可用 `xhs` 或 `wx`。`decide` 读取 UTF-8 JSON 对象，字段均为字符串，依次是「制作模式」「栏目」「平台」「黄毛切入角度」「核心观点」「入选素材」「行文大纲」「下一步」。`cloud` 只读取云端内容到本地。需要按旧入口获取写作资料时，可用 `python -m hm brief --topic 选题编号 --platform 小红书`。
 
-- 小红书栏目有跑分周榜、机器人与AR跑分、黄毛实测、Benchmark词典、榜单打假、跑分选购、本周跑分热议。
-- 公众号栏目有榜单与命运、跑分背后的钱、出题人访谈、考卷经济学。
+运行 `python -m hm columns` 获取本次可选的栏目，按需读取所选栏目的完整规范。执行 `proof` 在本地试排，生成预览、核稿单和「云稿底稿.md」，不写入飞书。只在用户同意登记稿件后用 `draft`。更新已有云文档始终由作者手动完成，见[云端定稿](../../../../docs/云端定稿.md)。
 
 稿件为单个 UTF-8 JSON 对象。除 `facts` 外，各值为字符串。
 

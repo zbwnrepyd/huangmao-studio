@@ -1,8 +1,5 @@
 name: 黄毛编辑部
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -20,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '365a27d3de78578834fdd4b26be0fc352aeb3013')
+    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -33,7 +30,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
-          ACTION: ${{ github.event_name == 'push' && 'verify' || inputs.job || 'cycle' }}
+          ACTION: ${{ inputs.job || 'cycle' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
@@ -67,20 +64,6 @@ jobs:
           PY
           }
           case "$ACTION" in
-            verify)
-              python - <<'PY'
-          from hm import views, desk, columns
-          from hm.store import Store
-          from hm.feishu import Feishu
-          db = Store(remote=Feishu())
-          result = views.setup(db.remote)
-          print('回读通过', result['verified'], '差异',result['conflicts'], '失败',result['failed'])
-          print('栏目启用', len(columns.active(db, '小红书')), len(columns.active(db, '公众号')))
-          print('选题库', len(desk.today(db)['候选']), '个开工候选')
-          if result['verified'] != 4:
-              raise SystemExit('请检查视图')
-          PY
-              ;;
             bootstrap)
               for task in check check-write init; do
                 echo "开始 $task"
