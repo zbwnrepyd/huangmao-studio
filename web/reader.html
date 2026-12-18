@@ -444,7 +444,7 @@ function safeExternal(value) {
 }
 
 function safeResearchLink(value) {
-  return typeof value === "string" && /^benchmarks\.html#(?:home|models|compare|(?:bench|model)\/[A-Za-z0-9._%-]+)(?:\?[A-Za-z0-9._~%+&=,*:-]*)?$/.test(value) ? value : "";
+  return typeof value === "string" && /^benchmarks\.html#(?:home|models|compare|model-rank|product-rank|(?:bench|model)\/[A-Za-z0-9._%-]+)(?:\?[A-Za-z0-9._~%+&=,*:-]*)?$/.test(value) ? value : "";
 }
 
 function objectLink(group, id) {

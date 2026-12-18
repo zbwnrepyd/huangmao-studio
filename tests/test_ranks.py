@@ -60,3 +60,32 @@ def test_evening_links_selected_evidence_to_two_questions():
     db.put("选题库", "t", 题目="Compare", 情报编号="e0,e1", 状态="待处理")
     assert desk.today(db)["候选"][0]["读榜主线"] == ["产品实测榜","模型能力榜"]
     assert "OpenHands" in work.brief(db,"t")["items"][0]["读榜问题"]
+
+
+def test_each_category_has_its_own_evidence():
+    data = public()
+    expected = {"model": {"coding", "long", "reasoning", "knowledge", "multimodal"},
+                "product": {"coding", "research", "browser"}}
+    for kind, ids in expected.items():
+        categories = data["categories"][kind]
+        assert {c["id"] for c in categories} == ids
+        indices = []
+        for c in categories:
+            if "study" in c:
+                assert "groups" not in c
+                assert c["study"]["source"].startswith("https://")
+                continue
+            assert c["groups"]
+            for i in c["groups"]:
+                assert data["boards"][kind][i]["benchmark"] == c["benchmark"]
+                indices.append(i)
+        assert sorted(indices) == list(range(len(data["boards"][kind])))
+    study = next(c["study"] for c in data["categories"]["product"] if c["id"] == "research")
+    assert max(study["entries"], key=lambda r: r[1])[0].startswith("Gemini")
+    assert max(study["entries"], key=lambda r: r[2])[0].startswith("Perplexity")
+
+
+def test_empty_snapshot_does_not_borrow_historical_scores():
+    categories = ranks.categories({"model": [], "product": []})
+    for group in categories.values():
+        assert all(c["groups"] == [] for c in group if "study" not in c)

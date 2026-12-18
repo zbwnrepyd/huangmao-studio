@@ -88,3 +88,36 @@ def build(rows):
     for kind in result:
         result[kind].sort(key=lambda g: (g["benchmark"] != SWE, kind == "product" and g["scope"] != "尝试次数 1", -len(g["rows"]), g["metric"], g["scope"]))
     return result
+
+
+def categories(boards):
+    """公开分类索引。历史摘录与常规快照互不参与排序。"""
+    data = json.loads((ROOT / "categories.json").read_text("utf8"))
+    if set(data) != set(LABELS):
+        raise ValueError("榜单类型不匹配")
+    for kind, items in data.items():
+        seen, assigned = set(), []
+        for item in items:
+            key = item["id"]
+            if key in seen or not re.fullmatch("[a-z0-9-]+", key):
+                raise ValueError("同一榜内分类编号重复或不合法")
+            seen.add(key)
+            study = item.get("study")
+            if not study:
+                item["groups"] = [i for i, group in enumerate(boards[kind])
+                                  if group["benchmark"] == item["benchmark"]]
+                assigned.extend(item["groups"])
+                continue
+            metrics, entries = study["metrics"], study["entries"]
+            if not (study["source"].startswith("https://") and study["credit"]
+                    and metrics and len(entries) >= 2
+                    and len({row[0] for row in entries}) == len(entries)):
+                raise ValueError("历史样本缺少来源、指标或独立对象")
+            for row in entries:
+                if len(row) != len(metrics) + 1 or not all(
+                    type(v) in (int, float) and 0 <= v <= 100 for v in row[1:]
+                ):
+                    raise ValueError("历史样本指标缺失或超出百分制范围")
+        if sorted(assigned) != list(range(len(boards[kind]))):
+            raise ValueError("每个比较组必须归入一个分类")
+    return data

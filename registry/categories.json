@@ -1,0 +1,73 @@
+{
+  "model": [
+    {
+      "id":"coding", "name":"编程能力", "benchmark":"swe-verified",
+      "question":"用同一套工具修复代码仓库里的问题，换个模型能多解决多少？"
+    },
+    {
+      "id":"long", "name":"长任务", "benchmark":"metr-horizon",
+      "question":"成功率固定时，模型能完成多难的任务？时长按人类专家完成任务所需的时间计算。"
+    },
+    {
+      "id":"reasoning", "name":"科学推理", "benchmark":"gpqa-diamond",
+      "question":"遇到研究生难度的理化生选择题，哪些模型答得更准？",
+      "study":{
+        "name":"GPQA", "source":"https://github.com/openai/simple-evals#benchmark-results",
+        "credit":"OpenAI 厂商自测 · 2025 年归档", "config":"simple-evals · 零样本思维链",
+        "note":"原表只标 GPQA。题目同时考查学科知识和推理，不能据此推断独立科研能力。",
+        "metrics":[{"label":"答题准确率","unit":"%","digits":1}],
+        "entries":[["GPT-4.1 · 2025-04-14",66.3],["GPT-4.1 mini · 2025-04-14",65.0],["GPT-4.1 nano · 2025-04-14",50.3],["GPT-4o · 2024-11-20",46.0],["GPT-4o mini · 2024-07-18",40.2]]
+      }
+    },
+    {
+      "id":"knowledge", "name":"学科知识", "benchmark":"mmlu",
+      "question":"面对不同学科的选择题，大模型和小模型的分差有多大？",
+      "study":{
+        "name":"MMLU", "source":"https://github.com/openai/simple-evals#benchmark-results",
+        "credit":"OpenAI 厂商自测 · 2025 年归档", "config":"simple-evals · 零样本思维链",
+        "note":"这组成绩反映多学科选择题的平均表现，具体学科的差距可能更大。",
+        "metrics":[{"label":"答题准确率","unit":"%","digits":1}],
+        "entries":[["GPT-4.1 · 2025-04-14",90.2],["GPT-4.1 mini · 2025-04-14",87.5],["GPT-4.1 nano · 2025-04-14",80.1],["GPT-4o · 2024-11-20",85.7],["GPT-4o mini · 2024-07-18",82.0]]
+      }
+    },
+    {
+      "id":"multimodal", "name":"多模态", "benchmark":"mmmu",
+      "question":"同一家族的模型读图解题，参数规模不同，成绩差多少？",
+      "study":{
+        "name":"MMMU", "source":"https://arxiv.org/pdf/2502.13923#page=11",
+        "credit":"Qwen 厂商自测 · 2025 年技术报告表 3", "config":"MMMU 验证集 · Qwen2.5-VL 系列",
+        "note":"仅覆盖图文理解，不能据此判断音视频能力。请与 MMMU-Pro 和测试集分开看。",
+        "metrics":[{"label":"答题准确率","unit":"%","digits":1}],
+        "entries":[["Qwen2.5-VL-72B",70.2],["Qwen2.5-VL-7B",58.6],["Qwen2.5-VL-3B",53.1]]
+      }
+    }
+  ],
+  "product":[
+    {
+      "id":"coding", "name":"编程开发", "benchmark":"swe-verified",
+      "question":"选哪套编程工具和底层模型，能修好更多真实代码问题？"
+    },
+    {
+      "id":"research", "name":"深度研究", "benchmark":"deepresearch-bench",
+      "question":"哪款工具写的研究报告质量更高？换成引用准确率，名次会变吗？",
+      "study":{
+        "name":"DeepResearch Bench", "source":"https://deepresearch-bench.github.io/",
+        "credit":"评测团队 · 2025 年论文表 1", "config":"100 项任务 · 中英文各 50 项 · 深度研究产品节选",
+        "note":"RACE 评价报告质量。FACT 引用准确率衡量引用能否支持对应表述，无法保证全文事实无误。",
+        "metrics":[{"label":"RACE 报告综合分","unit":" 分","digits":2},{"label":"FACT 引用准确率","unit":"%","digits":2}],
+        "entries":[["Gemini-2.5-Pro Deep Research",48.88,81.44],["OpenAI Deep Research",46.98,77.96],["Perplexity Deep Research",42.25,90.24],["Grok Deeper Search",40.24,83.59]]
+      }
+    },
+    {
+      "id":"browser", "name":"网页操作", "benchmark":"online-mind2web",
+      "question":"给定起始网址，哪套工具能在真实网站上完成更多操作？",
+      "study":{
+        "name":"Online-Mind2Web", "source":"https://arxiv.org/pdf/2504.01382#page=6",
+        "credit":"评测团队 · 2025 年论文表 2", "config":"300 项任务 · 136 个网站 · 人工判定",
+        "note":"同时收录商业产品和研究系统。网页、模型和工具版本都会变化，历史成功率只适用于当时的测试环境。",
+        "metrics":[{"label":"任务成功率","unit":"%","digits":1}],
+        "entries":[["OpenAI Operator",61.3],["Claude Computer Use 3.7",56.3],["SeeAct",30.7],["Browser Use",30.0],["Claude Computer Use 3.5",29.0],["Agent-E",28.0]]
+      }
+    }
+  ]
+}

@@ -100,7 +100,9 @@ def build_public(snapshot):
             url.startswith("https://") for url in [entry["url"], *(x["url"] for x in entry["extra"])]
         ):
             raise ValueError("词条缺少五问或来源")
-    return {"schemaVersion": 2, "boards": ranks.build(records), "asOf": date.fromisoformat(snapshot["asOf"]).isoformat(),
+    boards = ranks.build(records)
+    return {"schemaVersion": 2, "boards": boards, "categories": ranks.categories(boards),
+            "asOf": date.fromisoformat(snapshot["asOf"]).isoformat(),
             "results": records, "dictionary": dictionary}
 
 
