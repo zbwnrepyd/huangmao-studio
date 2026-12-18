@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="referrer" content="no-referrer">
+<title>评测词典 · 黄毛 Benchmark</title>
+<style>
+:root{--ink:#162823;--green:#075e50;--muted:#526761;--line:#d6e1dc;--soft:#edf5f1;--serif:Georgia,"Songti SC","Noto Serif CJK SC",SimSun,serif}
+*{box-sizing:border-box}
+body{font:15px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft Yahei",sans-serif;color:var(--ink);margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main,footer,.wrap{width:min(1136px,91%);margin:auto}
+header{border-bottom:1px solid var(--line)}
+.wrap,.brand,nav,.line,.split{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.wrap,.split{justify-content:space-between}
+.wrap{min-height:80px}
+.brand{line-height:1.3;color:var(--ink);gap:10px;font-size:19px}
+.brand small{display:block;font:700 10px/1.5 monospace;letter-spacing:2.7px;color:var(--green)}
+nav{gap:30px}
+nav a{font-weight:600;padding:11px 0;color:var(--muted);border-bottom:2px solid transparent}
+nav a.active{color:var(--green);border-color:currentColor}
+a{color:var(--green);text-decoration:none}a:hover,summary:hover{text-decoration:underline}
+.brand:hover,.tile:hover,.solid:hover{text-decoration:none}
+main{padding:37px 0 64px;min-height:72vh}
+footer{border-top:1px solid var(--line);padding:20px 0 115px;color:var(--muted);font-size:13px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.3;letter-spacing:-.02em}
+h1{font:700 clamp(30px,4vw,44px)/1.25 var(--serif);margin:9px 0 10px}
+h2{font-size:23px;margin:32px 0 15px}
+h3{font-size:18px;margin:5px 0 9px}
+p+p,p+.line{margin-top:12px}
+small,.muted{font-size:13px;color:var(--muted)}
+.kicker{font:bold 12px/1.6 ui-monospace,monospace;letter-spacing:1.8px;color:var(--green)}
+.hero{display:grid;grid-template-columns:1fr 40%;background:#eef5f1;gap:5%;padding:28px 36px;margin:24px 0 28px;align-items:center;border-top:2px solid var(--green);color:var(--ink)}
+.hero:hover{text-decoration:none;background:#e8f3ed}
+.hero h2{margin:7px 0 10px;font:700 clamp(21px,2.2vw,29px)/1.45 var(--serif)}
+.hero b{color:var(--green)}
+.chart{width:100%;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:16px;margin:18px 0}
+.box,.tile,dialog{border:1px solid var(--line);border-radius:9px;padding:22px;background:white;min-width:0}
+.tile{color:var(--ink);display:flex;flex-direction:column;gap:12px;transition:border-color .15s,background .15s}
+.tile:hover{border-color:var(--green);background:#f8fbf9}
+.tile h3{font-size:21px;margin:0}.tile p{color:#42574f;margin-bottom:7px}
+.tile .bottom{margin-top:auto;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--muted)}
+.big{font:bold 20px/1.2 ui-monospace,monospace;color:var(--green)}
+.tag,button,select,input,textarea,.solid{font:inherit;font-size:14px;color:inherit;max-width:100%;min-width:0;border-radius:6px;background:white;border:1px solid #c3d1cc;padding:9px 14px}
+button,select,summary{cursor:pointer}button:hover,select:hover{border-color:var(--green)}
+.tag{border:0;padding:4px 9px;font-size:13px;background:var(--soft);color:var(--green);text-align:left;white-space:normal}
+button.tag:hover{outline:1px solid var(--green)}
+.solid,button.on{color:white;background:var(--green);border-color:var(--green)}
+.filters{gap:7px;margin:20px 0}
+.filters input{margin-left:auto;width:215px}
+summary{padding:8px 0;font-weight:600;color:var(--green)}
+details p{padding:6px 0}
+.warn,.call{background:#fff9ec;border-left:3px solid #bc8325;color:#764e0a;padding:15px 18px;margin:12px 0}
+.call{background:var(--soft);color:var(--green);border-color:var(--green)}
+.read{max-width:800px}
+.qa{margin:32px 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.qa article{border-top:1px solid var(--line);padding-top:15px;line-height:1.85}
+.qa h3 span{font:14px monospace;color:var(--green);padding-right:9px}
+.qa aside{grid-column:1/-1;margin:0}
+#board{scroll-margin:20px}
+.score{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(90px,1.45fr) minmax(0,2.25fr) minmax(0,1.6fr);align-items:center;gap:16px;padding:13px 7px}
+.score strong{color:var(--green)}
+.score.head{background:var(--soft);font-size:13px}
+.result{border-bottom:1px solid var(--line)}
+.result:hover{background:#fafcfb}
+.result .score{cursor:pointer}
+.result details{padding:0 12px 14px}
+.expand{padding:3px;border:0;background:none;text-align:left}
+.expand:after{content:" ﹀";font-size:10px}
+.bar{height:4px;background:#e4ece8;display:block;margin-top:5px}
+.bar i{background:#248877;display:block;height:100%}
+[hidden]{display:none!important}
+.sr{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+@media(max-width:850px){.wrap>.muted{display:none}.hero{padding:22px}.filters input{margin-left:0}.qa{grid-template-columns:1fr}nav{gap:16px}}
+@media(max-width:680px){
+ body{font-size:15px}.wrap{padding:15px 0 0;gap:6px}nav{width:100%;justify-content:space-between;font-size:14px}
+ main{padding-top:24px}.hero h2{font-size:20px}.filters input{width:100%}.filters select{max-width:100%}.hero{display:block;margin:18px 0;padding:18px}.hero svg{margin-top:14px}
+ .score{grid-template-columns:minmax(0,1.55fr) minmax(74px,1fr) minmax(0,1.3fr);font-size:13px;gap:8px;padding:13px 2px}
+ .score>:nth-child(4){display:none}.score .tag{font-size:12px;padding:5px}.box,.tile{padding:17px}
+ .filters>*{flex-grow:1}.filters button{padding:9px 10px}.line,.split{gap:8px}
+ .qa{gap:14px;margin:24px 0}
+}
+[data-score-compare] label{min-width:0;width:100%;display:grid;gap:6px}
+[data-score-compare] label select{width:100%}
+[data-score-compare] .box h2{margin:0 0 14px}
+[data-score-compare] .box .grid{grid-template-columns:1fr 1fr}
+[data-score-compare] .box strong{font:700 clamp(18px,2vw,26px) var(--serif);color:var(--green)}
+@media(max-width:560px){[data-score-compare] .box .grid{grid-template-columns:1fr}}
+</style>
+<header><div class="wrap"><a class="brand" href="#home">
+<svg width="40" height="40" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="6" fill="#075e50"/><path d="M9 29h24v3H9zM10 24l6-11h3l-6 11zm8 0 6-16h3l-6 16zm8 0 5-9h3l-5 9z" fill="#e8ed78"/><circle cx="32" cy="10" r="1.5" fill="#fcfbf5"/></svg>
+<span><b>黄毛编辑部</b><small>BENCHMARK</small></span></a>
+<nav><a href="#home">评测词典</a><a href="#models">模型库</a><a href="#compare">对比</a></nav>
+<span class="muted" id="asof"></span></div></header>
+<main id="main"><!--STATIC--></main>
+<footer class="split"><span>黄毛 Benchmark　·　榜单快照仅代表已收录的提交</span><a href="benchmarks.json" download>下载公开数据 ↓</a></footer>
+<script>/*__HM_DATA__*/</script>
+<script>
+/*__CORE__*/
+/*__COMPARE__*/
+/*__EXTENSION__*/
+window.addEventListener('hashchange',render);
+render();
+</script></html>

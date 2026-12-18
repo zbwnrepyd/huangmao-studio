@@ -177,20 +177,24 @@ def batch(db, source, articles, scores, stamp):
             db.put("情报库", key, 摘要=a["摘要"])
     if not scores:
         return total, 0
+    records = [r for r in db.rows("跑分档案") if r.get("信源编号") == sid]
+    predecessors = {r.get("上次编号") for r in records}
     prev = {}
-    for r in db.rows("跑分档案"):
-        if r.get("信源编号") == sid:
-            p = (r.get("外部编号"), r.get("指标"))
-            if p not in prev or prev[p]["采集时间"] < r["采集时间"]:
-                prev[p] = r
+    for r in records:
+        identity = (r.get("外部编号"), r.get("指标"))
+        # 同一秒内的连续采集，以版本链末端为准。
+        order = (r.get("采集时间") or "", r["编号"] not in predecessors, r["编号"])
+        if identity not in prev or order > prev[identity][0]:
+            prev[identity] = (order, r)
     baseline = not prev
     delta = 0
+    compare = ("评测", "版本", "模型", "条件", "得分", "单位", "测试方", "日期")
+    result_fields = {"评测", "版本", "模型", "得分", "单位"}
     for s in scores:
         identity = (s["外部编号"], s["指标"])
-        old = prev.get(identity, {})
-        compare = ["评测", "版本", "模型", "条件", "得分", "单位", "测试方", "日期"]
-        same = old and all((old.get(k) or 0) == (s.get(k) or 0) for k in compare)
-        if same and old.get("排名") == s.get("排名"):
+        old = prev[identity][1] if identity in prev else {}
+        changed = {k for k in compare if (old.get(k) or 0) != (s.get(k) or 0)}
+        if old and not changed and old.get("排名") == s.get("排名"):
             continue
         last = old.get("编号", "")
         key = uid("B", sid, identity, last, [s.get(k) for k in compare])
@@ -198,7 +202,7 @@ def batch(db, source, articles, scores, stamp):
             s = {**s, "不可推导边界": score_limit(sid)}
         db.put("跑分档案", key, **s, 信源编号=sid, 采集时间=stamp, 上次编号=last)
         delta += 1
-        if baseline or same:
+        if baseline or (old and result_fields.isdisjoint(changed)):
             continue
         typ = "新增" if not old else "修订"
         info = f"{s['模型']} · {s['指标']} {s['得分']}{s['单位']}。{s.get('条件', '')}"

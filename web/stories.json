@@ -1,0 +1,146 @@
+[
+  {
+    "id": "story-1",
+    "title": "同名 Claude 3.5 Sonnet，11 条提交相差近 30 个百分点",
+    "category": "跑分数据",
+    "source": "SWE-bench Verified",
+    "date": "2025-02-06",
+    "dateKind": "榜单记录",
+    "summary": "榜单有 11 条模型栏原样写作 Claude 3.5 Sonnet 的独立提交，解决率最低 33.6%，最高 63.4%。最高分来自 AgentScope，最低分来自 SWE-agent，记录的尝试次数也不同。这 29.8 个百分点是整套提交的分差，单凭榜单无法拆出代理、尝试次数或模型具体版本各自的影响。",
+    "quote": "AgentScope 63.4%，EPAM AI/Run 62.8%、55.4%、39.6%，Learn-by-interact 60.2%，devlo 54.2%，Engine Labs 51.8%，Agentless-1.5 50.8%，Tools 49.0%，Composio SWEkit 40.6%，SWE-agent 33.6%。",
+    "url": "https://www.swebench.com/",
+    "conditions": "同为 Verified 任务集。AgentScope 标注至少两次尝试，SWE-agent 标注一次。卡片日期对应最高分记录。",
+    "benchmark": "swe-verified",
+    "modelId": "raw-df21ec512637fef9",
+    "related": [
+      {
+        "title": "对照 METR 如何区分 Claude 3.5 Sonnet 的两个版本",
+        "source": "METR",
+        "url": "https://metr.org/time-horizons/"
+      }
+    ]
+  },
+  {
+    "id": "story-2",
+    "title": "GPT-5.2 的两条时间跨度：352 分钟与 66 分钟",
+    "category": "评测研究",
+    "source": "METR",
+    "date": "2025-12-11",
+    "dateKind": "模型发布",
+    "summary": "METR 按人类专家完成任务所需的时间衡量难度。在同一组任务上，GPT-5.2 达到 50% 成功率时，对应的人类任务时长估计约 352 分钟。把成功率门槛提到 80%，估计降到约 66 分钟。这两个时间都描述任务难度。",
+    "quote": "GPT-5.2 的 p50（50% 成功率）：352.25 分钟；p80（80% 成功率）：66.00 分钟。模型发布日期：2025-12-11。",
+    "url": "https://metr.org/time-horizons/",
+    "conditions": "METR Time Horizons v1.1，使用 Triframe 代理框架。时间单位是人类专家完成任务所需的分钟数。",
+    "benchmark": "metr-horizon",
+    "modelId": "gpt-5-2",
+    "related": [
+      {
+        "title": "对照 GPT-5.2 在软件修复任务上的提交",
+        "source": "SWE-bench Verified",
+        "url": "https://www.swebench.com/"
+      }
+    ]
+  },
+  {
+    "id": "story-3",
+    "title": "Gemini 3 Flash 与 MiniMax M2.5 同得 75.8%",
+    "category": "跑分数据",
+    "source": "SWE-bench Verified",
+    "date": "2026-02-17",
+    "dateKind": "榜单记录",
+    "summary": "这两条提交的榜单日期和公开配置一致，解决率也相同。比较时可以先把这组记录并排看，再问两套系统各自修好了哪些问题。总解决率相同，仍可能覆盖不同任务。",
+    "quote": "Gemini 3 Flash：75.8%；MiniMax M2.5：75.8%。两条记录日期均为 2026-02-17。",
+    "url": "https://www.swebench.com/",
+    "conditions": "mini-SWE-agent 2.0.0，各一次尝试，推理设置标为 high。快照给出汇总解决率。",
+    "benchmark": "swe-verified",
+    "modelId": "",
+    "related": []
+  },
+  {
+    "id": "story-4",
+    "title": "180 条 Verified 提交里，46 条无法归给单个模型",
+    "category": "观点解读",
+    "source": "SWE-bench Verified",
+    "date": "2026-12-16",
+    "dateKind": "快照",
+    "summary": "模型栏标为 Multiple 的提交覆盖了多个模型，标为 Undisclosed 的则没有披露模型。两类合计约占快照中 Verified 提交的四分之一。它们可以保留在系统成绩表里，做单模型比较时应单独列出。",
+    "quote": "180 条提交中，22 条为 Multiple，24 条为 Undisclosed，合计 46 条，占 25.6%。Atlassian Rovo Dev 的 76.8% 即标为 Multiple。",
+    "url": "https://www.swebench.com/",
+    "conditions": "按快照中的提交行计数。Multiple 和 Undisclosed 沿用榜单原始模型栏标记。",
+    "benchmark": "swe-verified",
+    "modelId": "",
+    "related": []
+  },
+  {
+    "id": "story-5",
+    "title": "GPT-5.2 同日两次提交，解决率为 69.0% 和 71.8%",
+    "category": "跑分数据",
+    "source": "SWE-bench Verified",
+    "date": "2025-12-11",
+    "dateKind": "榜单记录",
+    "summary": "两条提交使用同版代理，均标为一次尝试。71.8% 的记录明确标注高推理强度，69.0% 的记录未注明推理强度。两条相差 2.8 个百分点，记录只支持比较这两套已提交的配置。",
+    "quote": "2025-12-11，mini-SWE-agent 1.17.2：标注 high 的记录为 71.8%，未注明推理强度的记录为 69.0%。2026-02-17 的 2.0.0 版另有一条 72.8%。",
+    "url": "https://www.swebench.com/",
+    "conditions": "三条均为 GPT 5.2 的 Verified 提交且各一次尝试。榜单记录日和模型发布日期是独立字段。",
+    "benchmark": "swe-verified",
+    "modelId": "gpt-5-2",
+    "related": [
+      {
+        "title": "查看同一模型在 METR 的两条成功率门槛",
+        "source": "METR",
+        "url": "https://metr.org/time-horizons/"
+      }
+    ]
+  },
+  {
+    "id": "story-6",
+    "title": "METR 给两个 Claude 3.5 Sonnet 版本分别计分",
+    "category": "评测研究",
+    "source": "METR",
+    "date": "2024-10-22",
+    "dateKind": "模型发布",
+    "summary": "模型名字相同，版本仍需要分开。METR 区分 6 月版和 10 月版 Claude 3.5 Sonnet。10 月版在 50% 与 80% 成功率下对应的任务时长估计都更长，两条记录标注的代理框架相同。",
+    "quote": "2024-06-20 版：p50 11.40 分钟，p80 1.67 分钟。2024-10-22 版：p50 20.52 分钟，p80 2.60 分钟。p50 和 p80 分别对应 50% 和 80% 成功率。",
+    "url": "https://metr.org/time-horizons/",
+    "conditions": "两版均为 METR Time Horizons v1.1，使用 METR React 代理框架。卡片日期和模型档案指向 10 月版。",
+    "benchmark": "metr-horizon",
+    "modelId": "claude-3-5-sonnet-20241022",
+    "related": [
+      {
+        "title": "对照 Verified 中模型栏未写明日期的 Claude 3.5 Sonnet 提交",
+        "source": "SWE-bench Verified",
+        "url": "https://www.swebench.com/"
+      }
+    ]
+  },
+  {
+    "id": "story-7",
+    "title": "Claude Mythos 早期版在 80% 成功率下对应约 3.1 小时",
+    "category": "跑分数据",
+    "source": "METR",
+    "date": "2026-04-07",
+    "dateKind": "模型发布",
+    "summary": "在这份 METR 快照中，Claude Mythos 早期版的点估计在两个成功率门槛下均为最高。按 50% 成功率读，任务难度约相当于人类专家 17.4 小时的工作量；提高到 80% 时约为 3.1 小时。引用这类结果时要同时交代成功率和人类任务时长。",
+    "quote": "原始模型标识 claude_mythos_preview_early_inspect。p50：1044.78 分钟；p80：185.91 分钟。",
+    "url": "https://metr.org/time-horizons/",
+    "conditions": "METR Time Horizons v1.1，使用 METR React 代理框架。两项均为任务难度的点估计。",
+    "benchmark": "metr-horizon",
+    "modelId": "claude-mythos-preview-early",
+    "related": []
+  },
+  {
+    "id": "story-8",
+    "title": "Claude Opus 4.5 两条 79.2%，背后是不同代理",
+    "category": "跑分数据",
+    "source": "SWE-bench Verified",
+    "date": "2025-12-15",
+    "dateKind": "榜单记录",
+    "summary": "这份快照的最高解决率有两条并列记录，模型栏都写 Claude 4.5 Opus，一条使用 Sonar Foundation Agent，另一条使用 live-SWE-agent。同一模型还有两条 mini-SWE-agent 提交，引用成绩时可以直接说清是哪套系统。",
+    "quote": "Sonar Foundation Agent：79.2%（2025-12-05）；live-SWE-agent：79.2%（2025-12-15）；mini-SWE-agent 1.16.0：74.4%；2.0.0：76.8%。",
+    "url": "https://www.swebench.com/",
+    "conditions": "四条均为 Verified、一次尝试。代理及推理设置有差异。卡片日期对应 live-SWE-agent 的记录。",
+    "benchmark": "swe-verified",
+    "modelId": "claude-opus-4-5",
+    "related": []
+  }
+]
