@@ -1,5 +1,8 @@
 name: 黄毛编辑部
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/studio.yml]
   workflow_dispatch:
     inputs:
       job:
@@ -19,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || vars.HM_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '5281e98bf912dfc6564be208b4d6612fb878f2f5' && github.run_attempt == 1)
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -30,7 +33,35 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
+      - name: 核对速读覆盖情况
+        if: github.event_name == 'push'
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
+        run: |
+          python - <<'PY'
+          from hm import layout,flash,reading,intake
+          from hm.feishu import Feishu
+          from hm.store import Store
+          from collections import Counter
+          from datetime import date
+          import re
+          db=Store(remote=layout.Remote(Feishu()))
+          def report():
+              auto=[r for r in db.rows("情报库") if r.get("采集方式")=="自动"]
+              front=[r for r in auto if r.get("阅读中")]
+              for tag,group in [("auto",auto),("front",front)]:
+                  print("HM-AUDIT", tag,len(group), "Chinese", sum(bool(r.get("中文摘要")) for r in group), "failed",sum(bool(r.get("摘要状态")) and not r.get("中文摘要") for r in group),"rawEmpty",sum(not r.get("摘要") for r in group),"limit320",sum(len(r.get("摘要",""))>320 for r in group),"limit4000",sum(len(r.get("摘要",""))==4000 for r in group),"originalFallback",sum("原文片段" in r.get("手机速读","") for r in group))
+              for source in intake.config():
+                  group=[r for r in front if r.get("信源编号")==source["id"]]
+                  if group: print("HM-SOURCE",source["id"],len(group),"tagged",sum(bool(r.get("评测")) for r in group),"long",sum(len(r.get("摘要",""))>320 for r in group))
+              state=flash._read(db.require("工作台",flash.LEDGER),date.fromisoformat(intake.now()[:10]))
+              print("HM-BUDGET",state["count"],len(state["keys"]))
+          report()
+          PY
       - name: 运行飞书任务
+        if: github.event_name != 'push'
         env:
           ACTION: ${{ inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event.schedule == '23 */2 * * *' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
