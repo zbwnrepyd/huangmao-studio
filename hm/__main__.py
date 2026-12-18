@@ -249,7 +249,10 @@ def main():
         failed = ingest.collect(
             db, getattr(a, "force", False), getattr(a, "only", None)
         )
-        fresh = flash.candidates(db) if cmd == "cycle" and online else []
+        fresh = (
+            flash.candidates(db, reading.refresh(db, preview=True))
+            if cmd == "cycle" and online else []
+        )
         db.save()
         if cmd == "cycle":
             flash.run(db, fresh)

@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 
-from . import editor, intake, events, intel
+from . import editor, intake, events, intel, digest
 from .store import uid
 
 
@@ -22,24 +22,7 @@ def _card(row, names):
     role = "厂商自述" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
     source = names.get(row.get("信源编号"), row.get("信源编号", ""))
     origin = " · ".join(s for s in (row.get("情报分类"), day, source, role) if s)
-    if row.get("中文标题") and row.get("中文摘要") and row.get("事实摘录"):
-        return "\n".join(
-            [
-                row["中文标题"],
-                origin,
-                row["中文摘要"],
-                "原文摘录（机器提取，待核）",
-                row["事实摘录"],
-            ]
-        )
-    return "\n".join(
-        [
-            row.get("标题", ""),
-            origin,
-            "原文片段" if not row.get("跑分编号") else "榜单记录",
-            row.get("摘要", "")[:320],
-        ]
-    )
+    return "\n".join([row.get("中文标题") or row.get("标题", ""), origin, digest.display(row)])
 
 
 def _stamp(row):
@@ -52,8 +35,8 @@ def _parallel(rows, names):
     for row in rows:
         source = names.get(row.get("信源编号"), "")
         role = "厂商自述" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
-        title = (row.get("中文标题") or row["标题"])[:160]
-        excerpt = (row.get("中文摘要") or row.get("摘要", ""))[:160]
+        title = row.get("中文标题") or row["标题"]
+        excerpt = digest.display(row)
         link = editor._public_items([row])[0]["原始链接"]
         if re.fullmatch(
             r"https://news\.ycombinator\.com/item\?id=\d+", row.get("原始链接", "")
@@ -65,8 +48,11 @@ def _parallel(rows, names):
     return "\n\n".join(parts)[:90000]
 
 
-def refresh(db):
+def refresh(db, *, preview=False):
     """首页优先展示近期多来源事件及不同类型。分类页保留其他文章。"""
+    for r in db.rows("情报库"):
+        if not r.get("中文摘要") and not r.get("中文标题") and (fields := digest.score(r)):
+            db.put("情报库", r["编号"], **fields)
     rows = db.rows("情报库")
     names = {s["id"]: s["name"] for s in intake.config()}
     public = [
@@ -148,11 +134,15 @@ def refresh(db):
                 add(g)
         for g in choices:
             add(g)
+    if preview:
+        return selected
     fields = {}
     for group in groups:
         for r in group:
             key = r["编号"]
             values = {"手机速读": _card(r, names)}
+            if not r.get("中文摘要") and not r.get("摘要状态"):
+                values["摘要状态"] = digest.caution(r.get("摘要", "")) or "待补中文摘要"
             if len(group) > 1:
                 others = [v for v in group if v["编号"] != key]
                 values["同题来源"] = _parallel(others, names)

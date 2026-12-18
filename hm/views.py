@@ -139,7 +139,7 @@ def _compact_specs():
 
     for title, spec in specs["情报库"].items():
         if title != "全部情报":
-            specs["情报库"][title] = (*spec[:3], spec[3] + " 附件")
+            specs["情报库"][title] = (*spec[:3], spec[3] + " 附件 原文摘要")
     grid(
         "情报库",
         "我的投稿",
@@ -267,6 +267,13 @@ def setup(api, compact=False) -> dict:
                     api._call("PATCH", view_path, {"property": desired})
                 phase = "回读校验"
                 read_back = api._call("GET", view_path)["view"]
+                if compact and same_name and table == "情报库" and "原文摘要" in fields and "原文摘要" in spec[3]:
+                    old = {**desired, "hidden_fields": [
+                        f for f in desired["hidden_fields"] if f != fields["原文摘要"]["field_id"]
+                    ]}
+                    if _matches(read_back, name, old):
+                        api._call("PATCH", view_path, {"property": desired})
+                        read_back = api._call("GET", view_path)["view"]
                 if same_name and name == "白天读报":
                     previous = _properties(fields, *_OLD_READING)
                     if desired != previous and _matches(read_back, name, previous):

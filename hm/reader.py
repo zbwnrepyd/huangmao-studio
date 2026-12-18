@@ -11,7 +11,7 @@ from ipaddress import ip_address
 from threading import Lock
 from urllib.parse import urlsplit
 
-from . import intake, intel, reading
+from . import intake, intel, reading, digest
 
 
 _TABLE = "情报库"
@@ -154,8 +154,8 @@ def payload(db, mode):
             "dateKind": date_kind,
             "benchmark": _benchmark(row, url),
             "background": _background(row),
-            "summary": (summary or raw)[:600],
-            "quote": (_text(row, "事实摘录") or (raw if summary and summary != raw else ""))[:600],
+            "summary": digest.display(row) if row.get("采集方式") == "自动" else summary or raw,
+            "quote": _text(row, "事实摘录") or (raw if summary != raw else ""),
             "url": url,
             "related": [],
             "evening": row.get("晚上聊") is True,

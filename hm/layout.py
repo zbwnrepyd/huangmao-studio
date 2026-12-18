@@ -18,7 +18,7 @@ NAMES = {
 }
 ARCHIVE = {t: "99 封存 · " + t for t in SCHEMA if t not in NAMES}
 FIELDS = {k: SCHEMA[k].copy() for k in NAMES}
-FIELDS["情报库"]["附件"] = 17
+FIELDS["情报库"].update(附件=17, 原文摘要=1)
 # 每个稿件版本独立成行，避免多轮改稿挤占单个文本字段或覆盖旧稿。
 FIELDS["选题库"].update(SCHEMA["作品库"], 记录类型=1)
 FIELDS["发布记录"].update(SCHEMA["复盘"], 记录类型=1)
@@ -63,6 +63,8 @@ class Remote:
     def __init__(self, api):
         self.api = api
         self.cache = {}
+        self.sources = {}
+        self.source_ready = False
 
     def _call(self, *args, **kwargs):
         return self.api._call(*args, **kwargs)
@@ -86,6 +88,16 @@ class Remote:
         table = PARENT.get(name, name)
         if table not in NAMES:
             raise ValueError("该表已停用，当前工作室不再读取此表")
+        if name == "情报库":
+            # 保持采集、查重和核稿的逻辑字段「摘要」始终指向原文。
+            rows = self.api.read(NAMES[table])
+            self.sources = {}
+            for row in rows:
+                if row.get("原文摘要"):
+                    row["摘要"] = row.pop("原文摘要")
+                if row.get("编号"):
+                    self.sources[row["编号"]] = row.copy()
+            return rows
         if name not in TYPES:
             return self.api.read(NAMES[table])
         return [
@@ -94,10 +106,25 @@ class Remote:
             if (row.get("记录类型") or TYPES[table]) == TYPES[name]
         ]
 
+    def _project(self, patch):
+        if "摘要" not in patch and "中文摘要" not in patch:
+            return patch
+        row = {**self.sources.get(patch["编号"], {}), **patch}
+        if row.get("采集方式") != "自动":
+            return patch
+        # 同一次写入保存原文与展示值。无正文时不将中文当作下一轮原始证据。
+        raw = row.get("摘要", "")
+        return {**patch, "原文摘要": raw, "摘要": (row.get("中文摘要") or "") if raw else ""}
+
     def write(self, name, rows):
         table = PARENT.get(name, name)
         if table not in NAMES:
             raise ValueError("已封存表禁止写入")
+        if name == "情报库":
+            rows = [self._project(r) for r in rows]
+            if not self.source_ready and any("原文摘要" in r for r in rows):
+                self.api.setup({NAMES[name]: {"编号": 1, "原文摘要": 1}})
+                self.source_ready = True
         if name == "运营快照":
             posts = {r["编号"]: r for r in self.read("发布记录") if r.get("编号")}
             updates = {}

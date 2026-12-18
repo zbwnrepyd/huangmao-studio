@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   studio:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '5281e98bf912dfc6564be208b4d6612fb878f2f5' && github.run_attempt == 1)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.HM_ENABLED == 'true') || (github.event_name == 'push' && github.event.before == '1e813aa124688fd7d8e723c6ee4d5f6ec6ac6d38' && github.run_attempt == 1)
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - name: 核对速读覆盖情况
+      - name: 修复速读并复查覆盖情况
         if: github.event_name == 'push'
         env:
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
@@ -41,24 +41,47 @@ jobs:
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
         run: |
           python - <<'PY'
-          from hm import layout,flash,reading,intake
+          from hm import layout, reading, intake, digest, views, editor
           from hm.feishu import Feishu
           from hm.store import Store
-          from collections import Counter
-          from datetime import date
+          from hashlib import sha256
           import re
-          db=Store(remote=layout.Remote(Feishu()))
-          def report():
-              auto=[r for r in db.rows("情报库") if r.get("采集方式")=="自动"]
-              front=[r for r in auto if r.get("阅读中")]
-              for tag,group in [("auto",auto),("front",front)]:
-                  print("HM-AUDIT", tag,len(group), "Chinese", sum(bool(r.get("中文摘要")) for r in group), "failed",sum(bool(r.get("摘要状态")) and not r.get("中文摘要") for r in group),"rawEmpty",sum(not r.get("摘要") for r in group),"limit320",sum(len(r.get("摘要",""))>320 for r in group),"limit4000",sum(len(r.get("摘要",""))==4000 for r in group),"originalFallback",sum("原文片段" in r.get("手机速读","") for r in group))
-              for source in intake.config():
-                  group=[r for r in front if r.get("信源编号")==source["id"]]
-                  if group: print("HM-SOURCE",source["id"],len(group),"tagged",sum(bool(r.get("评测")) for r in group),"long",sum(len(r.get("摘要",""))>320 for r in group))
-              state=flash._read(db.require("工作台",flash.LEDGER),date.fromisoformat(intake.now()[:10]))
-              print("HM-BUDGET",state["count"],len(state["keys"]))
-          report()
+          api=Feishu()
+          name=layout.NAMES["情报库"]
+          db=Store(remote=layout.Remote(api))
+          auto=[r for r in db.rows("情报库") if r.get("采集方式")=="自动" and not r.get("收件编号")]
+          raw={r["编号"]:r.get("摘要","") for r in auto}
+          curated={'latent-blog:5085741f1edf518dd300ace2': ['如何检验人工智能提出的科学假设', '据 Latent Space 介绍，Claude Conjectures 计划投入最高一亿美元，从模型生成的研究线索中挑选可验证的假设。线索数量不能直接算作研究成果。'], 'latent-blog:9c6634b2973ed36be1c400c2': ['软件开发工作正在转向规划和审查', 'Latent Space 总结了五项软件开发趋势。随着编程助手接手常规编码，开发者需要花更多精力规划任务、评审代码、设计评测并协调多个智能体。'], 'latent-blog:42200110517e4083336e7214': ['如何判断智能体真的完成了任务', 'LangChain 团队用一个假设说明目标设计的漏洞。如果只考核剩余缺陷数，智能体删掉整个代码库也能交出零缺陷的结果。'], 'latent-blog:13d8019e3146bba479e05459': ['谷歌发布网络安全模型', '据 Latent Space 报道，谷歌发布 Gemini Titanium，面向网络安全攻防团队。评估时需要分别看发现问题和防御的表现。'], 'latent-blog:97c5393c674c2c70ffcf84a2': ['怎样衡量生物研究中模型的实际价值', 'Dyno Therapeutics 创始人在访谈中提出，可以考察模型帮研究人员省下了多少次实验，以此衡量模型在实验室里的实际价值。'], 'latent-blog:9e0a3d59691abe7da3cfe5fb': ['用碎纸还原任务检验模型能力', '作者回顾了美国国防高级研究计划局的碎纸还原挑战，并用其中的材料考察 GPT-6.3 处理破碎手写文档的能力。'], 'latent-blog:860cb6099be54cb2f4c08217': ['智能体评测工具 Harbor 如何被采用', 'Terminal-Bench 团队成员回顾了 Harbor 的发展，讨论高校与模型实验室如何使用同一套工具运行智能体评测。'], 'latent-main:42200110517e4083336e7214': ['如何判断智能体真的完成了任务', 'LangChain 团队用一个假设说明目标设计的漏洞。如果只考核剩余缺陷数，智能体删掉整个代码库也能交出零缺陷的结果。'], 'latent-main:97c5393c674c2c70ffcf84a2': ['怎样衡量生物研究中模型的实际价值', 'Dyno Therapeutics 创始人在访谈中提出，可以考察模型帮研究人员省下了多少次实验，以此衡量模型在实验室里的实际价值。'], 'latent-main:860cb6099be54cb2f4c08217': ['智能体评测工具 Harbor 如何被采用', 'Terminal-Bench 团队成员回顾了 Harbor 的发展，讨论高校与模型实验室如何使用同一套工具运行智能体评测。'], 'mlcommons:4b09ac829e7d7876be8cf26c': ['如何把模型性能和机房功耗放在一起测', 'MLCommons 介绍了如何结合 MLPerf Power 与 Redfish，利用服务器电源和配电设备的功耗读数，分析同一测试期间的性能与耗电量。'], 'mlcommons:25dbe595cc0ca8905ec7fc58': ['面向智能体的自助安全评测上线', 'MLCommons 介绍了 Candela 项目的 Agentic Security 1.0。团队可自行运行针对智能体的安全测试，检查系统在指定任务中的风险。'], 'mlcommons:3d17a9c0239fde6fefedf213': ['机柜功率受限时如何微调大模型', '该项目展示了在机柜功率上限为 10 千瓦时微调 Llama 2 70B 的实践，重点是受限供电条件下的训练。'], 'openai:16ffd32ed18984a9c2620067': ['选举期间如何向用户提供可靠信息', 'OpenAI 回顾了选举期间采取的措施，包括帮助用户查找可靠的选举信息，以及减少工具被滥用的风险。这是平台自己的总结。'], 'openai:e3adb4ea42c48cb12f54bb16': ['抹茶品牌如何在团队内使用人工智能', 'OpenAI 介绍了 PerfectTed 团队怎样使用 ChatGPT、Codex 和模型接口支持创意工作，并将部分重复流程自动化。'], 'openai:e573d24b651e53268991c51c': ['德国电信把实时翻译接入通话', '据 OpenAI 介绍，德国电信用其模型与编程工具开发通话实时翻译功能，让使用不同语言的人直接交谈。'], 'openai:82d0b595299a94959ef651c2': ['金融科技公司如何测试安全审查工具', 'Brex 正在试用 Daybreak 辅助应用安全审查，考察它能否帮助工程团队筛选风险并确定处理顺序。'], 'hn:b6c2dc51da85b53790d8bc1f': ['开发者自述机器学习智能体登顶评测', '发帖团队称其机器学习工程智能体在 MLE-bench 取得最高成绩。帖子标题没有给出运行条件，需核对原始提交。'], 'hn:a631feb820ab128218cda663': ['开发者公布自建编程测试结果', '发帖者称，在其自建编程测试中，DeepSeek Flash 超过了另外两款模型。比较范围限于作者的测试。'], 'hn:3e5093dc96cd44bbc52a8d1a': ['电视厂商是否针对跑分特殊优化', '帖子质疑部分 LG 电视可能为独立评测运行专门代码。该说法仍需对照测试流程和设备行为核实。'], 'hn:c5b02cec881ab69187db8e5e': ['模型在评测中是否调用了记忆答案', '帖子围绕 Opus 在 ReverseBench 的表现，讨论模型记住测试答案可能对成绩产生的影响。'], 'hn:2bca136b7e817173e620705b': ['能否用限时制作游戏测试模型', '作者提出将一次提示、限时十五分钟制作游戏作为模型能力测试任务。'], 'hn:623674e916debd215a41cc0d': ['语音助手的情绪理解怎么测', 'Cekura 团队介绍了针对语音人工智能的情绪理解评测，具体评分方法需查阅原始说明。'], 'tech-ai:be294b3eeb3b5b10d0278e30': ['实时交互模型开放小范围试用', '据报道，Thinking Machines 在初次展示实时模型数月后，开始向部分用户开放试用。'], 'tech-ai:8e04f80c549ff917f2a5b000': ['印度硬科技企业面临首轮融资困难', '报道从 Copperhead 的融资经历出发，分析印度硬科技初创企业获得首笔投资时遇到的困难。'], 'tech-ai:118ce055b0d6128b2246609a': ['诉讼质疑聊天机器人的安全措施', '据报道，一起诉讼质疑 Grok 在涉及赌博和自伤风险的对话中未能妥善干预。相关说法为诉方指控。'], 'tech-ai:14a389923cb8b1328708cb1c': ['安全事件后客户暂停合作项目', '据报道，Mercor 承认安全事件发生后有客户暂停了合作项目，并回应了涉及其业务的质疑。'], 'tech-ai:d67cc1ce5dcbc1afe4706e21': ['美国商务部长回应有关英伟达的质询', '报道介绍了参议员就英伟达相关问题提出的质询，以及美国商务部长对公司管理层的表态。'], 'tech-ai:62f9bd3c8ecf1ba7ab490bf9': ['美国商务部长提出芯片管控措施', '据报道，美国商务部长提出要求厂商为受出口管制的芯片增加远程停用能力。报道描述的是政策主张。'], 'tech-ai:2e38b986b8a76bab9895e5a9': ['工业自动化企业瞄准小型管道作业', '报道讨论 Autofac 如何尝试把小型管道作业自动化，以及这项工业硬件业务面临的落地问题。'], 'tech-ai:bb32220981ffd99fda3e29be': ['法国模型厂商发布两款开放权重模型', '据报道，Mistral 发布两款规模较小的开放权重模型，与中国厂商的同类模型展开竞争。'], 'tech-ai:40832d18cc53693923b9ade2': ['应用开发工具扩展到手机原生应用', '据报道，Lovable 从网页开发扩展到手机端，开始支持创建、测试和提交苹果与安卓原生应用。'], 'tech-ai:b7e73fa11d6fef3591ba0ec5': ['开发者可接入新的语音交互模型', 'Meta 将用于 Muse 语音交互的模型开放给开发者，供第三方应用接入。'], 'tech-ai:f589952143217ec281261cea': ['语音指令可以触发任务和起草邮件', '据报道，Claude 新增通过语音触发任务、撰写邮件及实时翻译对话的功能。'], 'tech-ai:ef2da585a3a4f4ad8bf3032c': ['议员要求英伟达董事会公开作证', '报道说，美国议员要求英伟达董事会就涉嫌芯片走私的问题公开作证。'], 'tech-ai:ea0c9b7ddcf0f731c8e98a2a': ['录音设备厂商准备推出办公智能体', '据报道，Pocket 自称设备销量达到六十万台，并准备推出用于办公自动化的智能体。'], 'tech-ai:aae4e0fe7e923bf24fcd01a2': ['研究人员质疑聊天机器人安全测试受限', '研究人员表示，外部测试权限受限，影响了他们独立评估聊天机器人对用户心理健康影响的能力。'], 'tech-ai:6c190922e58c93773fd11c7b': ['参议员追问芯片监管进展', '据报道，美国商务部长在参议院听证会上回应了与 Megaspeed 有关的监管进度问题。'], 'tech-ai:5ac75b87094bdf88d3783857': ['视频生成企业如何获得增长', 'Higgsfield 联合创始人介绍了人工智能视频业务的增长因素。报道呈现的是公司管理层的解释。'], 'tech-ai:de82e0d487e522f693bbc358': ['社交平台助手增加图片和视频生成', '据报道，Meta 的 Muse 已支持生成图片和视频，并把生成的内容分享到社交平台。'], 'tech-ai:6025a9ded6bf801f32ac5246': ['前研究人员质疑模型企业执行安全标准的方式', '据报道，两家模型企业的前研究人员在声明中质疑竞争压力影响安全标准的执行。相关指控仍需核实。'], 'tech-ai:8d403cb15695d927a68f8c71': ['谷歌推出专用网络安全模型', '据报道，谷歌发布了面向网络安全任务的 Titanium 模型，重点应用于攻防场景。'], 'tech-ai:6ca8a5ee72c96092a9fd211c': ['美国多州讨论如何监管前沿模型', '据报道，多名州检察长认为可以利用现行法律追究相关责任，并讨论了可采用的法律依据。']}
+          for row in auto:
+              if row.get("中文摘要") or row.get("中文标题") or row.get("事实摘录") or not editor._public_items([row]):
+                  continue
+              match=curated.get(row.get("信源编号","")+":"+sha256(row.get("标题","").encode()).hexdigest()[:24])
+              if match and row.get("摘要"):
+                  label="据帖子标题整理，待核实" if row["信源编号"]=="hn" else "公开信源编译，待核实"
+                  db.put("情报库",row["编号"],中文标题=match[0],中文摘要=match[1],摘要状态=label)
+          reading.refresh(db)
+          updates=db.changes.get("情报库",{})
+          for r in auto:
+              if raw[r["编号"]]:
+                  k=r["编号"]
+                  updates.setdefault(k,{"_rid":r["_rid"],"编号":k})["摘要"]=raw[k]
+          allowed={"_rid","编号","摘要","摘要状态","中文摘要","中文标题","手机速读","同题来源","阅读中"}
+          db.changes={"情报库":{k:{f:v for f,v in row.items() if f in allowed} for k,row in updates.items() if k in raw}}
+          db.max_writes=1000
+          db.save()
+          actual=[r for r in api.read(name) if r.get("编号") in raw]
+          assert len(actual)==len(raw)
+          assert all(r.get("原文摘要","")==raw[r["编号"]] for r in actual)
+          assert all(r.get("摘要","")==r.get("中文摘要","") for r in actual)
+          print("HM-VERIFIED raw",len(actual))
+          front=[r for r in actual if r.get("阅读中")]
+          for tag,group in [("all",actual),("front",front),("scores",[r for r in actual if r.get("跑分编号")])]:
+              print("HM-COVER",tag,len(group),"complete",sum(bool(re.search("[一-龥].*[。！？]$",r.get("摘要",""))) for r in group),"match",sum(bool(r.get("摘要")) and r["摘要"] in r.get("手机速读","") for r in group))
+          for s in intake.config():
+              missing=[r for r in front if r.get("信源编号")==s["id"] and not r.get("中文摘要")]
+              if missing: print("HM-MISSING",s["id"],len(missing))
+          result=views.setup(api,compact=True)
+          print("HM-VIEWS",result["verified"],result["conflicts"],result["failed"])
           PY
       - name: 运行飞书任务
         if: github.event_name != 'push'

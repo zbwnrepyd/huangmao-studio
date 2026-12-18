@@ -1,0 +1,47 @@
+import json
+
+import pytest
+
+from hm import digest, flash, reading, layout
+from tests.test_flash import QUOTE, article, response
+from tests.test_layout import migrated
+
+
+def test_physical_fields_roundtrip():
+    api, db = migrated()
+    name = layout.NAMES["情报库"]
+    db.put("情报库", "auto", **article())
+    db.put("情报库", "hand", 采集方式="人工", 摘要="留给自己")
+    db.save()
+    a, hand = api.read(name)
+    assert a["原文摘要"] == QUOTE and not a["摘要"]
+    assert hand["摘要"] == "留给自己" and "原文摘要" not in hand
+    db.put("情报库", "auto", 中文摘要="这是一条中文摘要。")
+    db.save()
+    a = api.read(name)[0]
+    assert a["摘要"] == a["中文摘要"] and a["原文摘要"] == QUOTE
+    assert db.require("情报库", "auto")["摘要"] == QUOTE
+
+
+def test_exact_lines_and_reject_broken_output():
+    _, data = flash.payload(article(摘要=QUOTE + " Trailing clause..."))
+    assert data["片段"] == QUOTE
+    r = response()
+    for sentence in ["在测评中含有不完整的", "中文 This is mostly written in English。", "这是一条省略…的内容。", "评测包含了 43 项任务。"]:
+        r["choices"][0]["message"]["content"] = json.dumps(dict(标题="智能体", 摘要=sentence, 摘录=[1]))
+        with pytest.raises(ValueError):
+            flash.extract(r, data)
+    r["choices"][0]["message"]["content"] = json.dumps(dict(标题="智能体", 摘要="研究团队评测了 42 个任务。", 摘录=[1]))
+    assert flash.extract(r, data)[0]["事实摘录"] == QUOTE
+
+
+def test_new_front_eligible_and_scores_are_local():
+    _, db = migrated()
+    db.put("情报库", "f", **article(评测=""))
+    db.put("情报库", "m", **article(跑分编号="s", 信源编号="metr-horizon", 摘要="abc · 50% 成功率任务时长 12分钟。test"))
+    assert [r["编号"] for r in flash.candidates(db, reading.refresh(db, preview=True))] == ["f"]
+    reading.refresh(db)
+    assert "12 分钟" in db.require("情报库", "m")["中文摘要"]
+    assert "原文片段" in db.require("情报库", "f")["手机速读"]
+    assert QUOTE not in db.require("情报库", "f")["手机速读"]
+    assert "仅据" in digest.display(dict(中文摘要="测试。", 摘要="x" * 4000))
