@@ -65,3 +65,23 @@ def test_feishu_front_keeps_pending_available_for_flash():
     assert db.get("情报库", "fresh")["摘要"] == QUOTE
     db.put("情报库", "fresh", 中文标题="开发任务", 中文摘要="团队评测了开发任务。")
     assert reading.refresh(db) == 1
+
+
+def test_local_backfill_is_bound_to_source_and_excludes_manual():
+    _, db = migrated()
+    db.put("情报库", "a", **article(我的想法="我的私人内容"))
+    db.put("情报库", "b", **article(采集方式="人工"))
+    db.save()
+    [row] = digest.pending(db)
+    assert "我的私人内容" not in json.dumps(row, ensure_ascii=False)
+    item = dict(编号=row["编号"], 指纹=row["指纹"], 标题="任务测试", 摘要="团队评测了 42 项开发任务。", 摘录=[QUOTE])
+    with pytest.raises(ValueError):
+        digest.apply(db, [dict(item, 指纹="bad")])
+    with pytest.raises(ValueError):
+        digest.apply(db, [dict(item, 摘录=["fake"])])
+    assert digest.apply(db, [item]) == 1
+    db.save()
+    assert digest.pending(db) == []
+    assert db.require("情报库", "a")["摘要"] == QUOTE
+    with pytest.raises(ValueError):
+        digest.apply(db, [item])

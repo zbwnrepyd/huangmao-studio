@@ -1,28 +1,640 @@
-[
-  ["anthropic", "claude-3-5-sonnet-20240620", "Claude 3.5 Sonnet · 20240620", "claude_3_5_sonnet_20240620_inspect", []],
-  ["anthropic", "claude-3-5-sonnet-20241022", "Claude 3.5 Sonnet · 20241022", "claude_3_5_sonnet_20241022_inspect", ["Claude 3.5-Sonnet-20241022"]],
-  ["anthropic", "claude-3-7-sonnet", "Claude 3.7 Sonnet", "claude_3_7_sonnet_inspect", ["Claude 3.7 Sonnet"]],
-  ["anthropic", "claude-3-opus", "Claude 3 Opus", "claude_3_opus_inspect", ["Claude 3 Opus"]],
-  ["anthropic", "claude-opus-4-1", "Claude Opus 4.1", "claude_4_1_opus_inspect", []],
-  ["anthropic", "claude-opus-4", "Claude Opus 4", "claude_4_opus_inspect", ["Claude 4 Opus"]],
-  ["anthropic", "claude-opus-4-5", "Claude Opus 4.5", "claude_opus_4_5_inspect", ["Claude 4.5 Opus"]],
-  ["anthropic", "claude-opus-4-6", "Claude Opus 4.6", "claude_opus_4_6_inspect", ["Claude 4.6 Opus"]],
-  ["anthropic", "claude-mythos-preview-early", "Claude Mythos Preview · Early", "claude_mythos_preview_early_inspect", []],
-  ["openai", "davinci-002", "Davinci 002", "davinci_002", []],
-  ["openai", "gpt-5-3-codex", "GPT-5.3 Codex", "gpt_5_3_codex", []],
-  ["openai", "gpt-2", "GPT-2", "gpt2", []],
-  ["openai", "gpt-3-5-turbo-instruct", "GPT-3.5 Turbo Instruct", "gpt_3_5_turbo_instruct", []],
-  ["openai", "gpt-4", "GPT-4", "gpt_4", []],
-  ["openai", "gpt-4-1106", "GPT-4 · 1106", "gpt_4_1106_inspect", ["GPT-4 (1106)"]],
-  ["openai", "gpt-4-turbo", "GPT-4 Turbo", "gpt_4_turbo_inspect", []],
-  ["openai", "gpt-4o", "GPT-4o", "gpt_4o_inspect", ["GPT-4o"]],
-  ["openai", "gpt-5-1-codex-max", "GPT-5.1 Codex Max", "gpt_5_1_codex_max_inspect", []],
-  ["openai", "gpt-5-2", "GPT-5.2", "gpt_5_2", ["GPT 5.2"]],
-  ["openai", "gpt-5-2025-08-07", "GPT-5 · 20250807", "gpt_5_2025_08_07_inspect", []],
-  ["openai", "gpt-5-4", "GPT-5.4", "gpt_5_4", []],
-  ["openai", "o1", "o1", "o1_inspect", []],
-  ["openai", "o1-preview", "o1-preview", "o1_preview", ["o1-preview"]],
-  ["openai", "o3", "o3", "o3_inspect", []],
-  ["google", "gemini-3-pro", "Gemini 3 Pro", "gemini_3_pro", ["Gemini 3 Pro"]],
-  ["google", "gemini-3-1-pro", "Gemini 3.1 Pro", "gemini_3_1_pro", []]
-]
+{
+  "claude-3-5-sonnet-20240620": {
+    "companyId": "anthropic",
+    "displayName": "Claude 3.5 Sonnet · 20240620",
+    "aliases": {
+      "metr-horizon": [
+        "claude_3_5_sonnet_20240620_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "claude-3-5-sonnet-20241022": {
+    "companyId": "anthropic",
+    "displayName": "Claude 3.5 Sonnet · 20241022",
+    "aliases": {
+      "metr-horizon": [
+        "claude_3_5_sonnet_20241022_inspect"
+      ],
+      "swe-verified": [
+        "Claude 3.5-Sonnet-20241022"
+      ]
+    }
+  },
+  "claude-3-7-sonnet": {
+    "companyId": "anthropic",
+    "displayName": "Claude 3.7 Sonnet",
+    "aliases": {
+      "metr-horizon": [
+        "claude_3_7_sonnet_inspect"
+      ],
+      "swe-verified": [
+        "Claude 3.7 Sonnet"
+      ]
+    }
+  },
+  "claude-3-opus": {
+    "companyId": "anthropic",
+    "displayName": "Claude 3 Opus",
+    "aliases": {
+      "metr-horizon": [
+        "claude_3_opus_inspect"
+      ],
+      "swe-verified": [
+        "Claude 3 Opus"
+      ]
+    }
+  },
+  "claude-opus-4-1": {
+    "companyId": "anthropic",
+    "displayName": "Claude Opus 4.1",
+    "aliases": {
+      "metr-horizon": [
+        "claude_4_1_opus_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "claude-opus-4": {
+    "companyId": "anthropic",
+    "displayName": "Claude Opus 4",
+    "aliases": {
+      "metr-horizon": [
+        "claude_4_opus_inspect"
+      ],
+      "swe-verified": [
+        "Claude 4 Opus"
+      ]
+    }
+  },
+  "claude-opus-4-5": {
+    "companyId": "anthropic",
+    "displayName": "Claude Opus 4.5",
+    "aliases": {
+      "metr-horizon": [
+        "claude_opus_4_5_inspect"
+      ],
+      "swe-verified": [
+        "Claude 4.5 Opus"
+      ]
+    }
+  },
+  "claude-opus-4-6": {
+    "companyId": "anthropic",
+    "displayName": "Claude Opus 4.6",
+    "aliases": {
+      "metr-horizon": [
+        "claude_opus_4_6_inspect"
+      ],
+      "swe-verified": [
+        "Claude 4.6 Opus"
+      ]
+    }
+  },
+  "claude-mythos-preview-early": {
+    "companyId": "anthropic",
+    "displayName": "Claude Mythos Preview · Early",
+    "aliases": {
+      "metr-horizon": [
+        "claude_mythos_preview_early_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "davinci-002": {
+    "companyId": "openai",
+    "displayName": "Davinci 002",
+    "aliases": {
+      "metr-horizon": [
+        "davinci_002"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-5-3-codex": {
+    "companyId": "openai",
+    "displayName": "GPT-5.3 Codex",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_5_3_codex"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-2": {
+    "companyId": "openai",
+    "displayName": "GPT-2",
+    "aliases": {
+      "metr-horizon": [
+        "gpt2"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-3-5-turbo-instruct": {
+    "companyId": "openai",
+    "displayName": "GPT-3.5 Turbo Instruct",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_3_5_turbo_instruct"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-4": {
+    "companyId": "openai",
+    "displayName": "GPT-4",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_4"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-4-1106": {
+    "companyId": "openai",
+    "displayName": "GPT-4 · 1106",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_4_1106_inspect"
+      ],
+      "swe-verified": [
+        "GPT-4 (1106)"
+      ]
+    }
+  },
+  "gpt-4-turbo": {
+    "companyId": "openai",
+    "displayName": "GPT-4 Turbo",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_4_turbo_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-4o": {
+    "companyId": "openai",
+    "displayName": "GPT-4o",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_4o_inspect"
+      ],
+      "swe-verified": [
+        "GPT-4o"
+      ]
+    }
+  },
+  "gpt-5-1-codex-max": {
+    "companyId": "openai",
+    "displayName": "GPT-5.1 Codex Max",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_5_1_codex_max_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-5-2": {
+    "companyId": "openai",
+    "displayName": "GPT-5.2",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_5_2"
+      ],
+      "swe-verified": [
+        "GPT 5.2"
+      ]
+    }
+  },
+  "gpt-5-2025-08-07": {
+    "companyId": "openai",
+    "displayName": "GPT-5 · 20250807",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_5_2025_08_07_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gpt-5-4": {
+    "companyId": "openai",
+    "displayName": "GPT-5.4",
+    "aliases": {
+      "metr-horizon": [
+        "gpt_5_4"
+      ],
+      "swe-verified": []
+    }
+  },
+  "o1": {
+    "companyId": "openai",
+    "displayName": "o1",
+    "aliases": {
+      "metr-horizon": [
+        "o1_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "o1-preview": {
+    "companyId": "openai",
+    "displayName": "o1-preview",
+    "aliases": {
+      "metr-horizon": [
+        "o1_preview"
+      ],
+      "swe-verified": [
+        "o1-preview"
+      ]
+    }
+  },
+  "o3": {
+    "companyId": "openai",
+    "displayName": "o3",
+    "aliases": {
+      "metr-horizon": [
+        "o3_inspect"
+      ],
+      "swe-verified": []
+    }
+  },
+  "gemini-3-pro": {
+    "companyId": "google",
+    "displayName": "Gemini 3 Pro",
+    "aliases": {
+      "metr-horizon": [
+        "gemini_3_pro"
+      ],
+      "swe-verified": [
+        "Gemini 3 Pro"
+      ]
+    }
+  },
+  "gemini-3-1-pro": {
+    "companyId": "google",
+    "displayName": "Gemini 3.1 Pro",
+    "aliases": {
+      "metr-horizon": [
+        "gemini_3_1_pro"
+      ],
+      "swe-verified": []
+    }
+  },
+  "deepseek-v3-2": {
+    "companyId": "deepseek",
+    "displayName": "DeepSeek V3.2",
+    "aliases": {
+      "swe-verified": [
+        "DeepSeek V3.2"
+      ]
+    }
+  },
+  "deepseek-v3-2-reasoner": {
+    "companyId": "deepseek",
+    "displayName": "DeepSeek V3.2 Reasoner",
+    "aliases": {
+      "swe-verified": [
+        "DeepSeek V3.2 Reasoner"
+      ]
+    }
+  },
+  "deepseek-v3-0324": {
+    "companyId": "deepseek",
+    "displayName": "DeepSeek V3 0324",
+    "aliases": {
+      "swe-verified": [
+        "DeepSeek V3 0324"
+      ]
+    }
+  },
+  "qwen3-coder-30b-a3b-instruct": {
+    "companyId": "alibaba",
+    "displayName": "Qwen3-Coder-30B-A3B-Instruct",
+    "aliases": {
+      "swe-verified": [
+        "Qwen3-Coder-30B-A3B-Instruct"
+      ]
+    }
+  },
+  "qwen3-coder-480b-a35b-instruct": {
+    "companyId": "alibaba",
+    "displayName": "Qwen3-Coder-480B-A35B-Instruct",
+    "aliases": {
+      "swe-verified": [
+        "Qwen3-Coder-480B-A35B-Instruct",
+        "Qwen3-Coder 480B/A35B Instruct"
+      ]
+    }
+  },
+  "qwen2-5-coder-32b-instruct": {
+    "companyId": "alibaba",
+    "displayName": "Qwen2.5-Coder 32B Instruct",
+    "aliases": {
+      "swe-verified": [
+        "Qwen2.5-Coder 32B Instruct",
+        "Qwen2.5 Coder 32B Instruct"
+      ]
+    }
+  },
+  "kimi-k2-5": {
+    "companyId": "moonshot",
+    "displayName": "Kimi K2.5",
+    "aliases": {
+      "swe-verified": [
+        "Kimi K2.5"
+      ]
+    }
+  },
+  "kimi-k2-instruct": {
+    "companyId": "moonshot",
+    "displayName": "Kimi K2 Instruct",
+    "aliases": {
+      "swe-verified": [
+        "Kimi K2 Instruct"
+      ]
+    }
+  },
+  "kimi-k2-thinking": {
+    "companyId": "moonshot",
+    "displayName": "Kimi K2 Thinking",
+    "aliases": {
+      "swe-verified": [
+        "Kimi K2 Thinking"
+      ]
+    }
+  },
+  "glm-5": {
+    "companyId": "zhipu",
+    "displayName": "GLM 5",
+    "aliases": {
+      "swe-verified": [
+        "GLM 5"
+      ]
+    }
+  },
+  "glm-4-6": {
+    "companyId": "zhipu",
+    "displayName": "GLM 4.6",
+    "aliases": {
+      "swe-verified": [
+        "GLM 4.6",
+        "GLM-4.6"
+      ]
+    }
+  },
+  "glm-4-5": {
+    "companyId": "zhipu",
+    "displayName": "GLM 4.5",
+    "aliases": {
+      "swe-verified": [
+        "GLM 4.5",
+        "GLM-4.5"
+      ]
+    }
+  },
+  "minimax-m2": {
+    "companyId": "minimax",
+    "displayName": "MiniMax M2",
+    "aliases": {
+      "swe-verified": [
+        "MiniMax M2"
+      ]
+    }
+  },
+  "minimax-m2-5": {
+    "companyId": "minimax",
+    "displayName": "MiniMax M2.5",
+    "aliases": {
+      "swe-verified": [
+        "MiniMax M2.5"
+      ]
+    }
+  },
+  "doubao-seed-code": {
+    "companyId": "bytedance",
+    "displayName": "Doubao-Seed-Code",
+    "aliases": {
+      "swe-verified": [
+        "Doubao-Seed-Code"
+      ]
+    }
+  },
+  "llama-4-maverick-instruct": {
+    "companyId": "meta",
+    "displayName": "Llama 4 Maverick Instruct",
+    "aliases": {
+      "swe-verified": [
+        "Llama 4 Maverick Instruct"
+      ]
+    }
+  },
+  "llama-4-scout-instruct": {
+    "companyId": "meta",
+    "displayName": "Llama 4 Scout Instruct",
+    "aliases": {
+      "swe-verified": [
+        "Llama 4 Scout Instruct"
+      ]
+    }
+  },
+  "gemini-3-flash": {
+    "companyId": "google",
+    "displayName": "Gemini 3 Flash",
+    "aliases": {
+      "swe-verified": [
+        "Gemini 3 Flash"
+      ]
+    }
+  },
+  "gemini-3-pro-preview": {
+    "companyId": "google",
+    "displayName": "Gemini 3 Pro Preview",
+    "aliases": {
+      "swe-verified": [
+        "Gemini 3 Pro Preview"
+      ]
+    }
+  },
+  "gemini-2-5-pro": {
+    "companyId": "google",
+    "displayName": "Gemini 2.5 Pro",
+    "aliases": {
+      "swe-verified": [
+        "Gemini 2.5 Pro"
+      ]
+    }
+  },
+  "gemini-2-5-flash": {
+    "companyId": "google",
+    "displayName": "Gemini 2.5 Flash",
+    "aliases": {
+      "swe-verified": [
+        "Gemini 2.5 Flash"
+      ]
+    }
+  },
+  "gemini-2-0-flash": {
+    "companyId": "google",
+    "displayName": "Gemini 2.0 Flash",
+    "aliases": {
+      "swe-verified": [
+        "Gemini 2.0 Flash"
+      ]
+    }
+  },
+  "gpt-5-2-codex": {
+    "companyId": "openai",
+    "displayName": "GPT 5.2 Codex",
+    "aliases": {
+      "swe-verified": [
+        "GPT 5.2 Codex"
+      ]
+    }
+  },
+  "gpt-5-1": {
+    "companyId": "openai",
+    "displayName": "GPT 5.1",
+    "aliases": {
+      "swe-verified": [
+        "GPT 5.1"
+      ]
+    }
+  },
+  "gpt-5-1-codex": {
+    "companyId": "openai",
+    "displayName": "GPT 5.1 Codex",
+    "aliases": {
+      "swe-verified": [
+        "GPT 5.1 Codex"
+      ]
+    }
+  },
+  "gpt-5-mini": {
+    "companyId": "openai",
+    "displayName": "GPT 5 mini",
+    "aliases": {
+      "swe-verified": [
+        "GPT 5 mini"
+      ]
+    }
+  },
+  "gpt-5-nano": {
+    "companyId": "openai",
+    "displayName": "GPT 5 nano",
+    "aliases": {
+      "swe-verified": [
+        "GPT 5 nano"
+      ]
+    }
+  },
+  "gpt-4-1": {
+    "companyId": "openai",
+    "displayName": "GPT 4.1",
+    "aliases": {
+      "swe-verified": [
+        "GPT 4.1"
+      ]
+    }
+  },
+  "gpt-4-1-mini": {
+    "companyId": "openai",
+    "displayName": "GPT 4.1 mini",
+    "aliases": {
+      "swe-verified": [
+        "GPT 4.1 mini"
+      ]
+    }
+  },
+  "o4-mini": {
+    "companyId": "openai",
+    "displayName": "o4-mini",
+    "aliases": {
+      "swe-verified": [
+        "o4-mini"
+      ]
+    }
+  },
+  "gpt-oss-120b": {
+    "companyId": "openai",
+    "displayName": "gpt-oss-120b",
+    "aliases": {
+      "swe-verified": [
+        "gpt-oss-120b"
+      ]
+    }
+  },
+  "claude-4-5-sonnet": {
+    "companyId": "anthropic",
+    "displayName": "Claude 4.5 Sonnet",
+    "aliases": {
+      "swe-verified": [
+        "Claude 4.5 Sonnet"
+      ]
+    }
+  },
+  "claude-4-5-haiku": {
+    "companyId": "anthropic",
+    "displayName": "Claude 4.5 Haiku",
+    "aliases": {
+      "swe-verified": [
+        "Claude 4.5 Haiku"
+      ]
+    }
+  },
+  "claude-4-sonnet": {
+    "companyId": "anthropic",
+    "displayName": "Claude 4 Sonnet",
+    "aliases": {
+      "swe-verified": [
+        "Claude 4 Sonnet",
+        "Claude Sonnet 4"
+      ]
+    }
+  },
+  "claude-3-5-haiku": {
+    "companyId": "anthropic",
+    "displayName": "Claude 3.5 Haiku",
+    "aliases": {
+      "swe-verified": [
+        "Claude 3.5 Haiku"
+      ]
+    }
+  },
+  "devstral-small-2512": {
+    "companyId": "mistral",
+    "displayName": "Devstral Small (2512)",
+    "aliases": {
+      "swe-verified": [
+        "Devstral Small (2512)"
+      ]
+    }
+  },
+  "devstral-2512": {
+    "companyId": "mistral",
+    "displayName": "Devstral (2512)",
+    "aliases": {
+      "swe-verified": [
+        "Devstral (2512)"
+      ]
+    }
+  },
+  "devstral-small-2505": {
+    "companyId": "mistral",
+    "displayName": "DevStral Small 2505",
+    "aliases": {
+      "swe-verified": [
+        "DevStral Small 2505"
+      ]
+    }
+  },
+  "devstral-small-2507": {
+    "companyId": "mistral",
+    "displayName": "DevStral Small 2507",
+    "aliases": {
+      "swe-verified": [
+        "DevStral Small 2507"
+      ]
+    }
+  }
+}

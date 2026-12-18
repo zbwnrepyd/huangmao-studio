@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import editor, review, evidence, cloud, columns, desk
+from . import ranks, editor, review, evidence, cloud, columns, desk
 from .intake import CN, canonical, now
 from .store import QUESTIONS, uid, Store
 
@@ -39,6 +39,7 @@ def brief(db, topic=None, platform="小红书"):
         for r in items:
             if r.get("跑分编号"):
                 r["跑分记录"] = public(db.require("跑分档案", r["跑分编号"]))
+                r["读榜问题"] = ranks.angle(r["跑分记录"])
         return dict(topic=public(row), items=items, platform=platform)
     reports = sorted(db.rows("复盘"), key=lambda x: x.get("日期", ""), reverse=True)
     feedback = next((r["下周调整"] for r in reports if r.get("下周调整")), "")

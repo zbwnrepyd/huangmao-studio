@@ -134,6 +134,10 @@ def extract(result, article):
     ):
         raise ValueError("用量或返回异常")
     out = json.loads(choice["message"]["content"])
+    return validate(out, article), 2 * p + 8 * c
+
+
+def validate(out, article):
     title, summary, quotes = out["标题"], out["摘要"], out["摘录"]
 
     lines = article["片段"].splitlines()
@@ -171,7 +175,7 @@ def extract(result, article):
         中文摘要=summary,
         事实摘录="\n".join(quotes),
         摘要状态="机器摘录，待核实",
-    ), 2 * p + 8 * c
+    )
 
 
 def _pack(state):

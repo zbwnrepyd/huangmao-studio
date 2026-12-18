@@ -1,0 +1,132 @@
+{
+  "sonar-foundation-agent": {
+    "displayName": "Sonar Foundation Agent",
+    "companyId": "sonar",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Sonar Foundation Agent"
+      ]
+    }
+  },
+  "trae": {
+    "displayName": "TRAE",
+    "companyId": "bytedance",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "TRAE"
+      ]
+    }
+  },
+  "epam-ai-run-developer-agent": {
+    "displayName": "EPAM AI/Run Developer Agent",
+    "companyId": "epam",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "EPAM AI/Run Developer Agent"
+      ]
+    }
+  },
+  "atlassian-rovo-dev": {
+    "displayName": "Atlassian Rovo Dev",
+    "companyId": "atlassian",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Atlassian Rovo Dev"
+      ]
+    }
+  },
+  "warp": {
+    "displayName": "Warp",
+    "companyId": "warp",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Warp"
+      ]
+    }
+  },
+  "openhands": {
+    "displayName": "OpenHands",
+    "companyId": "openhands",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "OpenHands"
+      ]
+    }
+  },
+  "devlo": {
+    "displayName": "devlo",
+    "companyId": "devlo",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "devlo"
+      ]
+    }
+  },
+  "amazon-q-developer-agent": {
+    "displayName": "Amazon Q Developer Agent",
+    "companyId": "aws",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Amazon Q Developer Agent"
+      ]
+    }
+  },
+  "lingma-agent": {
+    "displayName": "Lingma Agent",
+    "companyId": "alibaba",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Lingma Agent"
+      ]
+    }
+  },
+  "qodo-command": {
+    "displayName": "Qodo Command",
+    "companyId": "qodo",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Qodo Command"
+      ]
+    }
+  },
+  "harness-ai": {
+    "displayName": "Harness AI",
+    "companyId": "harness",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Harness AI"
+      ]
+    }
+  },
+  "refact-ai-agent": {
+    "displayName": "Refact.ai Agent",
+    "companyId": "refact",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Refact.ai Agent"
+      ]
+    }
+  },
+  "augment-agent-v1": {
+    "displayName": "Augment Agent v1",
+    "companyId": "augment",
+    "track": "coding",
+    "aliases": {
+      "swe-verified": [
+        "Augment Agent v1"
+      ]
+    }
+  }
+}

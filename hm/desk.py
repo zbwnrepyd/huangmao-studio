@@ -1,6 +1,6 @@
 """主编工作台。按需读取资料，决策只在用户确认后记录。"""
 
-from . import columns, reading
+from . import columns, reading, ranks
 from .intake import now, score_limit
 from .store import uid
 
@@ -37,6 +37,18 @@ BUDGETS = {
 def today(db):
     rows = db.rows("选题库")
 
+    def axes(keys):
+        labels = []
+        for key in keys.split(","):
+            item = db.get("情报库", key.strip()) or {}
+            if not item.get("跑分编号"):
+                continue
+            agent = item.get("摘要", "").partition("。")[2].partition(" / ")[0].partition("。")[0]
+            kind = ranks.route(item.get("信源编号"), agent)
+            if kind and ranks.LABELS[kind] not in labels:
+                labels.append(ranks.LABELS[kind])
+        return {"读榜主线": labels} if labels else {}
+
     # 只展示决策字段，避免把研究全文和个人备注带到开场。
     def compact(t):
         return {
@@ -54,7 +66,7 @@ def today(db):
                 "当前稿件",
             )
             if t.get(k)
-        }
+        } | axes(t.get("情报编号", ""))
 
     pending = sorted(
         [t for t in rows if t.get("状态") == "待处理"],
@@ -71,6 +83,7 @@ def today(db):
         return any(key.strip() in pinned for key in t.get("情报编号", "").split(","))
 
     for n in notes:
+        n.update(axes(n["情报编号"]))
         n["关联选题"] = [
             t["编号"]
             for t in rows

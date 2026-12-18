@@ -105,7 +105,7 @@ function benchmark(d,params){
   board(d,params);
 }
 
-const company={anthropic:'Anthropic',openai:'OpenAI',google:'Google'};
+const company={anthropic:'Anthropic',openai:'OpenAI',google:'Google',alibaba:'阿里巴巴',deepseek:'DeepSeek',moonshot:'月之暗面',bytedance:'字节跳动',zhipu:'智谱',minimax:'MiniMax',meta:'Meta',mistral:'Mistral'};
 const identity=list=>list.find(r=>r.benchmark==='metr-horizon')||list[0];
 function library(){
   main.innerHTML=`<div class="split"><h1>模型库</h1><a class="solid" href="#compare">对比模型 →</a></div>
@@ -161,10 +161,11 @@ function modelPage(list){
 function render(){
   const [path,query]=location.hash.slice(1).split('?'),[route,id]=path.split('/'),params=new URLSearchParams(query);
   const bench=route==='bench'&&byId(id),model=route==='model'&&models.get(id);
-  const active=route==='compare'?'compare':model||route==='models'?'models':'home';
+  const active=['model-rank','product-rank'].includes(route)?route:route==='compare'?'compare':model||route==='models'?'models':'home';
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+active));
   window.scrollTo(0,0);
-  if(bench)benchmark(bench,params);
+  if(route==='model-rank'||route==='product-rank')rankPage(route,params);
+  else if(bench)benchmark(bench,params);
   else if(model)modelPage(model);
   else if(route==='models')library();
   else if(route==='compare')main.innerHTML=compare(params);
@@ -173,4 +174,34 @@ function render(){
   const title=main.querySelector('h1')?.textContent||'评测词典';
   document.title=title+' · 黄毛 Benchmark';
   /*__NOTE_HOOK__*/
+}
+
+function rankPage(route,params){
+  const isModel=route==='model-rank', kind=isModel?'model':'product';
+  const groups=window.HM_DATA.boards[kind];
+  const title=isModel?'模型能力榜':'产品实测榜';
+  const question=isModel?'固定评测和工具配置，换模型后，任务表现怎样变化？':'选择编程工具时，哪套产品和模型组合完成了更多任务？';
+  main.innerHTML=`<div class="kicker">黄毛研究档案　/　${isModel?'01　MODEL':'02　PRODUCT'}</div><h1>${title}</h1><p>${question}</p>`;
+  if(!groups.length){main.innerHTML+='<p class="warn">目前没有两个对象满足分组条件。</p>';return;}
+  const selected=Number(params.get('group'));
+  const idx=Number.isInteger(selected)&&groups[selected]?selected:0;
+  const g=groups[idx], data=g.rows.map(i=>rows[i]), first=data[0];
+  const caption=x=>[byId(x.benchmark).name,x.version,metricName(rows[x.rows[0]]),x.label].join(' · ');
+  const max=Math.max(data[0].value,1);
+  const note=isModel?'按公开配置分组。未披露的测试细节仍可能影响结果，接近的分数不足以证明能力有差距。':'每行代表一次系统提交。同一产品可以搭配多个模型。多次尝试的具体预算可能不同，结果不能直接推断产品日常体验。';
+  main.innerHTML+=`<h2><label for="group">选择比较条件</label></h2>
+    <select id="group">${groups.map((x,i)=>`<option value="${i}" ${i===idx?'selected':''}>${e(caption(x))}</option>`).join('')}</select>
+    <p class="call">${e(g.label)}<br>${note}</p>
+    <div class="split"><strong>${data.length} 条提交　·　${metricName(first)}</strong><a href="#bench/${g.benchmark}">读懂 ${e(byId(g.benchmark).name)} →</a></div>
+    <div class="ranking">${data.map((r,i)=>{
+      const position=data.findIndex(x=>x.value===r.value)+1;
+      const model=r.modelKind==='multiple'?'多模型组合':field(r.model);
+      return `<details><summary><span class="muted">${String(position).padStart(2,'0')}</span>
+        <span>${isModel?model:field(r.product)}<small>${isModel?'展开查看测试条件':model+' · 展开查看配置'}</small>
+        <i style="width:${100*r.value/max}%"></i></span><span class="big">${fmt(r)}</span></summary>
+        <p>底层模型　${modelLink(r)}　·　${r.dateKind==='model_release'?'模型发布':'榜单记录'} ${field(r.date)}</p>
+        <p>测试配置　${field(r.conditions)}</p><p>评测日期　${field(r.evaluatedAt)}　·　独立复测情况未披露</p>
+        <small>${external(r.source,'查看原榜')}　${e(r.entry)}</small></details>`;
+    }).join('')}</div><p class="muted">快照 ${e(asOf)}　·　仅含已收录且满足分组条件的提交。横条以本组最高值为基准，按原值并列排名。</p>`;
+  main.querySelector('#group').onchange=ev=>location.hash=route+'?group='+ev.target.value;
 }

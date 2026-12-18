@@ -8,7 +8,7 @@ import json
 import math
 from pathlib import Path
 
-from . import collect, intake
+from . import collect, intake, ranks
 from .store import Store
 
 ROOT = intake.ROOT
@@ -25,16 +25,7 @@ METRICS = {
 
 
 def registry():
-    # 只允许精确别名。没有证据的版本保持未关联，模型组合不强行拆开。
-    index = {}
-    for company, mid, name, metr, swe in json.loads(
-        (ROOT / "registry/models.json").read_text("utf8")
-    ):
-        for key in [(METR, metr), *((SWE, raw) for raw in swe)]:
-            if key in index or key[1] in ("Multiple", "Undisclosed"):
-                raise ValueError("模型字典有重复或不可归属的别名")
-            index[key] = (company, mid, name)
-    return index
+    return ranks.aliases("models")
 
 
 def project(sid, score, extra=None):
@@ -109,7 +100,7 @@ def build_public(snapshot):
             url.startswith("https://") for url in [entry["url"], *(x["url"] for x in entry["extra"])]
         ):
             raise ValueError("词条缺少五问或来源")
-    return {"schemaVersion": 1, "asOf": date.fromisoformat(snapshot["asOf"]).isoformat(),
+    return {"schemaVersion": 2, "boards": ranks.build(records), "asOf": date.fromisoformat(snapshot["asOf"]).isoformat(),
             "results": records, "dictionary": dictionary}
 
 

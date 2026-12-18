@@ -36,6 +36,13 @@ def cli():
         "schema",
     ):
         cmds.add_parser(cmd)
+    c = cmds.add_parser("digests")
+    c.add_argument("--file", type=Path)
+    c.add_argument("--limit", type=int, choices=range(1, 21), default=10)
+    c = cmds.add_parser("cards")
+    c.add_argument("--from-rank", choices=["model", "product", "coding"], required=True)
+    c.add_argument("--top", type=int, default=5)
+    c.add_argument("--group", type=int, default=0)
     c = cmds.add_parser("plan")
     c.add_argument("id")
     c.add_argument("--mode", choices=desk.BUDGETS, required=True)
@@ -109,6 +116,14 @@ def dump(data):
 def main():
     a = cli()
     cmd = a.cmd
+    if cmd == "cards":
+        from . import cards, site
+
+        kind = "product" if a.from_rank == "coding" else a.from_rank
+        data = site.build_public(json.loads(site.SNAPSHOT.read_text("utf8")))
+        dest = cards.ranking(data, kind, a.top, a.group, Path("runtime/ranks") / data["asOf"])
+        print("已生成待审榜单卡与核稿清单", dest)
+        return
     if cmd == "demo":
         from .demo import run
 
@@ -125,6 +140,18 @@ def main():
     db = Store(remote=layout.Remote(api)) if online else Store(root / "data.json")
     day = ingest.now()[:10]
     failed = []
+    if cmd == "digests":
+        from . import digest
+
+        if not a.file:
+            dump(digest.pending(db)[:a.limit])
+            return
+        n = digest.apply(db, json.loads(a.file.read_text("utf-8-sig")))
+        reading.refresh(db)
+        db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
+        db.save()
+        print("已写入中文摘要", n)
+        return
     if cmd == "check":
         print("已通过应用凭证读取数据表，数量", len(api.tables()))
         return

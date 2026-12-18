@@ -60,3 +60,44 @@ def display(row):
     if not raw.strip():
         return caution(raw)
     return "待补中文摘要。原文片段请展开「原文摘要」或打开原始链接。"
+
+
+def pending(db):
+    """仅供本地助手编译。按需读取新材料，不向任何外部接口提交。"""
+    from . import editor, intake
+    from .store import uid
+
+    known = {s["id"] for s in intake.config()}
+    rows = []
+    for row in db.rows("情报库"):
+        if (row.get("采集方式") != "自动" or row.get("信源编号") not in known
+                or not row.get("摘要") or row.get("筛选反馈") == "不相关"
+                or any(row.get(k) for k in ("中文摘要", "中文标题", "事实摘录", "收件编号", "附件", "备注"))
+                or not editor._public_items([row])):
+            continue
+        data = {k: row.get(k, "") for k in ("编号", "标题", "信源编号", "摘要", "发布时间", "采集时间")}
+        data["指纹"] = uid("D", data)
+        rows.append(data)
+    return sorted(rows, key=lambda r: r["发布时间"] or r["采集时间"], reverse=True)
+
+
+def apply(db, items):
+    from . import flash
+
+    if not isinstance(items, list) or not 1 <= len(items) <= 20:
+        raise ValueError("一次只处理 1 至 20 条中文摘要")
+    current = {r["编号"]: r for r in pending(db)}
+    updates = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("摘要格式错误")
+        key = item.get("编号")
+        src = current.get(key)
+        if not src or key in updates or item.get("指纹") != src["指纹"]:
+            raise ValueError("材料有变化、已处理或编号重复，请重新读取")
+        lines = list(sentences(src["摘要"]))
+        out = flash.validate(item, {"标题": src["标题"], "片段": "\n".join(lines)})
+        updates[key] = {**out, "摘要状态": "本地编译，待核实"}
+    for k, v in updates.items():
+        db.put("情报库", k, **v)
+    return len(updates)

@@ -126,3 +126,78 @@ def render(
         im.save(path)
         paths.append(path)
     return paths
+
+
+def ranking(public, kind, top, group, folder):
+    """生成待审卡和逐行取证清单。并列名次全部保留，每张最多五行。"""
+    import json
+
+    from .ranks import LABELS, SWE
+
+    groups = public["boards"][kind]
+    if not (0 <= group < len(groups) and 1 <= top <= 20):
+        raise ValueError("请检查分组编号和名次数量（1 至 20）")
+    board = groups[group]
+    rows = [public["results"][i] for i in board["rows"]]
+    if not rows:
+        raise ValueError("本组暂无记录")
+    cutoff = rows[min(len(rows), top) - 1]["value"]
+    entries = [r for r in rows if r["value"] >= cutoff]
+    dest = folder / f"{kind}-{group}-top{top}"
+    dest.mkdir(parents=True, exist_ok=True)
+    title = LABELS[kind]
+    is_model = kind == "model"
+    is_swe = board["benchmark"] == SWE
+    metric = "SWE-bench Verified  ·  问题解决率" if is_swe else (
+        "METR " + board["version"] + "  ·  " + board["metric"][1:] + "% 成功率任务时长"
+    )
+    caution = ("固定工具配置比较。分数接近，需结合误差和任务样本解读。" if is_swe
+               else "分钟指人类专家完成任务的时间，不能换算成模型的连续运行时间。")
+    if not is_model:
+        caution = "按系统提交排列。同一产品可出现多次，模型和执行预算可能不同，不能把差异全部归因于产品。"
+    lines = [f"# {title} · 待核稿", metric, board["scope"], caution, f"数据快照 {public['asOf']}"]
+    pages = (len(entries) + 4) // 5
+    for page in range(pages):
+        im = Image.new("RGB", (1242, 1656), PAPER)
+        draw = ImageDraw.Draw(im)
+
+        def text(x, y, s, size, bold=False, fill=INK):
+            draw.text((x, y), s, font=font(size, bold), fill=fill)
+
+        def block(x, y, s, width, height, size, bold=False):
+            f, parts, step = fit(draw, s, width, height, size, 20, bold, 1.3)
+            lines_at(draw, (x, y), parts, f, step)
+
+        draw.rectangle((0, 0, 1242, 18), fill=INK)
+        text(75, 56, "黄毛   /   BENCHMARK", 31, True)
+        text(890, 56, f"快照  {public['asOf']}", 29)
+        text(70, 121, title, 80, True)
+        text(74, 247, metric, 40, True)
+        block(75, 335, board["label"], 1090, 112, 30)
+        max_value = max(1, entries[0]["value"])
+        for i, row in enumerate(entries[page * 5:page * 5 + 5]):
+            pos = 1 + next(j for j, r in enumerate(entries) if r["value"] == row["value"])
+            y = 472 + i * 160
+            model = {"multiple": "多模型组合", "undisclosed": "模型未披露"}.get(row["modelKind"], row["model"])
+            label = model if is_model else row["product"]
+            if not is_model:
+                label += "  /  " + model
+            value = (f'{row["value"]:.1f}%' if is_swe else f'{row["value"]:.2f} 分钟')
+            text(76, y, f"{pos:02d}", 35, True)
+            block(167, y, label, 680, 106, 40, True)
+            draw.text((1162, y), value, font=font(38, True), fill=INK, anchor="rt")
+            draw.rectangle((167, y+111, 1162, y+123), fill="#e3ded0")
+            draw.rectangle((167, y+111, 167+995*row["value"]/max_value, y+123), fill="#106452")
+            lines.extend([f"\n{pos}. {label} · {row['value']}{row['unit']}", row["conditions"],
+                          f"来源 {row['source']} · 提交 {row['entry']}"])
+        draw.rectangle((74, 1300, 279, 1360), fill=YELLOW)
+        text(90, 1305, "读榜边界", 36, True)
+        block(75, 1380, caution, 1090, 105, 32)
+        draw.line((75, 1510, 1167, 1510), fill=INK, width=2)
+        text(75, 1545, "来源  " + ("swebench.com" if is_swe else "metr.org") + "    /    收录样本 · 待核稿", 28)
+        text(1050, 1545, f"{page+1} / {pages}", 28, True)
+        im.save(dest / f"榜单-{page + 1:02}.png")
+    lines += ["\n## 终审", *["- [ ] " + q for q in QUESTIONS], "\n黄毛判断（讨论后填写）"]
+    (dest / "核稿.md").write_text("\n\n".join(lines), "utf8")
+    (dest / "取证.json").write_text(json.dumps(entries, ensure_ascii=False, indent=2), "utf8")
+    return dest
