@@ -45,7 +45,10 @@ def _parallel(rows, names):
         parts.append(
             f"{source} · {role} · {_stamp(row)[:10]}\n{title}\n{excerpt}\n{link}  {row['编号']}"
         )
-    return "\n\n".join(parts)[:90000]
+    joined = "\n\n".join(parts)
+    if len(joined) > 90000:
+        return joined[:90000].rpartition("\n\n")[0] + "\n更多记录见全部情报。"
+    return joined
 
 
 def refresh(db, *, preview=False):
@@ -97,6 +100,9 @@ def refresh(db, *, preview=False):
         return True
 
     choices = [g for g in groups if relevant(g)]
+    # 请求前仍从全部新线索选候选。正式读报只展示已经完成的中文卡片。
+    if not preview and getattr(db.remote, "compact", False):
+        choices = [g for g in choices if g[0].get("中文摘要")]
     choices.sort(
         key=lambda g: (latest(g)[:10], len(g) > 1, bool(g[0].get("评测")), latest(g)),
         reverse=True,

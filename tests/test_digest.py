@@ -45,3 +45,23 @@ def test_new_front_eligible_and_scores_are_local():
     assert "原文片段" in db.require("情报库", "f")["手机速读"]
     assert QUOTE not in db.require("情报库", "f")["手机速读"]
     assert "仅据" in digest.display(dict(中文摘要="测试。", 摘要="x" * 4000))
+
+
+def test_bounded_excerpt_and_missing_body_fallback():
+    from hm.collect import _bounded, _plain_text
+    text = _bounded("Complete sentence. " + "x" * 5000)
+    assert len(text) <= 4000 and "xxx" not in text and "片段" in text
+    assert list(digest.sentences(text)) == ["Complete sentence."]
+    meta = '<meta name="description" content="Official description.">'
+    assert _plain_text(meta, article_only=True) == "Official description."
+    assert _plain_text(meta + "<article>Full text.</article>", article_only=True) == "Full text."
+
+
+def test_feishu_front_keeps_pending_available_for_flash():
+    _, db = migrated()
+    db.put("情报库", "fresh", **article())
+    assert reading.refresh(db, preview=True) == {"fresh"}
+    assert reading.refresh(db) == 0
+    assert db.get("情报库", "fresh")["摘要"] == QUOTE
+    db.put("情报库", "fresh", 中文标题="开发任务", 中文摘要="团队评测了开发任务。")
+    assert reading.refresh(db) == 1

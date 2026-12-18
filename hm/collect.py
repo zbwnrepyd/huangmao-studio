@@ -206,9 +206,14 @@ class _FeedText(HTMLParser):
         self.parts = []
         self.excluded_tags = []
         self.landmarks = []
+        self.description = ""
 
     def handle_starttag(self, tag, attrs):
         tag = tag.rsplit(":", 1)[-1]
+        if tag == "meta" and self.article_only:
+            meta = dict(attrs)
+            if meta.get("name") == "description" and meta.get("content"):
+                self.description = meta["content"].strip()
         if tag in self.excluded:
             if not self.excluded_tags:
                 self.parts.append(" ")
@@ -239,7 +244,7 @@ def _plain_text(value: str, *, article_only=False) -> str:
     parser = _FeedText(article_only=article_only)
     parser.feed(value)
     parser.close()
-    return " ".join("".join(parser.parts).split())
+    return " ".join("".join(parser.parts).split()) or parser.description
 
 
 def _feed_summary(entry) -> str:
@@ -352,6 +357,17 @@ def _feed_link(entry, base: str) -> str:
     return ""
 
 
+def _bounded(text):
+    if len(text) <= MAX_SUMMARY_CHARS:
+        return text
+    marker = " …（采集片段，完整内容见原始链接）"
+    head = text[:MAX_SUMMARY_CHARS - len(marker)]
+    breaks = list(re.finditer(r"[。！？]|[.?!](?=\s)", head))
+    if breaks:
+        head = head[:breaks[-1].end()]
+    return head.rstrip() + marker
+
+
 def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
     root = ET.fromstring(payload)
     if _local_name(root) not in {"rss", "feed", "RDF"}:
@@ -386,7 +402,7 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
                 "发布时间": _date_time(
                     _field(entry, "published", "pubDate", "updated", "date")
                 ),
-                "摘要": summary[:MAX_SUMMARY_CHARS],
+                "摘要": _bounded(summary),
                 "类型": "独立观点" if opinion else "机构动态",
                 "评测": source["benchmark"],
             }
@@ -458,7 +474,7 @@ def _index_news(payload, source):
             标题=_plain_text(title),
             原始链接=url,
             发布时间=_date_time(stamp),
-            摘要=_plain_text(summary)[:MAX_SUMMARY_CHARS],
+            摘要=_bounded(_plain_text(summary)),
             类型=source["role"],
             评测="",
         )
