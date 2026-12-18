@@ -21,6 +21,15 @@ def caution(raw):
     return ""
 
 
+def structured(row):
+    if row.get("采集方式") != "自动":
+        return {}
+    raw = row.get("摘要", "")
+    if row.get("信源编号") in ("qwen-hf", "deepseek") and raw.startswith("公开模型仓库新建。") and raw.endswith("正式发布日。"):
+        return dict(中文标题=row["标题"], 中文摘要=raw, 摘要状态="模型卡元数据，待核实")
+    return score(row)
+
+
 def score(row):
     if row.get("采集方式") != "自动" or not row.get("跑分编号"):
         return {}

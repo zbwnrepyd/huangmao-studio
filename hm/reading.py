@@ -51,7 +51,7 @@ def _parallel(rows, names):
 def refresh(db, *, preview=False):
     """首页优先展示近期多来源事件及不同类型。分类页保留其他文章。"""
     for r in db.rows("情报库"):
-        if not r.get("中文摘要") and not r.get("中文标题") and (fields := digest.score(r)):
+        if not r.get("中文摘要") and not r.get("中文标题") and (fields := digest.structured(r)):
             db.put("情报库", r["编号"], **fields)
     rows = db.rows("情报库")
     names = {s["id"]: s["name"] for s in intake.config()}
