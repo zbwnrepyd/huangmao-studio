@@ -70,6 +70,13 @@ def test_public_build_has_no_reader_data_or_local_workspace_storage(snapshot, tm
     stories = json.loads((site.WEB / "stories.json").read_text(encoding="utf-8"))
 
     assert "window.HM_DATA =" in public_page
+    assert '<a href="#home">评测词典</a>' not in public_page
+    assert '<a href="#models">模型库</a>' not in public_page
+    assert '<a href="#compare">对比</a>' not in public_page
+    assert 'function compare(' not in public_page
+    assert 'function modelPage(' not in public_page
+    assert '<noscript><p>榜单需要启用 JavaScript' in public_page
+    assert '<a href="#home">评测词典</a>' in demo_archive
     assert "window.HM_READER =" in demo_reader
     assert "hm-research-v1" in demo_archive
     assert "window.HM_DATA =" in demo_archive
@@ -100,3 +107,20 @@ def test_build_escapes_inline_data_without_changing_raw_json(snapshot, tmp_path)
     decoded, _ = json.JSONDecoder().raw_decode(inline)
     assert decoded == json.loads(data)
     assert decoded["results"][0]["conditions"] == text
+
+
+def test_news_validates_registry_before_filtering_unavailable_categories(monkeypatch, tmp_path):
+    registered = {"model": [{"id": "coding"}], "product": [{"id": "audio"}]}
+    (tmp_path / "categories.json").write_text(json.dumps(registered), encoding="utf8")
+    monkeypatch.setattr(site.ranks, "ROOT", tmp_path)
+    news = [{"kind": "model", "category": "coding", "date": "2026-01-01",
+             "title": "动态", "summary": "摘要", "source": "来源", "url": "https://example.com/"}]
+    path = tmp_path / "news.json"
+    path.write_text(json.dumps(news), encoding="utf8")
+    monkeypatch.setattr(site, "NEWS", path)
+    assert site.public_news({"model": [], "product": []}) == []
+    assert site.public_news({"model": [{"id": "coding"}], "product": []}) == news
+    news[0]["category"] = "unknown"
+    path.write_text(json.dumps(news), encoding="utf8")
+    with pytest.raises(ValueError, match="类别"):
+        site.public_news({"model": [], "product": []})

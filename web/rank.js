@@ -56,7 +56,10 @@ function rankData(category,groups,idx,kind){
 function rankLead(category,data,idx,kind,group){
   const first=data[0], name=e(first.name), top='<b>'+e(first.display)+'</b>';
   const n=data.filter(r=>r.value===first.value).length;
-  if(n>1)return `本组有 ${n} 条记录并列第一，成绩均为 ${top}。`;
+  if(n>1){
+    const context=category.id==='office'?'在表格任务测试中，':category.id==='audio'?'在音乐片段盲听中，':'';
+    return `${context}本组有 ${n} 条记录并列第一，成绩均为 ${top}。`;
+  }
   switch(category.id){
     case 'coding': {
       const gap=data[1]?Number((first.value-data[1].value).toFixed(2)):0;
@@ -66,7 +69,9 @@ function rankLead(category,data,idx,kind,group){
     case 'long':return `专家约需 ${top} 完成的任务，${name} 的预计成功率为 ${group.metric.slice(1)}%。`;
     case 'research':return idx===0?`${name} 的报告综合分最高，得到 ${top}。`:`${name} 的引用准确率最高，达到 ${top}。`;
     case 'browser':return `在真实网站上，${name} 完成了 ${top} 的指定任务。`;
-    default:return `这组测试中，${name} 的答题准确率最高，达到 ${top}。`;
+    case 'office':return `在表格任务测试中，${name} 的${e(category.study.metrics[idx].label)}为 ${top}，排名第一。`;
+    case 'audio':return `在音乐片段盲听中，${name} 的${e(category.study.metrics[idx].label)}为 ${top}，排名第一。`;
+    default:return `这组测试中，${name} 排名第一，成绩为 ${top}。`;
   }
 }
 
@@ -86,26 +91,24 @@ function rankMethod(category,kind,group,metric,source){
       ['怎么排',metric+'从高到低排列，原始值相同则并列。搜索和重排保留组内名次。'],
       ['怎么看分差',s?s.note:limit]
     ].map(([a,b])=>`<div><dt>${e(a)}</dt><dd>${e(b)}</dd></div>`).join('')}</dl>
-    ${external(source,'查看原始评测')}${dictionary?`<a href="#bench/${dictionary.id}">评测词典 · ${e(dictionary.name)} →</a>`:''}
+    ${dictionary?`<p>${e(dictionary.summary)}</p>${dictionary.questions.map(q=>`<p>${e(q)}</p>`).join('')}`:''}${external(source,'查看原始评测')}
     </section>`;
 }
 
 function rankRow(item,position,scale,kind){
-  const r=item.raw, model=r?.modelId;
-  const link=model?`<a href="#model/${encodeURIComponent(model)}">${kind==='model'?'查看模型档案':'查看底层模型'} →</a>`:'';
   return `<details class="rank-row${position===1?' leading':''}"><summary>
     <span class="ordinal">${String(position).padStart(2,'0')}</span>
     <span class="rank-name">${e(item.name)}${item.sub?`<small>${e(item.sub).replace(/发布 (\d{4}-\d{2}-\d{2})$/, '<span style="white-space:nowrap">发布 $1</span>')}</small>`:''}</span>
     <span class="rank-score"><span class="track" aria-hidden="true"><i style="width:${100*item.value/scale}%"></i></span>
       <strong>${e(item.display)}</strong></span>${rankIcon('down')}</summary>
     <div class="rank-proof"><dl>${item.info.map(([a,b])=>`<div><dt>${e(a)}</dt><dd>${field(b)}</dd></div>`).join('')}</dl>
-    ${link}${external(item.source,'核对原表')}</div></details>`;
+    ${external(item.source,'核对原表')}</div></details>`;
 }
 
 // 分类名以读者的使用场景呈现，数据仍来自对应评测组。
 function rankCategoryName(c,kind){
-  const labels=kind==='model'?{coding:'写代码',long:'复杂任务',reasoning:'做研究',knowledge:'知识问答',multimodal:'看图解题'}:
-    {coding:'编程工具',research:'深度研究工具',browser:'浏览器智能体'};
+  const labels=kind==='model'?{coding:'编程能力',long:'长任务',reasoning:'科学推理',knowledge:'学科知识',multimodal:'看图解题',office:'办公能力',audio:'音频生成'}:
+    {coding:'编程工具',research:'深度研究工具',browser:'浏览器智能体',office:'办公工具',audio:'音频生成'};
   return labels[c.id]||c.name;
 }
 function rankNews(kind,category){
@@ -172,12 +175,13 @@ function rankPage(route,params){
   main.innerHTML=`<div class="rank-heading"><h1>${title}</h1>
     <button class="method-toggle" aria-controls="rank-method" aria-expanded="false">${rankIcon('info')}排名说明</button></div>
     <div class="rank-tabs" role="group" aria-label="${model?'选择使用场景':'选择产品形态'}"><a href="#${route}" ${!c?'aria-current="true"':''}>综合</a>${categories.map(item=>
-      `<a href="#${route}?category=${item.id}" aria-label="${e(rankCategoryName(item,kind))}" ${item===c?'aria-current="true"':''}><span class="tab-full">${e(rankCategoryName(item,kind))}</span><span class="tab-short" aria-hidden="true">${e((model?{coding:'编程',long:'长任务',reasoning:'科研',knowledge:'问答',multimodal:'看图'}:{coding:'编程工具',research:'深度研究',browser:'浏览器'})[item.id]||item.name)}</span></a>`).join('')}</div>`;
+      `<a href="#${route}?category=${item.id}" aria-label="${e(rankCategoryName(item,kind))}" ${item===c?'aria-current="true"':''}><span class="tab-full">${e(rankCategoryName(item,kind))}</span><span class="tab-short" aria-hidden="true">${e((model?{coding:'编程',long:'长任务',reasoning:'科研',knowledge:'问答',multimodal:'看图',office:'办公',audio:'音频'}:{coding:'编程工具',research:'深度研究',browser:'浏览器',office:'办公',audio:'音频'})[item.id]||item.name)}</span></a>`).join('')}</div>`;
   if(!c){
     rankOverall(kind);
     return;
   }
-  document.querySelector('#asof').textContent=s?'历史样本':'快照 '+asOf;
+  const studyDate=s?.date?(c.id==='audio'?'数据快照 ':'评测发布 ')+s.date:'历史样本';
+  document.querySelector('#asof').textContent=s?studyDate:'快照 '+asOf;
   if(!s&&!c.groups.length){
     main.querySelector('.method-toggle').hidden=true;
     main.insertAdjacentHTML('beforeend','<p class="call">当前没有两条符合相同条件的成绩。</p>');return;
@@ -190,7 +194,7 @@ function rankPage(route,params){
   const benchmark=s?s.name:byId(c.benchmark).name;
   const scope=s?s.credit:groupLabel(group,kind);
   const shortMetric=({ '问题解决率':'解决率','RACE 报告综合分':'综合分','FACT 引用准确率':'引用准确率','答题准确率':'准确率','任务成功率':'成功率' })[metric]||metric;
-  const archiveTag=s?'<span class="historical">历史样本</span>':'';
+  const archiveTag=s?`<span class="historical">${e(studyDate)}</span>`:'';
   const count=c.id==='browser'?data.length+' 套系统':s||model?data.length+' 个'+target:data.length+' 条提交';
   const choices=s?s.metrics.map((_,i)=>i):c.groups;
   const controls=choices.length===1?'':choices.length===2&&(c.id==='research'||!s&&!model)?
@@ -205,12 +209,11 @@ function rankPage(route,params){
   });
   main.insertAdjacentHTML('beforeend',rankMethod(c,kind,group,metric,data[0].source)+`
     <section class="rank-intro">
-      <div class="rank-context"><strong>${e(rankCategoryName(c,kind))}${model?' · '+e(c.name):''}</strong></div>
+      <div class="rank-context"><strong>${e(rankCategoryName(c,kind))}${model&&rankCategoryName(c,kind)!==c.name?' · '+e(c.name):''}</strong></div>
       <div class="rank-context">${archiveTag}<strong>${e(benchmark)}</strong><span>${e(scope)}</span></div>
       <p>${rankLead(c,data,idx,kind,group)}</p>
       ${long?'<small>时长指专家用时。模型实际运行多久，需另查记录。</small>':''}
     </section>
-    ${rankNews(kind,c.id)}
     <div class="rank-tools"><div>${controls}<span class="rank-count">${count}</span></div>
       <label class="rank-find">${rankIcon('search')}<input type="search" placeholder="搜索${target}" aria-label="搜索${target}" autocomplete="off"></label>
     </div>
@@ -218,8 +221,8 @@ function rankPage(route,params){
       <button class="rank-order" aria-label="按${e(metric)}排序"><span class="metric-wide">${e(metric)}</span><span class="metric-compact">${e(shortMetric)}</span>${rankIcon('sort')}</button></div>
     <div class="rank-body">${list.join('')}</div>
     <div class="rank-empty" hidden>本组没有匹配项。<button>清空搜索</button></div></div>
-    <div class="rank-end"><span>${s?'仅展示原表节选，未随产品版本更新。':'快照 '+e(asOf)+' · 仅收录本组可比提交。'}</span>
-    ${external(data[0].source,'查看原表')}</div>`);
+    <div class="rank-end"><span>${s?(s.date?e(studyDate)+' · 仅展示原表节选。':'仅展示原表节选，未随产品版本更新。'):'快照 '+e(asOf)+' · 仅收录本组可比提交。'}</span>
+    ${external(data[0].source,'查看原表')}</div>${rankNews(kind,c.id)}`);
   const select=main.querySelector('#group');
   if(select)select.onchange=()=>location.hash=url+(s?'&metric=':'&group=')+select.value;
   const toggle=main.querySelector('.method-toggle'),method=main.querySelector('#rank-method');

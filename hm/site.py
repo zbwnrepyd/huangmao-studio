@@ -96,7 +96,9 @@ def public_news(categories):
     if not isinstance(data, list):
         raise ValueError("公开动态必须是数组")
     fields = {"kind", "category", "date", "title", "summary", "source", "url"}
-    known = {kind: {"overall", *(item["id"] for item in items)} for kind, items in categories.items()}
+    registered = json.loads((ranks.ROOT / "categories.json").read_text("utf8"))
+    known = {kind: {"overall", *(item["id"] for item in items)} for kind, items in registered.items()}
+    visible = {kind: {"overall", *(item["id"] for item in items)} for kind, items in categories.items()}
     seen = set()
     for item in data:
         if not isinstance(item, dict) or set(item) != fields or any(
@@ -114,7 +116,8 @@ def public_news(categories):
         if key in seen:
             raise ValueError("重复的公开动态")
         seen.add(key)
-    return sorted(data, key=lambda item: item["date"], reverse=True)
+    return sorted((item for item in data if item["category"] in visible[item["kind"]]),
+                  key=lambda item: item["date"], reverse=True)
 
 
 def public_overall():
@@ -244,11 +247,12 @@ def write_json(path, value):
 def archive(public, items=None):
     # 先组装所需脚本，再注入数据，避免把输入值当作模板。
     page = (WEB / "benchmarks.html").read_text("utf8")
-    core = (WEB / "research.js").read_text("utf8")
+    core = (WEB / ("research.js" if items is not None else "public.js")).read_text("utf8")
     page = page.replace("/*__RANK_STYLE__*/", (WEB / "rank.css").read_text("utf8"))
     core += (WEB / "rank.js").read_text("utf8")
     extension = ""
     if items is not None:
+        page = page.replace('<a href="#model-rank">模型榜</a></nav>', '<a href="#model-rank">模型榜</a><a href="#home">评测词典</a><a href="#models">模型库</a><a href="#compare">对比</a></nav>')
         core = core.replace("/*__NOTE_HOOK__*/", "attachCurrentNote({bench,model,id,route,path,params,active,title,query});")
         links = [{key: x.get(key, "") for key in ("id", "title", "benchmark", "modelId")} for x in items]
         extension = "/*__HM_LINKS__*/\n" + (WEB / "notebook.js").read_text("utf8")
@@ -256,13 +260,18 @@ def archive(public, items=None):
         page = page.replace('<a href="benchmarks.json" download>下载公开数据 ↓</a>', '<a href="index.html">返回读报</a>')
     else:
         core = core.replace("/*__NOTE_HOOK__*/", "")
-    static = "<h1>评测词典</h1>" + "".join(
-        f'<h2>{escape(d["name"])}</h2><p>{escape(d["summary"])}</p>'
-        + "".join("<p>"+escape(q)+"</p>" for q in d["questions"])
-        + f'<a href="{escape(d["url"])}">原始资料</a>' for d in public["dictionary"]
-    )
+    if items is not None:
+        static = "<h1>评测词典</h1>" + "".join(
+            f'<h2>{escape(d["name"])}</h2><p>{escape(d["summary"])}</p>'
+            + "".join("<p>"+escape(q)+"</p>" for q in d["questions"])
+            + f'<a href="{escape(d["url"])}">原始资料</a>' for d in public["dictionary"]
+        )
+        compare = (WEB / "compare.js").read_text("utf8")
+    else:
+        static = '<noscript><p>榜单需要启用 JavaScript。您也可以下载公开数据。</p></noscript>'
+        compare = ""
     page = page.replace("<!--STATIC-->", static).replace("/*__CORE__*/", core)
-    page = page.replace("/*__COMPARE__*/", (WEB / "compare.js").read_text("utf8"))
+    page = page.replace("/*__COMPARE__*/", compare)
     head, tail = page.split("/*__EXTENSION__*/")
     return inject(None, "HM_DATA", public, head) + extension + tail
 

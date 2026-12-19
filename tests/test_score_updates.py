@@ -85,3 +85,37 @@ def test_ranking_revision_replays_at_same_timestamp():
     assert second["上次编号"] == baseline["编号"]
     assert reverted["上次编号"] == second["编号"]
     assert not db.rows("情报库")
+
+
+def test_readback_numeric_strings_whitespace_and_zero():
+    db = Store()
+    initial = score(0)
+    intake.batch(db, SOURCE, [], [initial], FIRST)
+    row = db.rows("跑分档案")[0]
+    row.update({"信源编号": "swe-verified ", "外部编号": "0 ", "指标": "解决率 ",
+                "得分": "50.0", "排名": "1.00", "条件": "代理 A "})
+    stats = {}
+    assert intake.batch(db, SOURCE, [], [initial], NEXT, stats) == (0, 0)
+    assert stats["已有成绩"] == stats["未变化"] == 1
+    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=0, 排名=0)], NEXT, stats) == (1, 1)
+    assert stats["成绩变化"] == stats["排名变化"] == 1
+    assert len(db.rows("跑分档案")) == 2
+    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=0, 排名=0)], NEXT) == (0, 0)
+
+
+def test_invalid_numeric_values_raise():
+    import pytest
+
+    for field, value in [("得分", "bad"), ("排名", "NaN"), ("得分", True)]:
+        db = Store()
+        with pytest.raises(ValueError):
+            intake.batch(db, SOURCE, [], [dict(score(0), **{field: value})], FIRST)
+
+
+def test_chain_leaf_wins_even_if_timestamp_older():
+    db = Store()
+    initial = score(0)
+    intake.batch(db, SOURCE, [], [initial], NEXT)
+    intake.batch(db, SOURCE, [], [dict(initial, 得分=51)], FIRST)
+    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=51)], NEXT) == (0, 0)
+    assert len(db.rows("跑分档案")) == 2

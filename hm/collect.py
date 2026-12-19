@@ -16,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 import yaml
 
 from .intake import config
+from . import screen
 
 MAX_RESPONSE_BYTES = 24 * 1024 * 1024
 NETWORK_TIMEOUT = 15
@@ -350,7 +351,9 @@ def _feed_link(entry, base: str) -> str:
         if link:
             try:
                 url = urljoin(base, link)
-                if urlsplit(url).scheme in {"https", "http"}:
+                parsed = urlsplit(url)
+                if parsed.scheme in {"https", "http"} and parsed.hostname and parsed.username is None:
+                    _ = parsed.port
                     return url
             except ValueError:
                 continue
@@ -392,7 +395,7 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
         ):
             article_requests += 1
             summary = _article_text(link)
-        if opinion and not EVALUATION_TERMS.search(f"{title} {summary}"):
+        if opinion and not (EVALUATION_TERMS.search(f"{title} {summary}") or screen.topic(f"{title} {summary}")):
             continue
         seen.add(link)
         stories.append(
@@ -439,6 +442,7 @@ def _index_news(payload, source):
             summary = x.get("summary") or paper.get("summary") or ""
             if not (
                 EVALUATION_TERMS.search(title)
+                or screen.topic(f"{title} {summary}")
                 or re.search(
                     r"\b[\w-]+bench\b|\b(?:benchmark|evaluat|metric)\w*", title, re.I
                 )

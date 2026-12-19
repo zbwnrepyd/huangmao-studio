@@ -1,6 +1,7 @@
 """两种编辑对象，一份经审核的公开成绩快照。"""
 
 from collections import defaultdict
+from datetime import date
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -109,6 +110,13 @@ def categories(boards):
                 assigned.extend(item["groups"])
                 continue
             metrics, entries = study["metrics"], study["entries"]
+            if "date" in study:
+                try:
+                    parsed = date.fromisoformat(study["date"])
+                    if parsed.isoformat() != study["date"]:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    raise ValueError("测评日期格式不合法") from None
             if not (study["source"].startswith("https://") and study["credit"]
                     and metrics and len(entries) >= 2
                     and len({row[0] for row in entries}) == len(entries)):
@@ -120,4 +128,5 @@ def categories(boards):
                     raise ValueError("历史样本指标缺失或超出百分制范围")
         if sorted(assigned) != list(range(len(boards[kind]))):
             raise ValueError("每个比较组必须归入一个分类")
+        data[kind] = [item for item in items if item.get("study") or item["groups"]]
     return data

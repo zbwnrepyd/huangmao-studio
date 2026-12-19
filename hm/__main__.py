@@ -20,7 +20,6 @@ def cli():
     cmds = p.add_subparsers(dest="cmd", required=True)
     for cmd in (
         "init",
-        "today",
         "columns",
         "sync-columns",
         "views",
@@ -36,6 +35,8 @@ def cli():
         "schema",
     ):
         cmds.add_parser(cmd)
+    c = cmds.add_parser("today")
+    c.add_argument("--offset", type=int, default=0, help="从第几条标记开始，默认 0")
     c = cmds.add_parser("digests")
     c.add_argument("--file", type=Path)
     c.add_argument("--limit", type=int, choices=range(1, 21), default=10)
@@ -43,6 +44,10 @@ def cli():
     c.add_argument("--from-rank", choices=["model", "product", "coding"], required=True)
     c.add_argument("--top", type=int, default=5)
     c.add_argument("--group", type=int, default=0)
+    c = cmds.add_parser("confirm-topic", help="作者明确确认一个情报角度后建立或复用选题")
+    c.add_argument("id", help="情报编号")
+    c.add_argument("--angle", required=True, help="作者选定的一个角度或问题")
+    c.add_argument("--topic", help="有多个关联选题时明确指定")
     c = cmds.add_parser("plan")
     c.add_argument("id")
     c.add_argument("--mode", choices=desk.BUDGETS, required=True)
@@ -202,7 +207,7 @@ def main():
         dump(list(days.values()))
         return
     if cmd == "today":
-        dump(desk.today(db))
+        dump(desk.today(db, a.offset))
         return
     if cmd == "columns":
         dump({p: columns.active(db, p) for p in ("小红书", "公众号")})
@@ -229,7 +234,9 @@ def main():
             )
         )
         return
-    if cmd == "decide":
+    if cmd == "confirm-topic":
+        print(work.confirm_topic(db, a.id, a.angle, a.topic))
+    elif cmd == "decide":
         print(desk.decide(db, a.id, json.loads(a.file.read_text("utf-8-sig"))))
     elif cmd == "derive":
         print(desk.derive(db, a.id, a.title))

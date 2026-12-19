@@ -34,7 +34,9 @@ BUDGETS = {
 }
 
 
-def today(db):
+def today(db, offset=0):
+    if offset < 0:
+        raise ValueError("偏移量不能为负数")
     rows = db.rows("选题库")
 
     def axes(keys):
@@ -83,6 +85,20 @@ def today(db):
         return any(key.strip() in pinned for key in t.get("情报编号", "").split(","))
 
     for n in notes:
+        item = db.require("情报库", n["情报编号"])
+        if n.get("标题") != "保密标记，请在飞书原记录查看":
+            source = db.get("信源库", item.get("信源编号", "")) or {}
+            n.update({
+                "出处": source.get("名称") or item.get("信源编号") or "人工线索，待确认出处",
+                "发布日期": item.get("发布时间", "")[:10] or "待确认",
+                "采集日期": item.get("采集时间", "")[:10] or "待确认",
+                "证据缺口": "原文、来源及独立证据待核实",
+                "下一步": "讨论并确认一个角度后，使用 confirm-topic 接续制作",
+            })
+        else:
+            n["下一步"] = "在原记录中处理保密内容"
+        if item.get("_blank") or not (item.get("采集方式") or item.get("信源编号")):
+            n["下一步"] = "先处理人工记录并保存，取得稳定情报编号后再确认选题"
         n.update(axes(n["情报编号"]))
         n["关联选题"] = [
             t["编号"]
@@ -90,17 +106,38 @@ def today(db):
             if n["情报编号"] in [k.strip() for k in t.get("情报编号", "").split(",")]
         ]
     ongoing = [t for t in rows if t.get("状态") in ("已选", "写作中", "已核实")]
-    return {
+    result = {
+        "数据来源": "飞书" if db.remote else "本地",
         "日期": now()[:10],
         "待处理数": len(pending),
-        "晚上聊": notes,
-        "候选": [compact(r) for r in pending if not related(r)][
-            : max(0, 5 - len(notes))
+        "晚上聊": notes[offset:offset + 5],
+        "标记总数": len(notes),
+        "其余标记数": max(0, len(notes) - offset - 5),
+        "下一页": f"today --offset {offset + 5}" if len(notes) > offset + 5 else "",
+        "候选": [compact(r) for r in pending if not related(r) and not any(
+            (db.get("情报库", key.strip()) or {}).get("筛选反馈") == "不相关"
+            for key in r.get("情报编号", "").split(",") if key.strip()
+        )][
+            : max(0, 5 - len(notes)) if offset == 0 else 0
         ],
         "继续创作": [compact(r) for r in ongoing[-5:]],
         "进行中总数": len(ongoing),
         "可发存稿数": sum(t.get("可发存稿") is True for t in rows),
     }
+    if not db.remote or not notes:
+        intel_rows = db.rows("情报库")
+        dates = [str(r.get("采集时间") or "")[:10] for r in intel_rows
+                 if r.get("采集方式") in ("自动", "自动+人工") and r.get("采集时间")]
+        result["数据诊断"] = {
+            "白天读报数": sum(r.get("阅读中") is True for r in intel_rows),
+            "最近自动采集日期": max(dates, default="暂无"),
+            "有待处理未编号手工行": any(
+                r.get("_blank") and not (r.get("采集方式") or r.get("信源编号"))
+                and r.get("状态") not in ("合并", "已处理", "忽略")
+                for r in intel_rows
+            ),
+        }
+    return result
 
 
 def account_for(platform):

@@ -1,4 +1,5 @@
 import json
+import pytest
 from PIL import Image
 from hm import cards, site, ranks
 
@@ -64,8 +65,8 @@ def test_evening_links_selected_evidence_to_two_questions():
 
 def test_each_category_has_its_own_evidence():
     data = public()
-    expected = {"model": {"coding", "long", "reasoning", "knowledge", "multimodal"},
-                "product": {"coding", "research", "browser"}}
+    expected = {"model": {"coding", "office", "long", "reasoning", "knowledge", "multimodal"},
+                "product": {"coding", "research", "browser", "audio"}}
     for kind, ids in expected.items():
         categories = data["categories"][kind]
         assert {c["id"] for c in categories} == ids
@@ -88,4 +89,26 @@ def test_each_category_has_its_own_evidence():
 def test_empty_snapshot_does_not_borrow_historical_scores():
     categories = ranks.categories({"model": [], "product": []})
     for group in categories.values():
-        assert all(c["groups"] == [] for c in group if "study" not in c)
+        assert all("study" in c for c in group)
+
+
+def test_new_studies_and_dates(monkeypatch, tmp_path):
+    raw = json.loads((ranks.ROOT / "categories.json").read_text())
+    office = next(c["study"] for c in raw["model"] if c["id"] == "office")
+    audio = next(c["study"] for c in raw["product"] if c["id"] == "audio")
+    assert office["date"] == "2026-12-03" and office["entries"][0][1] == 70.04
+    assert audio["date"] == "2026-09-01" and len(audio["entries"]) == 5
+    monkeypatch.setattr(ranks, "ROOT", tmp_path)
+    office["date"] = "2026-02-30"
+    (tmp_path / "categories.json").write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="日期"):
+        ranks.categories({"model": [], "product": []})
+
+
+def test_dynamic_category_requires_comparable_results():
+    data = public()
+    row = data["results"][data["boards"]["model"][0]["rows"][0]]
+    one = ranks.build([row])
+    assert not any(c["benchmark"] == row["benchmark"] for c in ranks.categories(one)["model"])
+    two = ranks.build([row, dict(row, modelId="other", entry="other")])
+    assert any(c["benchmark"] == row["benchmark"] for c in ranks.categories(two)["model"])

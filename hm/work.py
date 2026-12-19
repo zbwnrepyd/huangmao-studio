@@ -119,6 +119,44 @@ def propose(db, pitches=None):
     return keys
 
 
+def confirm_topic(db, intel_id, angle, topic=None):
+    """记录作者明确选定的单个问题，沿用既有选题且保留历史稿件。"""
+    item = db.require("情报库", intel_id)
+    if item.get("_blank") or not (item.get("采集方式") or item.get("信源编号")):
+        raise ValueError("请先处理人工记录并保存，取得稳定情报编号")
+    angle = angle.strip()
+    if not angle or "\n" in angle:
+        raise ValueError("请输入一个明确选定的角度或问题")
+    if editor.PRIVATE.search(" ".join(str(item.get(k, "")) for k in ("标题", "备注", "我的想法"))) or editor.PRIVATE.search(angle):
+        raise ValueError("保密内容请在原记录中处理")
+    related = [t for t in db.rows("选题库") if intel_id in ids(t.get("情报编号", ""))]
+    if topic:
+        related = [t for t in related if t["编号"] == topic]
+        if not related:
+            raise ValueError("指定选题未关联该情报")
+    if len(related) > 1:
+        raise ValueError("存在多个关联选题，请用 --topic 明确选择")
+    if related:
+        t = related[0]
+        if t.get("状态") == "待处理" and not t.get("当前稿件"):
+            db.put("选题库", t["编号"], 状态="已选", 黄毛切入角度=angle,
+                   下一步="核对来源，讨论观点、素材与结构")
+        elif t.get("状态") not in ("已选", "写作中"):
+            raise ValueError("该选题已有历史版本，请选择或建立衍生选题")
+        elif t.get("黄毛切入角度") != angle:
+            raise ValueError("已有选题的角度不同，请先处理原选题或建立衍生选题")
+        if item.get("状态") == "待处理":
+            db.put("情报库", intel_id, 状态="已提案")
+        return t["编号"]
+    key = uid("T", "确认", intel_id, angle)
+    db.put("选题库", key, 题目=angle, 评测=item.get("评测") or "待核实",
+           情报编号=intel_id, 黄毛切入角度=angle, 状态="已选", 创建时间=now(),
+           已核实=False, 下一步="核对来源，讨论观点、素材与结构")
+    if item.get("状态") == "待处理":
+        db.put("情报库", intel_id, 状态="已提案")
+    return key
+
+
 def draft(db, topic, platform, copy=None):
     b = brief(db, topic, platform)
     t = b["topic"]
@@ -138,12 +176,13 @@ def draft(db, topic, platform, copy=None):
         ):
             raise ValueError("栏目规范有变化，请重新确认制作方案")
     if copy is None:
-        copy = editor.draft(t, b["items"], platform)
+        copy = editor.draft({**t, "评测": ""} if t.get("评测") == "待核实" else t, b["items"], platform)
     if not isinstance(copy, dict):
         raise ValueError("稿件须为对象")
     facts = evidence.pack(copy, b["items"])
     copy = {k: v for k, v in copy.items() if k != "facts"}
-    if not editor._valid_draft(copy, t["评测"], platform):
+    benchmark = t["评测"] if t["评测"] != "待核实" else ""
+    if not editor._valid_draft(copy, benchmark, platform):
         raise ValueError("检查标题、两行备选标题、评测名、五问、正文、出处和字数")
     if facts:
         copy["事实依据"] = facts

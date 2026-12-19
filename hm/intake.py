@@ -2,6 +2,7 @@
 
 import json
 import os
+from decimal import Decimal, InvalidOperation
 from . import events, screen, intel
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -139,12 +140,40 @@ def manual(db):
     return count
 
 
-def batch(db, source, articles, scores, stamp):
+def _text(value):
+    return value.strip() if isinstance(value, str) else value
+
+
+def _number(value):
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError("无效数值")
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        raise ValueError("无效数值") from None
+    if not number.is_finite():
+        raise ValueError("无效数值")
+    return number
+
+
+def batch(db, source, articles, scores, stamp, diagnostics=None):
     sid = source["id"]
     total = 0
+    stats = {"输入文章": len(articles), "输入成绩": len(scores), "已有成绩": 0,
+             "新增对象": 0, "成绩变化": 0, "排名变化": 0, "条件变化": 0,
+             "其他变化": 0, "未变化": 0}
+    if diagnostics is not None:
+        diagnostics.update(stats)
+        stats = diagnostics
     for a in articles:
+        try:
+            link = canonical(a["原始链接"])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
         a = screen.enrich(a, source)
-        key = uid("I", canonical(a["原始链接"]))
+        key = uid("I", link)
         old = db.get("情报库", key)
         if not old:
             db.put(
@@ -177,13 +206,14 @@ def batch(db, source, articles, scores, stamp):
             db.put("情报库", key, 摘要=a["摘要"])
     if not scores:
         return total, 0
-    records = [r for r in db.rows("跑分档案") if r.get("信源编号") == sid]
-    predecessors = {r.get("上次编号") for r in records}
+    records = [r for r in db.rows("跑分档案") if _text(r.get("信源编号")) == sid]
+    stats["已有成绩"] = len(records)
+    predecessors = {_text(r.get("上次编号")) for r in records}
     prev = {}
     for r in records:
-        identity = (r.get("外部编号"), r.get("指标"))
+        identity = (_text(r.get("外部编号")), _text(r.get("指标")))
         # 同一秒内的连续采集，以版本链末端为准。
-        order = (r.get("采集时间") or "", r["编号"] not in predecessors, r["编号"])
+        order = (_text(r["编号"]) not in predecessors, _text(r.get("采集时间")) or "", _text(r["编号"]))
         if identity not in prev or order > prev[identity][0]:
             prev[identity] = (order, r)
     baseline = not prev
@@ -191,17 +221,32 @@ def batch(db, source, articles, scores, stamp):
     compare = ("评测", "版本", "模型", "条件", "得分", "单位", "测试方", "日期")
     result_fields = {"评测", "版本", "模型", "得分", "单位"}
     for s in scores:
-        identity = (s["外部编号"], s["指标"])
+        identity = (_text(s["外部编号"]), _text(s["指标"]))
         old = prev[identity][1] if identity in prev else {}
-        changed = {k for k in compare if (old.get(k) or 0) != (s.get(k) or 0)}
-        if old and not changed and old.get("排名") == s.get("排名"):
+        # 即使是首次写入也校验数字，避免错误格式进入历史链。
+        numbers = {k: _number(s.get(k)) for k in ("得分", "排名")}
+        changed = {
+            k for k in compare
+            if (_number(old.get(k)) if k == "得分" else _text(old.get(k)) or "")
+            != (numbers[k] if k == "得分" else _text(s.get(k)) or "")
+        }
+        rank_changed = _number(old.get("排名")) != numbers["排名"]
+        if old and not changed and not rank_changed:
+            stats["未变化"] += 1
             continue
-        last = old.get("编号", "")
+        stats["新增对象"] += not bool(old)
+        if old:
+            stats["成绩变化"] += "得分" in changed
+            stats["排名变化"] += rank_changed
+            stats["条件变化"] += "条件" in changed
+            stats["其他变化"] += bool(changed - {"得分", "条件"})
+        last = _text(old.get("编号", ""))
         key = uid("B", sid, identity, last, [s.get(k) for k in compare])
         if score_limit(sid) and not s.get("不可推导边界"):
             s = {**s, "不可推导边界": score_limit(sid)}
         db.put("跑分档案", key, **s, 信源编号=sid, 采集时间=stamp, 上次编号=last)
         delta += 1
+        prev[identity] = ((True, stamp, key), {**s, "编号": key})
         if baseline or (old and result_fields.isdisjoint(changed)):
             continue
         typ = "新增" if not old else "修订"
@@ -295,27 +340,27 @@ def collect(db, force=False, only=None):
             a, b = fetch(s)
             if not a and not b and s["kind"] in ("swe_bench", "metr_horizon"):
                 raise ValueError("榜单返回空结果")
+            def article_time(item):
+                try:
+                    value = datetime.fromisoformat(item.get("发布时间") or "")
+                    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+                except (TypeError, ValueError, OverflowError):
+                    return None
+
             if a and not r.get("最近成功"):
-                a = sorted(a, key=lambda item: item.get("发布时间", ""), reverse=True)[
-                    :10
-                ]
+                a = sorted(a, key=lambda item: article_time(item) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:10]
             elif a:
-                # 滑动窗口保留最近两天交叠项，避免第二次把整个历史 RSS 导入。
-                since = datetime.fromisoformat(r["最近成功"]) - timedelta(days=2)
-                a = [
-                    x
-                    for i, x in enumerate(a)
-                    if (
-                        datetime.fromisoformat(x["发布时间"]) >= since
-                        if x.get("发布时间")
-                        else i < 10
-                    )
-                ]
-            ni, nb = batch(db, s, a, b, stamp)
+                # 无法解析日期的条目仅在前十条中考虑，限制旧文回流。
+                since = datetime.fromisoformat(r["最近成功"])
+                since = (since.replace(tzinfo=timezone.utc) if since.tzinfo is None else since.astimezone(timezone.utc)) - timedelta(days=2)
+                a = [x for i, x in enumerate(a) if (article_time(x) >= since if article_time(x) else i < 10)]
+            diagnostics = {}
+            ni, nb = batch(db, s, a, b, stamp, diagnostics)
             if used + ni + nb > limit:
                 raise OverflowError("单次入库超限")
             used += ni + nb
             summary = f"新增情报 {ni}，新增跑分 {nb}"
+            detail = "，".join(f"{name} {value}" for name, value in diagnostics.items())
             db.put(
                 "信源库",
                 sid,
@@ -339,7 +384,10 @@ def collect(db, force=False, only=None):
                 连续失败=int(r.get("连续失败", 0)) + 1,
                 运行结果=summary,
             )
-        print(sid, summary)
+        if not summary.startswith("采集失败"):
+            print(summary + "，" + detail)
+        else:
+            print(summary)
     annotate(db)
     return fail
 

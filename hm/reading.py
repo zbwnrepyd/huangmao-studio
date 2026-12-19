@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 
-from . import editor, intake, events, intel, digest
+from . import editor, intake, events, intel, digest, screen
 from .store import uid
 
 
@@ -21,7 +21,8 @@ def _card(row, names):
     day = (row.get("发布时间") or row.get("采集时间") or "")[:10]
     role = "厂商自述" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
     source = names.get(row.get("信源编号"), row.get("信源编号", ""))
-    origin = " · ".join(s for s in (row.get("情报分类"), day, source, role) if s)
+    topic = screen.topic(" ".join(str(row.get(k) or "") for k in ("标题", "摘要", "中文标题", "中文摘要")))
+    origin = " · ".join(s for s in (row.get("情报分类"), topic, day, source, role) if s)
     return "\n".join([row.get("中文标题") or row.get("标题", ""), origin, digest.display(row)])
 
 
@@ -69,10 +70,16 @@ def refresh(db, *, preview=False):
     ]
     groups = intel.clusters(public)
 
+    def has_summary(r):
+        text = str(r.get("中文摘要") or "").strip()
+        return bool(re.search(r"[\u4e00-\u9fff]", text)) and text not in ("待补中文摘要", "待补中文摘要。")
+
     def rank(r):
         return (
+            (not has_summary(r) and r["编号"] in db.changes.get("情报库", {})
+             and not r.get("_rid")) if preview else has_summary(r),
+            not has_summary(r) if preview else False,
             r.get("证据角色") == "一手",
-            bool(r.get("中文摘要")),
             bool(r.get("摘要")),
             _stamp(r),
             r["编号"],
@@ -88,6 +95,8 @@ def refresh(db, *, preview=False):
         r = group[0]
         if not r.get("摘要"):
             return False
+        if screen.topic(r.get("标题", "") + " " + r.get("摘要", "")):
+            return True
         if r.get("信源编号") in ("simon-willison", "dwarkesh", "ail"):
             return bool(
                 r.get("评测")
@@ -102,7 +111,7 @@ def refresh(db, *, preview=False):
     choices = [g for g in groups if relevant(g)]
     # 请求前仍从全部新线索选候选。正式读报只展示已经完成的中文卡片。
     if not preview and getattr(db.remote, "compact", False):
-        choices = [g for g in choices if g[0].get("中文摘要")]
+        choices = [g for g in choices if has_summary(g[0])]
     choices.sort(
         key=lambda g: (latest(g)[:10], len(g) > 1, bool(g[0].get("评测")), latest(g)),
         reverse=True,
@@ -125,6 +134,12 @@ def refresh(db, *, preview=False):
 
         # 不让高频媒体占满首页。来源不足时放宽限制。
         recent = [g for g in choices if within(g, 13)]
+        for topic in ("办公表格", "视频生成", "音频生成"):
+            first = next((g for g in recent if screen.topic(
+                g[0].get("标题", "") + " " + g[0].get("摘要", "")
+            ) == topic), None)
+            if first:
+                add(first)
         for kind in intel.KINDS:
             first = next((g for g in recent if g[0].get("情报分类") == kind), None)
             if first:

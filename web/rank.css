@@ -129,7 +129,7 @@ body:has(.rank-page) #asof{font-size:12px}
  body:has(.rank-page) .wrap{padding-top:11px;gap:0}
 }
 /* 综合榜与报道并列；手机先显示一条报道，再进入榜单。 */
-.overall-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:26px;align-items:start}
+.overall-layout{display:block}.overall-layout>.rank-news{margin-top:24px}
 .overall-board{min-width:0}.overall-intro{padding-bottom:14px}
 .rank-news{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 16px;padding:10px 0}
 .rank-news h2{font-size:15px;margin:0 0 4px}.rank-news h2 small{font-size:12px;font-weight:400;margin-left:6px}
@@ -140,7 +140,7 @@ body:has(.rank-page) #asof{font-size:12px}
 @media(max-width:760px){
  .rank-tabs{justify-content:flex-start;gap:20px;overflow-x:auto;scrollbar-width:thin}
  .rank-tabs a{white-space:nowrap;flex:none}
- .overall-layout{display:flex;flex-direction:column;gap:0}.overall-layout>.rank-news{order:-1;width:100%}.overall-board{width:100%}
+ .overall-board{width:100%}
  .rank-news .news-desktop{display:none}.rank-news .news-more{display:block}
  .rank-news{margin:0 0 12px}.rank-news .news-item>summary{gap:8px}
  body:has(.rank-page) nav:not(.hm-archive-nav) a:nth-child(-n+2){font-weight:750;color:var(--green)}

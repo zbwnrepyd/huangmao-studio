@@ -21,6 +21,23 @@ METHODS = [
 ]
 
 
+# 主题与动作同时出现，避免把普通视频、音乐或办公报道当作 AI 能力线索。
+TOPICS = (
+    ("办公表格", r"\b(?:spreadsheetbench|spreadsheet|excel|spreadsheets)\b|电子表格|表格任务"),
+    ("视频生成", r"\b(?:text.to.video|image.to.video|video generation|video.generat(?:ion|or)|generat(?:e|ing|ive) video)\b|文生视频|图生视频|视频生成|生成视频"),
+    ("音频生成", r"\b(?:music generation|music.generat(?:ion|or)|generat(?:e|ing|ive) music|speech synthesis|text.to.speech|voice synthesis|audio generation)\b|音乐生成|生成音乐|语音合成|声音合成|音频生成"),
+)
+TOPIC_SIGNAL = re.compile(
+    r"\b(?:spreadsheetbench|ai|model|models|tool|tools|benchmark\w*|evaluat\w*|test(?:ed|ing|s)?|releas\w*|launch\w*|announc\w*|introduc\w*|synthesi[sz]\w*)\b|人工智能|模型|工具|评测|测评|基准|实测|测试|发布|上线|开源", re.I
+)
+
+
+def topic(text):
+    if not TOPIC_SIGNAL.search(text):
+        return ""
+    return next((name for name, pattern in TOPICS if re.search(pattern, text, re.I)), "")
+
+
 def identify(row):
     if row.get("评测") and row["评测"] not in {
         "-",

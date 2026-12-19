@@ -32,6 +32,11 @@ def test_rank_reading_order_and_evidence():
         }
       }
     }
+    const newStudy={id:'office',name:'办公工具',question:'测什么',study:{date:'2026-01-01',source:'https://example.com',credit:'研究团队',config:'同条件',note:'测试边界',metrics:[{label:'完成率',digits:1,unit:'%'}],entries:[['工具 A',90],['工具 B',80]]}};
+    const sample=rankData(newStudy,[],0,'product');
+    assert.equal(sample[0].display,'90.0%');
+    assert.match(rankLead(newStudy,sample,0,'product'),/90.0%/);
+    assert.match(rankMethod(newStudy,'product',null,'完成率',newStudy.study.source),/测试边界/);
     const research=categories.product.find(c=>c.id==='research');
     const winner=metric=>rankData(research,boards.product,metric,'product')[0].name;
     assert.match(winner(0),/Gemini/);
