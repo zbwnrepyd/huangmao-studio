@@ -6,7 +6,10 @@ from html import escape
 from datetime import date
 import json
 import math
+import ipaddress
 from pathlib import Path
+import re
+from urllib.parse import urlsplit
 
 from . import collect, intake, ranks
 from .store import Store
@@ -14,6 +17,8 @@ from .store import Store
 ROOT = intake.ROOT
 WEB = ROOT / "web"
 SNAPSHOT = WEB / "scores.json"
+NEWS = WEB / "news.json"
+OVERALL = WEB / "overall.json"
 OUTPUT = ROOT / "runtime" / "site"
 SWE, METR = "swe-verified", "metr-horizon"
 SOURCE = {SWE: "https://www.swebench.com/", METR: "https://metr.org/time-horizons/"}
@@ -60,6 +65,91 @@ def project(sid, score, extra=None):
     }
 
 
+
+def validate_public_url(url):
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        port = parts.port
+        if (parts.scheme != "https" or not host or parts.username is not None
+                or parts.password is not None or "\\" in url
+                or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)
+                or not re.fullmatch(r"[a-zA-Z0-9.-]+", host)
+                or any(not label or label.startswith("-") or label.endswith("-")
+                       for label in host.split("."))
+                or "." not in host or host.lower().endswith((".localhost", ".local", ".internal"))
+                or (port is not None and not 1 <= port <= 65535)):
+            raise ValueError("不安全的公开动态链接")
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            raise ValueError("不安全的公开动态链接")
+    except ValueError as exc:
+        raise ValueError("不安全的公开动态链接") from exc
+
+
+def public_news(categories):
+    """只读取人工核实的公开动态，拒绝未声明字段和非公开链接。"""
+    data = json.loads(NEWS.read_text("utf8"))
+    if not isinstance(data, list):
+        raise ValueError("公开动态必须是数组")
+    fields = {"kind", "category", "date", "title", "summary", "source", "url"}
+    known = {kind: {"overall", *(item["id"] for item in items)} for kind, items in categories.items()}
+    seen = set()
+    for item in data:
+        if not isinstance(item, dict) or set(item) != fields or any(
+            not isinstance(item[k], str) or not item[k].strip() or item[k] != item[k].strip()
+            for k in fields
+        ):
+            raise ValueError("公开动态字段不合法")
+        if item["kind"] not in known or item["category"] not in known[item["kind"]]:
+            raise ValueError("公开动态类别不合法")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", item["date"]):
+            raise ValueError("公开动态日期不合法")
+        date.fromisoformat(item["date"])
+        validate_public_url(item["url"])
+        key = tuple(item[k] for k in sorted(fields))
+        if key in seen:
+            raise ValueError("重复的公开动态")
+        seen.add(key)
+    return sorted(data, key=lambda item: item["date"], reverse=True)
+
+
+def public_overall():
+    """综合评测保留原始指标与成绩，不计算跨类别总分。"""
+    data = json.loads(OVERALL.read_text("utf8"))
+    if not isinstance(data, dict) or set(data) != {"model", "product"}:
+        raise ValueError("综合榜类型不合法")
+    fields = {"benchmark", "date", "source", "url", "metric", "note", "entries"}
+    for board in data.values():
+        if not isinstance(board, dict) or set(board) != fields:
+            raise ValueError("综合榜字段不合法")
+        if any(not isinstance(board[k], str) or not board[k].strip() or board[k] != board[k].strip()
+               for k in fields - {"entries"}):
+            raise ValueError("综合榜文字不合法")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", board["date"]):
+            raise ValueError("综合榜日期不合法")
+        date.fromisoformat(board["date"])
+        validate_public_url(board["url"])
+        entries = board["entries"]
+        if not isinstance(entries, list) or len(entries) < 2:
+            raise ValueError("综合榜条目不足")
+        names = set()
+        previous = math.inf
+        for row in entries:
+            if (not isinstance(row, list) or len(row) != 3
+                    or not isinstance(row[0], str) or not row[0].strip() or row[0] != row[0].strip()
+                    or not isinstance(row[1], str) or row[1] != row[1].strip()
+                    or type(row[2]) not in (int, float) or not math.isfinite(row[2])
+                    or not 0 <= row[2] <= 100 or row[2] > previous or row[0] in names):
+                raise ValueError("综合榜条目不合法")
+            names.add(row[0])
+            previous = row[2]
+    return data
+
+
 def build_public(snapshot):
     index = registry()
     records = []
@@ -101,7 +191,8 @@ def build_public(snapshot):
         ):
             raise ValueError("词条缺少五问或来源")
     boards = ranks.build(records)
-    return {"schemaVersion": 2, "boards": boards, "categories": ranks.categories(boards),
+    categories = ranks.categories(boards)
+    return {"schemaVersion": 2, "boards": boards, "categories": categories, "news": public_news(categories), "overall": public_overall(),
             "asOf": date.fromisoformat(snapshot["asOf"]).isoformat(),
             "results": records, "dictionary": dictionary}
 
@@ -154,6 +245,8 @@ def archive(public, items=None):
     # 先组装所需脚本，再注入数据，避免把输入值当作模板。
     page = (WEB / "benchmarks.html").read_text("utf8")
     core = (WEB / "research.js").read_text("utf8")
+    page = page.replace("/*__RANK_STYLE__*/", (WEB / "rank.css").read_text("utf8"))
+    core += (WEB / "rank.js").read_text("utf8")
     extension = ""
     if items is not None:
         core = core.replace("/*__NOTE_HOOK__*/", "attachCurrentNote({bench,model,id,route,path,params,active,title,query});")

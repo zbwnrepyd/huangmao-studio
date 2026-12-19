@@ -1,0 +1,82 @@
+{
+  "product": {
+    "benchmark": "PersonalAgentEval",
+    "date": "2026-12-13",
+    "source": "MatrAIx",
+    "url": "https://personalagenteval.com/",
+    "metric": "任务完成率",
+    "note": "仅测个人助手任务。全部要求通过才算完成。第一名保留跨任务记忆，前两名的 95% 区间重叠。",
+    "entries": [
+      [
+        "Muse Wonder",
+        "保留跨任务记忆 · 95% 区间 57.5%–72.8%",
+        65.1
+      ],
+      [
+        "Instinct",
+        "95% 区间 53.0%–68.0%",
+        60.5
+      ],
+      [
+        "Claude Duet",
+        "95% 区间 48.2%–63.6%",
+        55.9
+      ],
+      [
+        "OpenAI Dots",
+        "95% 区间 48.3%–63.6%",
+        55.9
+      ],
+      [
+        "Town",
+        "95% 区间 47.0%–62.2%",
+        54.6
+      ],
+      [
+        "Grok Bot",
+        "95% 区间 42.2%–57.7%",
+        50.0
+      ]
+    ]
+  },
+  "model": {
+    "benchmark": "Artificial Analysis Intelligence Index v5.1",
+    "date": "2026-12-18",
+    "source": "Artificial Analysis",
+    "url": "https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v5-1",
+    "metric": "综合得分",
+    "note": "综合 9 项评测。公布精度取整数，分数接近不能推断差异显著。",
+    "entries": [
+      [
+        "Claude Fable 5.2",
+        "推理档位 max",
+        62
+      ],
+      [
+        "GPT-6.3 Astra",
+        "推理档位 max",
+        61
+      ],
+      [
+        "Gemini 4 Neon",
+        "推理档位 xhigh",
+        59
+      ],
+      [
+        "Claude Opus 5.5",
+        "推理档位 max",
+        55
+      ],
+      [
+        "Gemini 4 Carbon",
+        "推理档位 high",
+        55
+      ],
+      [
+        "GPT-6.2 Sol",
+        "推理档位 max",
+        54
+      ]
+    ]
+  }
+}

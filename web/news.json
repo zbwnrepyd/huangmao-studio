@@ -1,0 +1,101 @@
+[
+  {
+    "kind": "model",
+    "category": "reasoning",
+    "date": "2026-12-17",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/conjectures",
+    "title": "Anthropic 公开了 Claude 协助提出的科研假设",
+    "summary": "团队从公开数据中寻找线索，筛出一批假设供研究人员验证。答对选择题和提出经得起实验验证的假设，是两种考验。"
+  },
+  {
+    "kind": "model",
+    "category": "coding",
+    "date": "2026-12-11",
+    "source": "OpenAI",
+    "url": "https://openai.com/index/introducing-gpt-6-3-astra/",
+    "title": "换一套编程题，领先的模型就变了",
+    "summary": "OpenAI 公布的四款模型对比中，GPT-6.3 Astra 在 Terminal-Bench 4.1 以 67.3% 领先。换到 FrontierCode-AA 2.0，Claude Fable 5.2 以 48.8% 领先。两项结果都不能与本榜的代码修复率混排。"
+  },
+  {
+    "kind": "model",
+    "category": "long",
+    "date": "2026-09-08",
+    "source": "METR",
+    "url": "https://metr.org/time-horizons/",
+    "title": "METR 长任务榜的更新停在了 9 月 8 日",
+    "summary": "官网标明这张图已停止常规更新。榜单里的分钟数对应人类专家完成任务所需的时间。"
+  },
+  {
+    "kind": "product",
+    "category": "browser",
+    "date": "2026-12-14",
+    "source": "OpenAI",
+    "url": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
+    "title": "ChatGPT 在同一对话里就能操作网页",
+    "summary": "新版陆续向 Plus、Pro 和 Business 用户开放。使用中等或更高推理强度时，模型能调用内置浏览器。能操作网页和能顺利完成任务要分开看。"
+  },
+  {
+    "kind": "product",
+    "category": "coding",
+    "date": "2026-12-07",
+    "source": "Cursor",
+    "url": "https://cursor.com/changelog/multiplayer-slack",
+    "title": "Cursor 允许多人接力指导同一个编程助手",
+    "summary": "队友可以在 Slack 或 Teams 对话里补充背景、调整正在执行的任务。代码修复率衡量不了这样的协作体验。"
+  },
+  {
+    "kind": "product",
+    "category": "research",
+    "date": "2026-02-10",
+    "source": "OpenAI",
+    "url": "https://openai.com/index/introducing-deep-research/",
+    "title": "做深度研究时，可以指定只查哪些网站",
+    "summary": "OpenAI 为深度研究增加了可信站点限制，研究中途也能补充来源。本榜引用的是更早的评测，未反映此次更新。"
+  },
+  {
+    "kind": "model",
+    "category": "overall",
+    "date": "2026-12-18",
+    "title": "Artificial Analysis 综合评测换题，平均分下降约 3 分",
+    "summary": "Intelligence Index v5.1 加入 FrontierPhysics，平均分降低约 3 分，前三名顺序不变。题目变化后，降分不能推断模型退步。",
+    "source": "Artificial Analysis",
+    "url": "https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v5-1"
+  },
+  {
+    "kind": "product",
+    "category": "overall",
+    "date": "2026-12-13",
+    "title": "Muse Wonder 在个人助手任务中完成率达 65.1%",
+    "summary": "在 42 组配置的测试中，Muse Wonder 完成了 65.1% 的任务。测试保留了跨任务记忆，比较时值得关注不同设置。",
+    "source": "MatrAIx",
+    "url": "https://personalagenteval.com/"
+  },
+  {
+    "kind": "model",
+    "category": "multimodal",
+    "date": "2026-12-18",
+    "source": "Google",
+    "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/",
+    "title": "只看俯视图，Gemini Helium 怎样挪车？",
+    "summary": "在 Google 的一次演示中，Helium 和 Hydrogen 只看实时俯视图，挑战五道挪车题。据 Google 披露，Helium 在这轮演示中消耗的 token 少了 30.2%。这次演示只能说明这组题的表现。"
+  },
+  {
+    "kind": "model",
+    "category": "knowledge",
+    "date": "2026-10-27",
+    "source": "Artificial Analysis",
+    "url": "https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v5/",
+    "title": "知识问答除了答对，还要看会不会乱猜",
+    "summary": "Artificial Analysis 更新了 AA-Omniscience 题库。在第五版综合指数里，答题准确率占 10%，避免编造答案占 5%。与只看正确率的榜单相比，猜错也有代价。"
+  },
+  {
+    "kind": "product",
+    "category": "research",
+    "date": "2026-12-16",
+    "source": "Perplexity",
+    "url": "https://r2cdn.perplexity.ai/research/perplexity-hydra-1.pdf",
+    "title": "Perplexity 让多个助手一起查资料",
+    "summary": "在 Hydra 实验中，多个助手分别搜索、阅读网页，再相互交换线索。论文测试的是研究系统，不能用它的成绩替代在售产品的实测结果。"
+  }
+]

@@ -160,8 +160,9 @@ function modelPage(list){
 }
 function render(){
   document.querySelector('#asof').textContent='数据快照　'+asOf;
-  const [path,query]=location.hash.slice(1).split('?'),[route,id]=path.split('/'),params=new URLSearchParams(query);
+  const [path,query]=location.hash.slice(1).split('?'),[rawRoute,id]=path.split('/'),route=rawRoute||'product-rank',params=new URLSearchParams(query);
   const bench=route==='bench'&&byId(id),model=route==='model'&&models.get(id);
+  main.classList.toggle('rank-page',route==='model-rank'||route==='product-rank');
   const active=['model-rank','product-rank'].includes(route)?route:route==='compare'?'compare':model||route==='models'?'models':'home';
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+active));
   window.scrollTo(0,0);
@@ -176,67 +177,4 @@ function render(){
   const title=(main.querySelector('h1')?.textContent||'评测词典')+(sub?' · '+sub:'');
   document.title=title+' · 黄毛 Benchmark';
   /*__NOTE_HOOK__*/
-}
-
-function historicalRank(route,category,params){
-  const s=category.study, selected=Number(params.get('metric'));
-  const idx=Number.isInteger(selected)&&s.metrics[selected]?selected:0;
-  const metric=s.metrics[idx], value=r=>r[idx+1], data=[...s.entries].sort((a,b)=>value(b)-value(a));
-  const show=(r,i)=>r[i+1].toFixed(s.metrics[i].digits)+e(s.metrics[i].unit);
-  const related=byId(category.benchmark);
-  document.querySelector('#asof').textContent='历史样本　·　非实时排名';
-  main.innerHTML+=`<div class="split"><h2>${e(s.name)}</h2>${external(s.source,'查看原表')}</div>
-    <p class="muted">历史样本　·　${e(s.credit)}</p>
-    <p>${e(s.config)}</p>
-    ${s.metrics.length>1?'<div class="rank-tabs">'+s.metrics.map((m,i)=>
-      `<a href="#${route}?category=${category.id}&metric=${i}" ${idx===i?'aria-current="true"':''}>${e(m.label)}</a>`).join('')+'</div>':''}
-    <p class="call">${e(s.note)}</p>
-    <div class="split"><strong>${data.length} 条记录　·　${e(metric.label)}</strong>
-      ${related?`<a href="#bench/${related.id}">评测词典 · ${e(related.name)} →</a>`:''}</div>
-    <div class="ranking">${data.map(r=>{
-      const pos=data.findIndex(x=>value(x)===value(r))+1;
-      const other=s.metrics.map((m,i)=>i===idx?'':e(m.label)+' '+show(r,i)).filter(Boolean).join(' · ');
-      return `<details><summary><span class="muted">${String(pos).padStart(2,'0')}</span>
-        <span>${e(r[0])}<small>${other||'展开查看测试条件'}</small>
-        <i style="width:${100*value(r)/Math.max(1,value(data[0]))}%"></i></span><span class="big">${show(r,idx)}</span></summary>
-        <p>${e(s.config)}　·　评测日期未披露</p><small>${external(s.source,s.credit)}</small></details>`;
-    }).join('')}</div><p class="muted">仅在所列样本内排序。横条以本组最高值为基准，日期以原表版本标识为准。</p>`;
-}
-
-function rankPage(route,params){
-  const isModel=route==='model-rank', kind=isModel?'model':'product';
-  const groups=window.HM_DATA.boards[kind], categories=window.HM_DATA.categories[kind];
-  const title=isModel?'模型能力榜':'产品实测榜';
-  const selected=Number(params.get('group'));
-  const category=categories.find(c=>c.id===params.get('category'))||
-    categories.find(c=>c.groups?.includes(selected))||categories[0];
-  main.innerHTML=`<div class="kicker">黄毛研究档案　/　${isModel?'01　MODEL':'02　PRODUCT'}</div>
-    <h1>${title}</h1>
-    <div class="rank-tabs" role="group" aria-label="${isModel?'按能力分类':'按场景分类'}">${categories.map(c=>
-      `<a href="#${route}?category=${c.id}" ${c===category?'aria-current="true"':''}>${e(c.name)}
-       <small>${c.study?'历史样本':c.groups.length+' 组条件'}</small></a>`).join('')}</div>
-    <p class="rank-question">${e(category.question)}</p>`;
-  if(category.study)return historicalRank(route,category,params);
-  const indices=category.groups;
-  if(!indices.length){main.innerHTML+='<p class="warn">目前没有两个对象满足分组条件。</p>';return;}
-  const idx=indices.includes(selected)?selected:indices[0];
-  const g=groups[idx], data=g.rows.map(i=>rows[i]), first=data[0];
-  const caption=x=>[byId(x.benchmark).name,x.version,metricName(rows[x.rows[0]]),x.label].join(' · ');
-  const max=Math.max(data[0].value,1);
-  const note=isModel?'按公开配置分组。未披露的测试细节仍可能影响结果，接近的分数不足以证明能力有差距。':'每行代表一次系统提交。同一产品可以搭配多个模型。多次尝试的具体预算可能不同，结果不能直接推断产品日常体验。';
-  main.innerHTML+=`<h2><label for="group">选择比较条件</label></h2>
-    <select id="group">${indices.map(i=>`<option value="${i}" ${i===idx?'selected':''}>${e(caption(groups[i]))}</option>`).join('')}</select>
-    <p class="call">${e(g.label)}<br>${note}</p>
-    <div class="split"><strong>${data.length} 条提交　·　${metricName(first)}</strong><a href="#bench/${g.benchmark}">读懂 ${e(byId(g.benchmark).name)} →</a></div>
-    <div class="ranking">${data.map((r,i)=>{
-      const position=data.findIndex(x=>x.value===r.value)+1;
-      const model=r.modelKind==='multiple'?'多模型组合':field(r.model);
-      return `<details><summary><span class="muted">${String(position).padStart(2,'0')}</span>
-        <span>${isModel?model:field(r.product)}<small>${isModel?'展开查看测试条件':model+' · 展开查看配置'}</small>
-        <i style="width:${100*r.value/max}%"></i></span><span class="big">${fmt(r)}</span></summary>
-        <p>底层模型　${modelLink(r)}　·　${r.dateKind==='model_release'?'模型发布':'榜单记录'} ${field(r.date)}</p>
-        <p>测试配置　${field(r.conditions)}</p><p>评测日期　${field(r.evaluatedAt)}　·　独立复测情况未披露</p>
-        <small>${external(r.source,'查看原榜')}　${e(r.entry)}</small></details>`;
-    }).join('')}</div><p class="muted">快照 ${e(asOf)}　·　仅含已收录且满足分组条件的提交。横条以本组最高值为基准，按原值并列排名。</p>`;
-  main.querySelector('#group').onchange=ev=>location.hash=route+'?category='+category.id+'&group='+ev.target.value;
 }

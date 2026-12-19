@@ -84,7 +84,7 @@
 
     function markCurrentPage() {
       const hash = location.hash;
-      const active = /^#(model|product)-rank/.test(hash) ? null : hash.startsWith("#compare") ? compare
+      const active = !hash || /^#(model|product)-rank/.test(hash) ? null : hash.startsWith("#compare") ? compare
         : hash === "#models" || hash.startsWith("#model/") ? models : home;
       for (const item of [home, models, compare]) {
         item.classList.toggle("active", item === active);
@@ -277,7 +277,7 @@ function attachCurrentNote({bench,model,id,route,path,params,active,title,query}
   if (route==='model-rank'||route==='product-rank') {
     const href=main.querySelector('.rank-tabs a[aria-current]')?.getAttribute('href');
     const key=href?.slice(1)||route;
-    window.attachNotes({key,title,href:'benchmarks.html#'+path+(query?'?'+query:'')});
+    window.attachNotes({key,title,href:'benchmarks.html#'+(path||route)+(query?'?'+query:'')});
     return;
   }
   window.attachNotes({key:bench||model?path:route==='compare'?'compare?'+params:active,title:route==='compare'?title+' · '+[...main.querySelectorAll('select[data-compare-field$="-model"]')].map(s=>s.selectedOptions[0]?.textContent).join(' / '):title,href:'benchmarks.html#'+(path||'home')+(route==='compare'?'?'+params:query?'?'+query:''),bench:bench?id:'',model:model?id:''});
