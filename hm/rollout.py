@@ -1,0 +1,73 @@
+"""受限上线检查：默认只读，显式 --apply 才补建缺失项。"""
+
+import argparse
+import json
+import re
+import sys
+
+from . import columns, desk, layout, views
+from .feishu import Feishu
+from .store import Store
+
+
+def run(api, apply=False):
+    db = Store(remote=layout.Remote(api))
+    if apply:
+        columns.seed_pilot(db)
+        db.save()
+        # 必须从飞书重新读取，不能用写入前的缓存。
+        db = Store(remote=layout.Remote(api))
+    intel = db.rows("情报库")
+    sources = db.rows("信源库")
+    catalog = [r for r in db.rows("知识库") if r.get("分类") == "栏目"]
+    platforms = columns.by_brand(db).get("黄毛 Benchmark", {}).get("评测拆解", [])
+    reading = [r for r in intel if r.get("阅读中") is True]
+    def valid_summary(row):
+        text = str(row.get("中文摘要") or "").strip()
+        return bool(re.search(r"[\u4e00-\u9fff]", text)) and text not in ("待补中文摘要", "待补中文摘要。")
+    try:
+        desk.today(db)
+        today_ok = True
+    except Exception:
+        today_ok = False
+    result = {
+        "情报": len(intel),
+        "阅读中": sum(r.get("阅读中") is True for r in intel),
+        "启用源": sum(r.get("启用") is True for r in sources),
+        "栏目": len(catalog),
+        "启用数": sum(r.get("启用") is True for r in catalog),
+        "评测拆解已登记": any(r.get("关联编号") == columns.PILOT or r.get("标题") == "评测拆解" for r in catalog),
+        "评测拆解已启用": bool(platforms),
+        "中文摘要覆盖": {"有效": sum(valid_summary(r) for r in reading), "阅读中总数": len(reading)},
+        "开工只读成功": today_ok,
+        "视图回读": views.rollout(api, apply=apply),
+    }
+    path = api._table_path(layout.NAMES["情报库"]) + "/views"
+    forms = [v for v in api._pages(path) if v.get("view_name") == "随手记"]
+    if not forms and apply:
+        api.form(layout.NAMES["情报库"], "随手记")
+        forms = [v for v in api._pages(path) if v.get("view_name") == "随手记"]
+    form_ok = len(forms) == 1 and forms[0].get("view_type") == "form"
+    result["视图回读"]["各视图"]["随手记"] = "回读通过" if form_ok else "缺失或冲突"
+    result["视图回读"]["表单通过"] = int(form_ok)
+    result["视图回读"]["表单异常"] = int(not form_ok)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    try:
+        report = run(Feishu(), args.apply)
+    except Exception:
+        # 异常可能包含敏感记录、表标识或凭证，不输出原文。
+        print("上线检查失败，请检查飞书权限和配置。", file=sys.stderr)
+        return 1
+    print(json.dumps(report, ensure_ascii=False))
+    status = report["视图回读"]
+    return int(not report["开工只读成功"] or not report["评测拆解已登记"] or any(status[k] for k in ("missing", "conflicts", "failed", "表单异常")))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

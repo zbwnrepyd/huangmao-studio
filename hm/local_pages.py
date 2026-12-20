@@ -30,16 +30,32 @@ def _target(folder):
     return folder
 
 
-def _render(page, number, total):
+def _validate_identity(brand, column):
+    if any(not isinstance(v, str) or not v.strip() or any(ord(c) < 32 for c in v)
+           for v in (brand, column)):
+        raise ValueError("品牌和栏目必须是非空单行文本")
+
+
+def _label_font(draw, text, size, width):
+    for n in range(size, 11, -1):
+        candidate = font(n, True)
+        if draw.textlength(text, font=candidate) <= width:
+            return candidate
+    raise ValueError("品牌或栏目名称过长，请缩短后重试")
+
+
+def _render(page, number, total, brand="黄毛 Benchmark", column="评测拆解"):
     im = Image.new("RGB", (W, H), "white")
     draw = ImageDraw.Draw(im)
     draw.rectangle((0, 0, W, 15), fill="#f9dc35")
-    draw.text((76, 55), "黄毛 Benchmark", font=font(29, True), fill=INK)
+    draw.text((76, 55), brand, font=_label_font(draw, brand, 29, 750), fill=INK)
     draw.text((1004, 55), f"{number:02d} / {total:02d}", font=font(24, True), fill=INK, anchor="ra")
     draw.line((76, 112, 1004, 112), fill="#dededb", width=2)
     cover = number == 1
-    draw.rounded_rectangle((76, 175, 216, 232), radius=8, fill="#f9dc35")
-    draw.text((94, 184), "评测拆解", font=font(25, True), fill=INK)
+    label_font = _label_font(draw, column, 25, 890)
+    label_width = max(140, int(draw.textlength(column, font=label_font)) + 36)
+    draw.rounded_rectangle((76, 175, 76 + label_width, 232), radius=8, fill="#f9dc35")
+    draw.text((94, 184), column, font=label_font, fill=INK)
     title_y = 285 if cover else 265
     title_height = 390 if cover else 275
     body_y = 735 if cover else 565
@@ -82,13 +98,15 @@ def _render(page, number, total):
                     raise ValueError("文字过长，请缩短后重试")
         lines_at(draw, (76, y), lines, f, step)
     draw.line((76, 1280, 1004, 1280), fill="#dededb", width=2)
-    draw.text((76, 1310), "黄毛 BENCHMARK  ·  本地预览", font=font(24), fill="#64655f")
+    footer = ("黄毛 BENCHMARK" if brand == "黄毛 Benchmark" else brand) + "  ·  本地预览"
+    draw.text((76, 1310), footer, font=_label_font(draw, footer, 24, 928), fill="#64655f")
     output = io.BytesIO()
     im.save(output, format="PNG")
     return output.getvalue()
 
 
-def _index(pages):
+def _index(pages, brand="黄毛 Benchmark", column="评测拆解"):
+    label = html.escape(brand + " · " + column, quote=True)
     cards = []
     for number, page in enumerate(pages, 1):
         name = f"{number:02d}.png"
@@ -96,31 +114,33 @@ def _index(pages):
         cards.append(f'<a href="{name}"><img src="{name}" alt="第 {number} 页：{title}"><span>第 {number} 页 · {title}</span></a>')
     return '''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>黄毛 · 图文预览</title><style>
+<title>''' + label + ''' · 图文预览</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f6f6f3;color:#191a17;font:16px system-ui,sans-serif}
 main{max-width:1200px;margin:auto;padding:32px 24px 64px}h1{font-size:28px;margin:0 0 8px}p{color:#62645d;margin:0 0 28px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:24px}a{color:inherit;text-decoration:none;min-width:0}
 img{width:100%;display:block;background:white;border:1px solid #dededb;box-shadow:0 4px 18px #0000000a}a:hover img,a:focus img{outline:3px solid #e3bd00}
 span{display:block;padding:12px 2px;overflow-wrap:anywhere;font-weight:600}
-</style></head><body><main><h1>黄毛 · 图文预览</h1><p>点击图片查看原图</p><div class="grid">''' + "\n".join(cards) + '</div></main></body></html>\n'
+</style></head><body><main><h1>''' + label + ''' · 图文预览</h1><p>点击图片查看原图</p><div class="grid">''' + "\n".join(cards) + '</div></main></body></html>\n'
 
 
-def _write(folder, pages, images):
+def _write(folder, pages, images, brand, column):
     folder.mkdir(parents=True, exist_ok=True)
     for number, image in enumerate(images, 1):
         (folder / f"{number:02d}.png").write_bytes(image)
     (folder / "pages.json").write_text(json.dumps(pages, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (folder / "index.html").write_text(_index(pages), encoding="utf-8")
+    (folder / "index.html").write_text(_index(pages, brand, column), encoding="utf-8")
 
 
-def build(folder: Path, pages: list[dict]) -> None:
+def build(folder: Path, pages: list[dict], *, brand="黄毛 Benchmark", column="评测拆解") -> None:
     _validate(pages)
+    _validate_identity(brand, column)
     folder = _target(folder)
-    images = [_render(page, i, len(pages)) for i, page in enumerate(pages, 1)]
-    _write(folder, pages, images)
+    images = [_render(page, i, len(pages), brand, column) for i, page in enumerate(pages, 1)]
+    _write(folder, pages, images, brand, column)
 
 
-def revise(source: Path, folder: Path, number: int, page: dict) -> None:
+def revise(source: Path, folder: Path, number: int, page: dict, *, brand="黄毛 Benchmark", column="评测拆解") -> None:
+    _validate_identity(brand, column)
     source, folder = Path(source), _target(folder)
     if source.is_symlink() or not source.is_dir():
         raise ValueError("原预览目录不存在或无效")
@@ -145,5 +165,5 @@ def revise(source: Path, folder: Path, number: int, page: dict) -> None:
             raise ValueError("原预览图片不存在或无效")
         images.append(path.read_bytes())
     pages[number - 1] = page
-    images[number - 1] = _render(page, number, len(pages))
-    _write(folder, pages, images)
+    images[number - 1] = _render(page, number, len(pages), brand, column)
+    _write(folder, pages, images, brand, column)

@@ -291,7 +291,6 @@ def main():
         if cmd == "cycle":
             flash.run(db, fresh)
             print("手机阅读条数", reading.refresh(db))
-            print("生成选题数", len(work.propose(db)))
     elif cmd == "brief":
         dump(work.brief(db, a.topic, a.platform))
         return

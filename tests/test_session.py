@@ -99,3 +99,70 @@ def test_skip_symlink_and_incomplete_plan(tmp_path, monkeypatch):
     (tmp_path / "runtime").symlink_to(tmp_path, target_is_directory=True)
     with pytest.raises(ValueError, match="符号链接"):
         session.change("save", PLAN)
+
+
+def test_article_identity_preview_and_revision(tmp_path):
+    default = run(tmp_path, "save", payload=PLAN)
+    article_plan = {**PLAN, "品牌": "AI Startups", "形式": "公众号长文"}
+    article = run(tmp_path, "save", payload=article_plan)
+    other_column = run(tmp_path, "save", payload={**article_plan, "栏目": "观察"})
+    assert len({default["本地编号"], article["本地编号"], other_column["本地编号"]}) == 3
+    key = article["本地编号"]
+    assert {k: run(tmp_path, "resume", key)[k] for k in ("品牌", "栏目", "形式")} == {
+        "品牌": "AI Startups", "栏目": "评测拆解", "形式": "公众号长文"}
+    assert all(all(k in item for k in ("品牌", "栏目", "形式")) for item in run(tmp_path, "list"))
+    draft = {"标题": "标题<script>alert(1)</script>", "章节": [
+        {"title": "一", "body": "第一节"}, {"title": "二", "body": "第二节"},
+        {"title": "三", "body": "第三节"}]}
+    first = run(tmp_path, "preview", key, "--version", "1", "--confirmed", payload=draft)
+    html = Path(first["预览"]).read_text()
+    assert "&lt;script&gt;" in html and "<script>" not in html
+    assert "default-src 'none'" in html
+    assert (Path(first["预览"]).parent / "正文.md").is_file()
+    assert run(tmp_path, "resume", key)["章节"] == draft["章节"]
+    updated = {"title": "改第二节", "body": "新正文"}
+    second = run(tmp_path, "revise", key, "--version", "2", "--page", "2", payload=updated)
+    restored = run(tmp_path, "resume", key)
+    assert restored["标题"] == draft["标题"]
+    assert restored["章节"] == [draft["章节"][0], updated, draft["章节"][2]]
+    assert second["版本"] == 3
+    run(tmp_path, "revise", key, "--version", "2", "--page", "2", payload=updated, error=True)
+    run(tmp_path, "revise", key, "--version", "3", "--page", "4", payload=updated, error=True)
+    assert run(tmp_path, "resume", key) == restored
+    run(tmp_path, "seal", key, "--version", "3", "--confirmed", payload={"云稿": "https://sample.feishu.cn/docx/sample"})
+    assert run(tmp_path, "resume", key)["形式"] == "公众号长文"
+    assert "封存" in run(tmp_path, "save", "--version", "4", payload=article_plan, error=True)
+
+
+def test_old_state_is_read_with_default_identity(tmp_path):
+    saved = run(tmp_path, "save", payload=PLAN)
+    path = Path(saved["进度"])
+    raw = path.read_text()
+    for line in ('  "品牌": "黄毛 Benchmark",\n', '  "栏目": "评测拆解",\n', '  "形式": "小红书图文",\n'):
+        raw = raw.replace(line, "")
+    path.write_text(raw)
+    restored = run(tmp_path, "resume", saved["本地编号"])
+    assert restored["形式"] == "小红书图文" and restored["品牌"] == "黄毛 Benchmark"
+    again = run(tmp_path, "save", "--version", "1", payload=PLAN)
+    assert again["本地编号"] == saved["本地编号"]
+
+
+def test_nondefault_image_and_topic_identity(tmp_path):
+    plan = {**PLAN, "品牌": "AI Startups", "栏目": "创业<script>", "选题编号": "T-123"}
+    saved = run(tmp_path, "save", payload=plan)
+    key = saved["本地编号"]
+    assert run(tmp_path, "list")[0]["选题编号"] == "T-123"
+    without_topic = {k: v for k, v in plan.items() if k != "选题编号"}
+    run(tmp_path, "save", "--version", "1", payload=without_topic)
+    assert run(tmp_path, "resume", key)["选题编号"] == "T-123"
+    assert "不能更换" in run(tmp_path, "save", "--version", "2", payload={**plan, "选题编号": "T-456"}, error=True)
+    preview = run(tmp_path, "preview", key, "--version", "2", "--confirmed", payload=DRAFT)
+    html = Path(preview["预览"]).read_text()
+    assert "AI Startups" in html and "创业&lt;script&gt;" in html and "<script>" not in html
+    revised = run(tmp_path, "revise", key, "--version", "3", "--page", "2", payload=PAGE)
+    assert "AI Startups" in Path(revised["预览"]).read_text()
+    assert (Path(preview["预览"]).parent / "01.png").read_bytes() == (Path(revised["预览"]).parent / "01.png").read_bytes()
+    assert (Path(preview["预览"]).parent / "02.png").read_bytes() != (Path(revised["预览"]).parent / "02.png").read_bytes()
+    run(tmp_path, "seal", key, "--version", "4", "--confirmed", payload={"云稿": "https://sample.feishu.cn/docx/sample"})
+    assert run(tmp_path, "resume", key)["选题编号"] == "T-123"
+    run(tmp_path, "save", payload={**PLAN, "选题编号": " "}, error=True)

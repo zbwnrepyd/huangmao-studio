@@ -1,6 +1,7 @@
 """公开信源与人工入口，保留成绩历史及人工备注。"""
 
 import json
+import math
 import os
 from decimal import Decimal, InvalidOperation
 from . import events, screen, intel
@@ -321,11 +322,31 @@ def collect(db, force=False, only=None):
         raise ValueError("找不到信源编号")
     for s in catalog:
         sid = s["id"]
-        r = db.require("信源库", sid)
-        if (only and only != sid) or (not only and not r.get("启用")):
+        if only and only != sid:
             continue
-        stamp = now()
-        if not force and not due(r, stamp):
+        r = db.get("信源库", sid)
+        # 配置错误只隔离当前来源，不输出用户填写的原始值。
+        if not r:
+            fail.append(sid)
+            print(f"信源 {sid} 配置缺失，已跳过")
+            continue
+        enabled = r.get("启用")
+        if not isinstance(enabled, bool):
+            fail.append(sid)
+            print(f"信源 {sid} 开关无效，已跳过")
+            continue
+        if not only and not enabled:
+            continue
+        try:
+            interval = r.get("间隔小时")
+            if isinstance(interval, bool) or not math.isfinite(float(interval)) or float(interval) <= 0:
+                raise ValueError
+            stamp = now()
+            if not force and not due(r, stamp):
+                continue
+        except (TypeError, ValueError, OverflowError):
+            fail.append(sid)
+            print(f"信源 {sid} 配置或检查时间无效，已跳过")
             continue
         # Store.put creates fresh rows. Snapshot pending payloads so a broken feed cannot partially commit.
         tables = ("情报库", "跑分档案")

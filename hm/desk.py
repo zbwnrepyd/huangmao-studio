@@ -111,6 +111,7 @@ def today(db, offset=0):
         "日期": now()[:10],
         "待处理数": len(pending),
         "晚上聊": notes[offset:offset + 5],
+        "近期随手记": reading.recent_manual(db, pinned) if offset == 0 else [],
         "标记总数": len(notes),
         "其余标记数": max(0, len(notes) - offset - 5),
         "下一页": f"today --offset {offset + 5}" if len(notes) > offset + 5 else "",

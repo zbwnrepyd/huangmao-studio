@@ -74,3 +74,17 @@ def test_data_rows_and_note(tmp_path):
     data[1]["body"] = "甲　　86%\n" * 9
     with pytest.raises(ValueError):
         build(tmp_path / "overflow", data)
+
+
+def test_identity_labels_and_width(tmp_path):
+    original, custom, revised = tmp_path / "original", tmp_path / "custom", tmp_path / "revised"
+    build(original, PAGES)
+    build(custom, PAGES, brand="AI Startups", column="栏目<&>")
+    assert (original / "01.png").read_bytes() != (custom / "01.png").read_bytes()
+    assert "AI Startups · 栏目&lt;&amp;&gt;" in (custom / "index.html").read_text()
+    revise(custom, revised, 2, PAGES[0], brand="AI Startups", column="栏目<&>")
+    assert "AI Startups · 栏目&lt;&amp;&gt;" in (revised / "index.html").read_text()
+    assert (custom / "01.png").read_bytes() == (revised / "01.png").read_bytes()
+    with pytest.raises(ValueError, match="过长"):
+        build(tmp_path / "long", PAGES, column="栏目" * 500)
+    assert not (tmp_path / "long").exists()

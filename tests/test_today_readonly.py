@@ -130,3 +130,25 @@ def test_online_today_connection_failure_never_writes(run_today, fail_path):
     assert code == 1 and not out
     assert "运行未完成" in err and "请求或响应异常" in err
     assert_read_only(fake)
+
+
+def test_online_recent_manual_is_bounded_private_filtered_and_read_only(run_today):
+    from datetime import datetime, timezone
+    recent = datetime.now(timezone.utc).isoformat()
+    fake = FakeFeishuHTTP(intel=[
+        {"备注": "待讨论链接", "原始链接": "https://example.org/a"},
+        {"附件": [{"file_token": "example"}]},
+        {"编号": "done", "采集方式": "人工", "备注": "已整理", "采集时间": recent},
+        {"编号": "old", "采集方式": "人工", "备注": "旧投稿", "采集时间": "2020-01-01"},
+        {"备注": "保密：不应显示"},
+        {"编号": "irrelevant", "我的想法": "不需要", "筛选反馈": "不相关"},
+    ])
+    code, out, err = run_today(fake)
+    assert code == 0 and not err
+    result = json.loads(out)
+    assert len(result["近期随手记"]) == 3
+    assert any(x["有附件"] for x in result["近期随手记"])
+    assert any(x["备注"] == "已整理" for x in result["近期随手记"])
+    assert "不应显示" not in out and "旧投稿" not in out
+    assert not result["晚上聊"]
+    assert_read_only(fake)

@@ -9,8 +9,8 @@ from hm.store import Store
 def test_builtin_columns_and_scoped_guidance():
     db = Store()
     columns.seed(db)
-    assert len(columns.active(db, "小红书")) == 7
-    assert len(columns.active(db, "公众号")) == 4
+    assert len(columns.active(db, "小红书")) == 8
+    assert len(columns.active(db, "公众号")) == 5
     guidance = columns.load(db, "黄毛实测", "小红书", "mirror")
     assert guidance["版本"] == "1"
     assert "公共编辑规范" in guidance["规范"]
@@ -65,3 +65,26 @@ enabled: true
     db.put("知识库", old["编号"], 启用=True)
     with pytest.raises(ValueError, match="启用了多个版本"):
         columns.active(db, "小红书")
+
+
+def test_pilot_additive_and_brand_first():
+    db = Store()
+    columns.seed_pilot(db)
+    db.save()
+    assert columns.by_brand(db) == {"黄毛 Benchmark": {"评测拆解": ["小红书", "公众号"]}}
+    item = columns.load(db, "评测拆解", "公众号", "wx", brand="黄毛 Benchmark")
+    assert "黄毛 Benchmark" in item["规范"] and "AI Startups" not in item["规范"]
+    with pytest.raises(ValueError, match="品牌"):
+        columns.load(db, "评测拆解", "公众号", "wx", brand="AI Startups")
+    db.put("知识库", db.rows("知识库")[0]["编号"], 启用=False, 链接="我的路径")
+    db.save()
+    columns.seed_pilot(db)
+    assert not db.changes and columns.by_brand(db) == {}
+
+
+def test_custom_pilot_not_replaced():
+    db = Store()
+    db.put("知识库", "custom", 分类="栏目", 标题="评测拆解", 启用=False)
+    db.save()
+    columns.seed_pilot(db)
+    assert not db.changes

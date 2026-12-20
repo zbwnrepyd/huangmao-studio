@@ -158,7 +158,7 @@ def test_cycle_does_not_poll_archives(monkeypatch):
     monkeypatch.delenv("HM_DEEPSEEK_API_KEY", raising=False)
     __main__.main()
     assert set(api.reads) == {
-        layout.NAMES[x] for x in ("信源库", "情报库", "选题库", "发布记录")
+        layout.NAMES[x] for x in ("信源库", "情报库")
     }
     api.reads.clear()
     desk.today(Store(remote=layout.Remote(api)))

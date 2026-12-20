@@ -15,6 +15,7 @@ ROOT = Path("runtime") / "work"
 PLAN = {"情报编号", "作者原问", "已确认", "建议", "待定", "依据", "下一步"}
 HEADING = "# 黄毛 Benchmark · 评测拆解 · 小红书图文\n\n"
 FENCE = chr(96) * 3
+DEFAULTS = {"品牌": "黄毛 Benchmark", "栏目": "评测拆解", "形式": "小红书图文"}
 CN = timezone(timedelta(hours=8))
 
 
@@ -23,6 +24,16 @@ def _fields(data, fields):
         not isinstance(v, str) or not v.strip() for v in data.values()
     ):
         raise ValueError("请按格式提交非空文本字段：" + "、".join(sorted(fields)))
+
+
+def _identity(data):
+    _fields(data, set(DEFAULTS))
+    if data["品牌"] not in ("黄毛 Benchmark", "AI Startups"):
+        raise ValueError("品牌须为黄毛 Benchmark或AI Startups")
+    if data["形式"] not in ("小红书图文", "公众号长文"):
+        raise ValueError("形式须为小红书图文或公众号长文")
+    if any("\n" in value or "\r" in value for value in data.values()):
+        raise ValueError("品牌、栏目和形式不能包含换行")
 
 
 def _folder(key):
@@ -38,13 +49,24 @@ def _read(key):
     path = _folder(key) / "STATE.md"
     if not path.is_file():
         raise ValueError("未找到本地进度，请先查看 list")
-    pre = HEADING + FENCE + "json\n"
+    marker = FENCE + "json\n"
     post = "\n" + FENCE + "\n"
     raw = path.read_text(encoding="utf8")
     try:
-        if not raw.startswith(pre) or not raw.endswith(post):
+        heading, sep, body = raw.partition(marker)
+        if not sep or not raw.endswith(post):
             raise ValueError
-        data = json.loads(raw[len(pre):-len(post)])
+        data = json.loads(body[:-len(post)])
+        if not isinstance(data, dict):
+            raise ValueError
+        identity = {k: data.get(k, v) for k, v in DEFAULTS.items()}
+        _identity(identity)
+        expected = "# " + " · ".join(identity.values()) + "\n\n"
+        if heading != expected:
+            raise ValueError
+        data.update(identity)
+        if "选题编号" in data:
+            _fields({"选题编号": data["选题编号"]}, {"选题编号"})
         if (not isinstance(data, dict) or data["本地编号"] != key
                 or type(data["版本"]) is not int or data["版本"] < 1
                 or data["阶段"] not in ("方案", "预览", "已交接")
@@ -71,7 +93,8 @@ def _write(folder, state):
     state["更新时间"] = datetime.now(CN).isoformat(timespec="seconds")
     body = json.dumps(state, ensure_ascii=False, indent=2)
     with NamedTemporaryFile(mode="w", dir=folder, encoding="utf8", delete=False) as tmp:
-        tmp.write(f"{HEADING}{FENCE}json\n{body}\n{FENCE}\n")
+        heading = "# " + " · ".join(state[k] for k in DEFAULTS) + "\n\n"
+        tmp.write(f"{heading}{FENCE}json\n{body}\n{FENCE}\n")
     os.replace(tmp.name, folder / "STATE.md")
 
 
@@ -89,14 +112,15 @@ def listing():
             items.append({"本地编号": key, "阶段": "无法读取，请核对进度文件"})
             continue
         items.append({k: state[k] for k in (
-            "本地编号", "情报编号", "作者原问", "阶段", "版本", "更新时间"
+            "本地编号", "品牌", "栏目", "形式", "情报编号", "选题编号", "作者原问", "阶段", "版本", "更新时间"
         ) if k in state})
     return sorted(items, key=lambda x: x.get("更新时间", ""), reverse=True)
 
 
 def _current(folder, state):
     source = folder / f"v{state['预览版本']}"
-    for name in ("pages.json", "index.html", "配文.md"):
+    names = ("article.json", "index.html", "正文.md") if state["形式"] == "公众号长文" else ("pages.json", "index.html", "配文.md")
+    for name in names:
         path = source / name
         if source.is_symlink() or path.is_symlink() or not path.is_file():
             raise ValueError("预览缺失或异常，请先核对本地文件")
@@ -112,9 +136,12 @@ def resume(key=None):
     state = _read(key)
     if state["阶段"] == "预览":
         src = _current(_folder(key), state)
-        state.update(页面=json.loads((src / "pages.json").read_text(encoding="utf8")),
-                     配文=(src / "配文.md").read_text(encoding="utf8"),
-                     预览=str((src / "index.html").absolute()))
+        if state["形式"] == "公众号长文":
+            state.update(json.loads((src / "article.json").read_text(encoding="utf8")))
+        else:
+            state.update(页面=json.loads((src / "pages.json").read_text(encoding="utf8")),
+                         配文=(src / "配文.md").read_text(encoding="utf8"))
+        state["预览"] = str((src / "index.html").absolute())
     return state
 
 
@@ -123,8 +150,16 @@ def change(action, data, key=None, version=0, page=None):
     import fcntl
 
     if action == "save":
-        _fields(data, PLAN)
-        key = uid("L", data["情报编号"].strip())
+        if not isinstance(data, dict) or not PLAN <= set(data) or set(data) - PLAN - set(DEFAULTS) - {"选题编号"}:
+            raise ValueError("方案字段不完整或含有未知字段")
+        _fields({k: data[k] for k in PLAN}, PLAN)
+        if "选题编号" in data:
+            _fields({"选题编号": data["选题编号"]}, {"选题编号"})
+        identity = {k: data.get(k, v) for k, v in DEFAULTS.items()}
+        _identity(identity)
+        data = {**data, **identity}
+        key = (uid("L", data["情报编号"].strip()) if identity == DEFAULTS else
+               uid("L", data["情报编号"].strip(), *identity.values()))
     folder = _folder(key)
     if action == "save":
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -138,6 +173,9 @@ def change(action, data, key=None, version=0, page=None):
             raise ValueError("本地稿已封存，请从最新云稿另开修订版")
         if old.get("版本", 0) != version or (not exists and action != "save"):
             raise ValueError("进度已变化或不存在，请先 resume，禁止覆盖")
+        if (action == "save" and "选题编号" in old and "选题编号" in data
+                and old["选题编号"] != data["选题编号"]):
+            raise ValueError("已有选题编号，不能更换")
         state = {**old, "本地编号": key, "版本": version + 1}
         if action == "save":
             state.update(data)
@@ -149,25 +187,37 @@ def change(action, data, key=None, version=0, page=None):
             _document_id(data["云稿"])
             if old["阶段"] != "预览":
                 raise ValueError("尚无本地预览，不能交接")
-            state = dict(本地编号=key, 阶段="已交接", 云稿=data["云稿"], 版本=version + 1)
+            state = dict(本地编号=key, 阶段="已交接", 云稿=data["云稿"], 版本=version + 1,
+                         **{k: old[k] for k in DEFAULTS})
+            if "选题编号" in old:
+                state["选题编号"] = old["选题编号"]
         elif action in ("preview", "revise"):
             from . import local_pages
 
             with TemporaryDirectory(dir=folder) as stage:
                 target = Path(stage) / "output"
-                if action == "preview":
+                if old["形式"] == "公众号长文":
+                    from . import local_article
+                    if action == "preview":
+                        local_article.build(target, data)
+                    else:
+                        if old["阶段"] != "预览":
+                            raise ValueError("仅有方案，还没有可修改的章节")
+                        local_article.revise(_current(folder, old), target, page, data)
+                elif action == "preview":
                     if (not isinstance(data, dict) or set(data) != {"页面", "配文"}
                             or not isinstance(data["配文"], str) or not data["配文"].strip()):
                         raise ValueError("请提供页面和配文")
-                    local_pages.build(target, data["页面"])
+                    local_pages.build(target, data["页面"], brand=old["品牌"], column=old["栏目"])
                     caption = data["配文"]
                 else:
                     if old["阶段"] != "预览":
                         raise ValueError("仅有方案，还没有可修改的图文页")
                     src = _current(folder, old)
-                    local_pages.revise(src, target, page, data)
+                    local_pages.revise(src, target, page, data, brand=old["品牌"], column=old["栏目"])
                     caption = (src / "配文.md").read_text(encoding="utf8")
-                (target / "配文.md").write_text(caption, encoding="utf8")
+                if old["形式"] == "小红书图文":
+                    (target / "配文.md").write_text(caption, encoding="utf8")
                 new = folder / f"v{version+1}"
                 if new.exists() or new.is_symlink():
                     raise ValueError("目标版本已存在，请核对未完成的本地保存")

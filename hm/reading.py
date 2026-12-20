@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 from . import editor, intake, events, intel, digest, screen
 from .store import uid
@@ -193,7 +194,7 @@ def refresh(db, *, preview=False):
 
 def evening(db):
     # 只交给本地开工命令，避免工作流日志、模型请求、工作台复述私人想法。
-    rows = [r for r in db.rows("情报库") if flagged(r)]
+    rows = [r for r in db.rows("情报库") if flagged(r) and r.get("筛选反馈") != "不相关"]
     rows.sort(
         key=lambda r: (bool(r.get("晚上聊")), r.get("采集时间", "")), reverse=True
     )
@@ -225,3 +226,40 @@ def done(db, key):
     if not flagged(row):
         return
     db.put("情报库", key, 晚上聊=False, 笔记待聊=False, 已聊指纹=uid("N", _note(row)))
+
+
+def recent_manual(db, exclude=(), limit=5):
+    """只读补充人工表单；未编号记录无可靠日期，单独限量。"""
+    now = datetime.now(timezone.utc)
+    candidates = []
+    for r in db.rows("情报库"):
+        if r["编号"] in exclude or r.get("筛选反馈") == "不相关":
+            continue
+        if r.get("状态") in ("合并", "忽略"):
+            continue
+        blank = not (r.get("采集方式") or r.get("信源编号"))
+        if not blank and r.get("采集方式") != "人工":
+            continue
+        if not (r.get("备注") or r.get("原始链接") or r.get("附件")):
+            continue
+        if not blank:
+            try:
+                stamp = datetime.fromisoformat(r.get("采集时间") or "")
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                if not timedelta(0) <= now - stamp <= timedelta(days=7):
+                    continue
+            except (TypeError, ValueError, OverflowError):
+                continue
+        elif r.get("状态") == "已处理":
+            continue
+        text = " ".join(str(r.get(k) or "") for k in ("标题", "备注", "原始链接", "我的想法"))
+        if editor.PRIVATE.search(text):
+            continue
+        item = {"情报编号": r["编号"], "备注": r.get("备注", ""),
+                "原始链接": r.get("原始链接", ""), "有附件": bool(r.get("附件")),
+                "采集时间": r.get("采集时间", ""),
+                "下一步": "在原记录查看附件并处理" if blank else "核实来源后讨论"}
+        candidates.append((blank, r.get("采集时间") or "", item))
+    candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [item for _, _, item in candidates[:limit]]

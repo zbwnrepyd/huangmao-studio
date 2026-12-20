@@ -45,7 +45,7 @@ _SPECS = {
 }
 _OLD_READING = _SPECS["情报库"]["白天读报"]
 _COMPACT = _OLD_READING[3] + " 引用链接 笔记待聊"
-_SPECS["情报库"]["白天读报"] = (*_OLD_READING[:3], _COMPACT)
+_SPECS["情报库"]["白天读报"] = (*_OLD_READING[:3], " ".join(x for x in _COMPACT.split() if x != "筛选反馈"))
 for kind in KINDS:
     _SPECS["情报库"][kind] = ("情报分类", 1, kind, _COMPACT.replace("标题 ", "", 1))
 _SPECS["情报库"]["晚上聊"] = ("晚上聊", 7, True, _COMPACT.replace("标题 ", "", 1))
@@ -198,6 +198,7 @@ def _compact_specs():
     grid("跑分档案", "查跑分", "评测 模型 得分 单位 日期 条件 不可推导边界 原始链接")
     grid("公司生死簿", "查公司", "公司 赛道 融资 日期 事件 来源 关联跑分")
     grid("工作台", "预算用量", "日期 今日安排", "编号", "flash-budget-v1")
+    grid("信源库", "信源管理", "名称 启用 间隔小时 运行结果 最近检查 最近成功")
     return specs
 
 
@@ -242,6 +243,9 @@ def setup(api, compact=False) -> dict:
                     report(table, name, "conflicts", "发现多个同名视图，请在飞书核对")
                     continue
                 desired = _properties(fields, *spec)
+                if compact and table == "信源库" and name == "信源管理":
+                    shown = {"名称", "启用", "间隔小时", "运行结果", "最近检查", "最近成功"}
+                    desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in shown and not f.get("is_primary")]
                 if name == "晚上聊":
                     note = _properties(fields, "笔记待聊", 7, True, "")
                     desired["filter_info"]["conditions"].extend(
@@ -324,3 +328,76 @@ def setup(api, compact=False) -> dict:
                 report(table, name, "failed", phase + "时响应格式异常")
 
     return {**totals, "details": details}
+
+
+def rollout(api, apply=False):
+    """仅核验或补建上线所需视图；保留所有已有自定义设置。"""
+    from .layout import FIELDS, NAMES
+
+    compact = _compact_specs()
+    targets = {
+        "情报库": ("白天读报", "晚上聊", "我的投稿"),
+        "选题库": ("继续创作", "稿件历史"),
+        "知识库": ("栏目管理",),
+        "信源库": ("信源管理",),
+    }
+    show_sources = "名称 启用 间隔小时 运行结果 最近检查 最近成功".split()
+    totals = Counter(verified=0, missing=0, conflicts=0, failed=0, created=0, updated=0)
+    statuses = {}
+    for table, names in targets.items():
+        try:
+            path = api._table_path(NAMES[table])
+            fields = api._fields(path)
+            existing = list(api._pages(path + "/views"))
+            for name in names:
+                statuses[name] = "失败"
+                try:
+                    same = [v for v in existing if v["view_name"] == name]
+                    if len(same) > 1:
+                        totals["conflicts"] += 1
+                        statuses[name] = "重名冲突"
+                        continue
+                    if table == "信源库" and any(x not in fields for x in show_sources):
+                        totals["failed"] += 1
+                        continue
+                    if name == "白天读报" and "筛选反馈" not in fields:
+                        totals["failed"] += 1
+                        continue
+                    desired = _properties(fields, *compact[table][name])
+                    if table == "信源库":
+                        desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in show_sources and not f.get("is_primary")]
+                    if name == "晚上聊":
+                        desired["filter_info"]["conditions"].extend(
+                            _properties(fields, "笔记待聊", 7, True, "")["filter_info"]["conditions"]
+                        )
+                        desired["filter_info"]["conjunction"] = "or"
+                    if not same:
+                        if not apply:
+                            totals["missing"] += 1
+                            statuses[name] = "缺失"
+                            continue
+                        view = api._call("POST", path + "/views", {"view_name": name, "view_type": _TYPE})["view"]
+                        view_path = path + "/views/" + quote(view["view_id"], safe="")
+                        api._call("PATCH", view_path, {"property": desired})
+                        totals["created"] += 1
+                    else:
+                        view_path = path + "/views/" + quote(same[0]["view_id"], safe="")
+                    read = api._call("GET", view_path)["view"]
+                    if same and name == "白天读报":
+                        old = {**desired, "hidden_fields": [*desired["hidden_fields"], fields["筛选反馈"]["field_id"]]}
+                        if _matches(read, name, old) and apply:
+                            api._call("PATCH", view_path, {"property": desired})
+                            totals["updated"] += 1
+                            read = api._call("GET", view_path)["view"]
+                    if _matches(read, name, desired):
+                        totals["verified"] += 1
+                        statuses[name] = "回读通过"
+                    else:
+                        totals["conflicts" if same else "failed"] += 1
+                        statuses[name] = "设置有差异"
+                except (FeishuError, *_RESPONSE_ERRORS):
+                    totals["failed"] += 1
+        except (FeishuError, *_RESPONSE_ERRORS):
+            totals["failed"] += len(names)
+            statuses.update({name: "读取失败" for name in names})
+    return {**totals, "各视图": statuses}

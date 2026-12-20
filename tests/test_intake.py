@@ -92,3 +92,19 @@ def test_fact_import_preview_and_approval_lock(tmp_path):
     db.put("作品库", wid, 事实依据="[]")
     with pytest.raises(ValueError, match="重新审核"):
         work.checked(db, wid)
+
+
+def test_bad_source_settings_are_isolated(monkeypatch, capsys):
+    sources = intake.config()[:6]
+    monkeypatch.setattr(intake, 'config', lambda: sources)
+    db = Store()
+    values = [None, -1, 'invalid', 1, 1]
+    for source, value in zip(sources, values):
+        db.put('信源库', source['id'], 启用=True)
+        db.data['信源库'][source['id']]['间隔小时'] = value
+    db.data['信源库'][sources[3]['id']]['启用'] = 'invalid'
+    with patch('hm.collect.fetch', return_value=([], [])) as fetch:
+        failed = intake.collect(db, force=True)
+    assert set(failed) == {s['id'] for s in sources if s != sources[4]}
+    assert fetch.call_count == 1
+    assert 'invalid' not in capsys.readouterr().out
