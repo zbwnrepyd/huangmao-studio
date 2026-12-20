@@ -1,7 +1,7 @@
 # 选题与查证命令
 
 ```bash
-python -m hm today
+bash scripts/desktop.sh
 python -m hm brief > runtime/今日情报.json
 python -m hm list 选题库
 python -m hm propose --file runtime/提案.json

@@ -1,0 +1,4 @@
+interface:
+  display_name: "黄毛创作"
+  short_description: "保存方案、继续本地稿或只改指定页"
+  default_prompt: "继续上次的本地稿，先告诉我已定和待定的内容。"

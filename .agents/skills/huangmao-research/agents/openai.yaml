@@ -1,0 +1,4 @@
+interface:
+  display_name: "黄毛选题"
+  short_description: "只读飞书，接着白天的问题聊"
+  default_prompt: "开工，先聊我白天标记的情报和想法，不要写稿。"
