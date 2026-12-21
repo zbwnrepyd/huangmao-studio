@@ -13,7 +13,7 @@ from .store import Store, uid
 
 LEDGER = "flash-budget-v1"
 MODEL = "deepseek-flash"
-# 人民币微元，峰时且缓存完全未命中。整笔占额，失败或用量偏低也不退。
+# 人民币微元，峰时且缓存完全未命中。预留最高费用，成功按返回用量结算。
 DAILY, MONTHLY, SLOT = 200_000, 5_000_000, 25_000
 MAX_BYTES, MAX_OUTPUT = 6000, 500
 RUN_SECONDS = 300

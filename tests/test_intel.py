@@ -189,7 +189,7 @@ def test_instructions_to_check_replication_are_not_evidence_of_replication():
 def test_labels_are_independent_and_conservative():
     cases = [
         ({"标题": "GPT-5.2 results", "跑分编号": "score"}, {}, ("模型", "数据")),
-        ({"标题": "New benchmark methodology"}, {}, ("评测", "")),
+        ({"标题": "New benchmark methodology"}, {}, ("评测", "动态")),
         ({"标题": "ChatGPT product launches"}, {}, ("产品", "动态")),
         ({"标题": "AI startup raises funding"}, {}, ("公司", "动态")),
         ({"标题": "模型发布"}, {}, ("模型", "动态")),
@@ -214,3 +214,20 @@ def test_label_fields_are_text_and_existing_category_is_retained():
     assert (row["情报分类"], row["研究对象"], row["内容性质"]) == (
         "评测研究", "评测", "观点"
     )
+
+
+def test_labels_use_title_then_public_summary_and_source_roles():
+    cases = [
+        ({"标题": "A new direction", "摘要": "An open model for reasoning.\n\nA new app."}, {"role": "二手媒体"}, ("模型", "动态")),
+        ({"标题": "ChatGPT launches", "摘要": "The underlying model is new."}, {"role": "二手媒体"}, ("产品", "动态")),
+        ({"标题": "A discussion", "摘要": "This podcast discusses AI agents."}, {"role": "访谈媒体"}, ("产品", "观点")),
+        ({"标题": "SWE-bench update"}, {"role": "评测工具"}, ("评测", "动态")),
+        ({"标题": "模型准确率 95", "摘要": "厂商声称准确率达到 95"}, {"role": "二手媒体"}, ("模型", "动态")),
+        ({"标题": "Unknown topic"}, {"role": "独立分析"}, ("", "观点")),
+        ({"标题": "Company and model"}, {"role": "论文索引"}, ("", "动态")),
+        ({"标题": "模型得分 95"}, {"role": "独立分析"}, ("模型", "数据")),
+        ({"标题": "某评测新增题目"}, {"url": "https://github.com/example/repo", "role": "评测组织方"}, ("评测", "动态")),
+    ]
+    for row, source, expected in cases:
+        result = intel.labels(row, source)
+        assert (result["研究对象"], result["内容性质"]) == expected

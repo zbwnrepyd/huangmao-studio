@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-from . import editor, intake
+from . import digest, editor, intake
 from .store import uid
 
 # 明确列出输出站点；索引源和 GitHub 发布页还须限制路径。
@@ -94,12 +94,12 @@ def matches(current, row):
         return False
     if (current.get("采集方式") != "自动" or any(current.get(k) for k in BLOCKED)
             or any(current.get(k) for k in TRANSLATED if k != "摘要状态")
-            or current.get("摘要状态") not in (None, "", "待补中文摘要")):
+            or current.get("摘要状态") not in (None, "", "待补中文摘要", digest.caution(row.get("摘要") or ""))):
         return False
     return bool(_trusted(row) and editor._public_items([current]))
 
 
-def capture(db, source, articles, before):
+def capture(db, source, articles, before, *, only_old=False):
     """只捕获本次 fetch 原始数据，白名单字段外的数据均丢弃。"""
     if source.get("id") not in HOSTS:
         return
@@ -114,9 +114,36 @@ def capture(db, source, articles, before):
                 continue
             row.update(编号=key, 信源编号=source["id"], 采集方式="自动")
             row["_old"] = key in before
-            db._translation_collected.append(row)
+            if not only_old or row["_old"]:
+                db._translation_collected.append(row)
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
+
+
+def refresh_pending(db):
+    """只从固定源重取本轮未检查过的读报材料，最多三个源，不读取用户给的地址。"""
+    from .collect import fetch
+    seen = {r["信源编号"] for r in getattr(db, "_translation_collected", ())}
+    catalog = {s["id"]: s for s in intake.config()}
+    pending = {}
+    for r in db.rows("情报库"):
+        sid = r.get("信源编号")
+        if (sid in seen or sid not in catalog or not r.get("阅读中")
+                or not matches(r, r) or len((r.get("摘要") or "").strip()) < 32
+                or (db.get("信源库", sid) or {}).get("启用") is not True):
+            continue
+        pending.setdefault(sid, set()).add(r["编号"])
+    if not hasattr(db, "_translation_collected"):
+        db._translation_collected = []
+    failed = 0
+    for sid in sorted(pending, key=lambda sid: -len(pending[sid]))[:3]:
+        try:
+            news, _ = fetch(catalog[sid])
+            # 抓到的其他记录不能误认为本轮新增。
+            capture(db, catalog[sid], news, pending[sid], only_old=True)
+        except Exception:
+            failed += 1
+    return {"源数": min(3, len(pending)), "待核对": sum(map(len, pending.values())), "取数失败": failed}
 
 
 def candidates(db, featured=()):

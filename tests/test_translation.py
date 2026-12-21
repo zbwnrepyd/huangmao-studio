@@ -87,3 +87,32 @@ def test_all_configured_public_article_sources_have_restricted_destinations():
     assert not translation._trusted({"信源编号": "claude-code", "原始链接": "https://github.com/other/project/releases/tag/v1"})
     assert translation._trusted({"信源编号": "zai-hf", "原始链接": "https://huggingface.co/zai-org/model"})
     assert not translation._trusted({"信源编号": "zai-hf", "原始链接": "https://huggingface.co/other/model"})
+
+
+def test_pending_uses_only_enabled_public_source_and_complete_sentences(monkeypatch):
+    from hm import digest, flash
+    monkeypatch.setattr(intake, "now", lambda: "2026-12-19T20:00:00+08:00")
+    record = {**ARTICLE, "摘要": ARTICLE["摘要"] + " Unfinished …"}
+    db = Store()
+    collect(db, monkeypatch, record)
+    key = db.rows("情报库")[0]["编号"]
+    db.put("情报库", key, 阅读中=True, 摘要状态=digest.caution(record["摘要"]))
+    db.put("信源库", "metr-blog", 地址="https://example.invalid/private")
+    db._translation_collected = []
+    requests = []
+    def fetch(source):
+        requests.append(source["url"])
+        return [record, {**ARTICLE, "原始链接": "https://metr.org/other"}], []
+    monkeypatch.setattr("hm.collect.fetch", fetch)
+    assert translation.refresh_pending(db)["源数"] == 1
+    row, = translation.candidates(db)
+    assert row["_old"] and row["编号"] == key
+    assert flash.payload(row)[1]["片段"] == ARTICLE["摘要"]
+    assert translation.refresh_pending(db)["源数"] == 0
+    db._translation_collected = []
+    db.put("信源库", "metr-blog", 启用=False)
+    assert translation.refresh_pending(db)["源数"] == 0
+    db.put("信源库", "metr-blog", 启用=True)
+    db.put("情报库", key, 我的想法="想法")
+    assert translation.refresh_pending(db)["源数"] == 0
+    assert requests == [next(r["url"] for r in intake.config() if r["id"] == "metr-blog")]

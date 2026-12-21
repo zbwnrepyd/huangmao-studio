@@ -61,15 +61,15 @@ def category(row, source):
     return source.get("category") or ("观点解读" if row.get("备注") else "待归类")
 
 
-# 标题中的对象需有明确线索；单独出现厂商名不能推出文章研究公司。
+# 对象优先看标题，标题没有线索时再看公开摘要首段。
 OBJECTS = {
-    "模型": re.compile(r"模型|\b(?:models?|llms?)\b", re.I),
-    "产品": re.compile(r"产品|应用|助手|聊天机器人|\b(?:products?|apps?|chatbots?|chatgpt)\b", re.I),
-    "公司": re.compile(r"公司|企业|融资|收购|营收|\b(?:compan(?:y|ies)|startups?|funding|revenue|acquisition)\b", re.I),
-    "评测": re.compile(r"评测方法|评测框架|基准测试|评测集|数据集|\b(?:benchmarks?|datasets?|evaluation framework|methodology)\b", re.I),
+    "模型": re.compile(r"模型|大语言模型|大模型|\b(?:models?|llms?|language models?|foundation models?)\b", re.I),
+    "产品": re.compile(r"产品|应用|助手|聊天机器人|智能体|浏览器|编程工具|\b(?:products?|apps?|chatbots?|chatgpt|copilot|coding agents?|ai agents?|browsers?)\b", re.I),
+    "公司": re.compile(r"公司|企业|初创|融资|收购|营收|裁员|\b(?:compan(?:y|ies)|startups?|funding|revenue|acquisition|layoffs?|valuation)\b", re.I),
+    "评测": re.compile(r"评测方法|评测框架|基准测试|评测集|数据集|排行榜|基准|\b(?:benchmarks?|datasets?|leaderboards?|evals?|evaluation frameworks?|methodology|[a-z0-9-]+bench)\b", re.I),
 }
-OPINION = re.compile(r"观点|看法|评论|解读|认为|\b(?:opinion|commentary|perspective|i think|we believe)\b", re.I)
-DYNAMIC = re.compile(r"发布|上线|开源|推出|融资|收购|降价|更新|\b(?:launch(?:es|ed)?|releas(?:e|es|ed)|announc(?:e|es|ed)|introducing|rais(?:es|ed)|funding|acquisition|updates?)\b", re.I)
+OPINION = re.compile(r"观点|看法|评论|解读|认为|\b(?:opinion|commentary|perspective|i think|we believe|interview|podcast|conversation|why we|my take)\b", re.I)
+DYNAMIC = re.compile(r"发布|上线|开源|推出|融资|收购|降价|更新|进展|报道|\b(?:launch(?:es|ed)?|releas(?:e|es|ed)|announc(?:e|es|ed)|introducing|rais(?:es|ed)|funding|acquisition|updates?|unveils?|rolls? out|report(?:s|ed)?|new|introduces?)\b", re.I)
 CLAIM = re.compile(r"声称|宣称|据称|自称|号称|\b(?:claims?|claimed|according to|says?|said)\b", re.I)
 MEASURED = re.compile(r"(?:得分|成绩|准确率|解决率|排名)\s*[:：为达]?\s*\d|\b(?:score|accuracy|rank(?:ed)?)\s*(?:of|is|:)?\s*\d", re.I)
 
@@ -77,6 +77,7 @@ MEASURED = re.compile(r"(?:得分|成绩|准确率|解决率|排名)\s*[:：为�
 def labels(row, source):
     """给出两个独立标签；无法判断或线索冲突时留空。"""
     title = row.get("标题") or ""
+    summary = re.split(r"\n\s*\n", row.get("摘要") or "", maxsplit=1)[0]
     kind = source.get("kind", "")
     role = source.get("role") or row.get("信源角色", "")
     if not row.get("跑分编号") and (kind == "models" or str(source.get("url", "")).startswith(("https://github.com/", "https://api.github.com/"))):
@@ -84,15 +85,17 @@ def labels(row, source):
             return {"研究对象": "模型", "内容性质": "动态"}
         if role in ("产品开发方", "评测组织方"):
             return {"研究对象": "产品" if role == "产品开发方" else "评测", "内容性质": "动态"}
-    if kind == "models":
-        subject = "模型"
-    elif row.get("跑分编号"):
+    if row.get("跑分编号"):
         subject = "模型" if row.get("模型") or MODEL.search(title) else "评测"
     else:
-        found = {name for name, pattern in OBJECTS.items() if pattern.search(title)}
-        # 已知模型名称仅在没有产品线索时使用，避免把产品误判成底层模型。
-        if not found and MODEL.search(title):
-            found.add("模型")
+        def subjects(text):
+            found = {name for name, pattern in OBJECTS.items() if pattern.search(text)}
+            if not found and MODEL.search(text):
+                found.add("模型")
+            return found
+        found = subjects(title)
+        if not found:
+            found = subjects(summary)
         subject = next(iter(found)) if len(found) == 1 else ""
 
     if row.get("跑分编号"):
@@ -101,8 +104,12 @@ def labels(row, source):
         nature = "观点"
     elif DYNAMIC.search(title):
         nature = "动态"
-    elif role != "厂商" and not CLAIM.search(title) and MEASURED.search(title):
+    elif role != "厂商" and not CLAIM.search(title + " " + summary) and MEASURED.search(title):
         nature = "数据"
+    elif OPINION.search(summary) or role in ("独立分析", "访谈媒体", "社区讨论"):
+        nature = "观点"
+    elif DYNAMIC.search(summary) or role in ("二手媒体", "评测工具", "论文索引"):
+        nature = "动态"
     else:
         nature = ""
     return {"研究对象": subject, "内容性质": nature}

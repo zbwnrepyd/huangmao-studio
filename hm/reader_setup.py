@@ -4,12 +4,12 @@ import argparse
 import json
 from datetime import date, datetime, timedelta, timezone
 
-from . import digest, flash, intake, layout, reading, views
+from . import digest, flash, intake, layout, reading, translation, views
 from .feishu import Feishu
 from .store import Store
 
 
-def run(api, apply=False):
+def run(api, apply=False, *, probe=False):
     table = layout.NAMES["情报库"]
     required = {table, layout.NAMES["信源库"], layout.NAMES["工作台"]}
     if not required.issubset(api.tables()):
@@ -47,7 +47,15 @@ def run(api, apply=False):
     verified = checks["verified"] == 3 and valid and before <= {r["编号"] for r in rows}
     cleanup = views.simplify(api, apply=apply and verified)
     path = api._table_path(table) + "/views"
-    count = len(list(api._pages(path)))
+    remaining = list(api._pages(path))
+    count = len(remaining)
+    extra = [v for v in remaining if v.get("view_name") not in ("随手记", "白天读报", "晚上聊", "全部情报")]
+    reevaluation = {}
+    if probe:
+        reevaluation = translation.refresh_pending(db)
+        eligible = [r for r in db._translation_collected if translation.matches(db.get("情报库", r["编号"]), r)]
+        reevaluation["公开原文一致"] = len(eligible)
+        reevaluation["含可用完整句"] = sum(bool(flash.payload(r)) for r in eligible)
     return {
         "新增信源": added, "启用源": enabled, "未登记源": len(catalog - sources.keys()),
         "保留原记录": before <= {r["编号"] for r in rows}, "情报": len(rows),
@@ -57,6 +65,9 @@ def run(api, apply=False):
         "已标性质": sum(bool(r.get("内容性质")) for r in active),
         "预算账本可读": ledger_ok, "标签列": valid, "读报视图": checks,
         "旧视图": cleanup, "情报视图数": count,
+        "额外首项": bool(extra and remaining[0] in extra),
+        "额外通用表格": sum(v.get("view_name") in ("表格", "表格视图", "Grid", "默认视图") for v in extra),
+        "公开源补译预检": reevaluation,
         "通过": verified and cleanup["入口齐全"] and not cleanup["失败"]
                 and not catalog - sources.keys() and len(recent) == len(active) and ledger_ok,
     }
@@ -67,7 +78,7 @@ def main():
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     try:
-        report = run(Feishu(), args.apply)
+        report = run(Feishu(), args.apply, probe=args.apply)
     except Exception as exc:
         print("读报升级中断", type(exc).__name__)
         return 1
