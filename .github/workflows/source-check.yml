@@ -1,8 +1,8 @@
 name: 公开信源试读
 on:
   push:
-    branches: [codex/reader-translation]
-    paths: [sources.json, hm/collect.py, .github/workflows/source-check.yml]
+    branches: [codex/mobile-brief]
+    paths: [sources.json, probe-candidates.json, 'hm/collect.py', 'hm/intake.py', 'hm/source_probe.py', .github/workflows/source-check.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,25 +14,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - name: 验证来源与解析结果，不接触飞书或摘要服务
-        run: |
-          python - <<'PY'
-          from concurrent.futures import ThreadPoolExecutor
-          from hm.collect import fetch
-          from hm.intake import config
-          def probe(src):
-              try:
-                  news, scores = fetch({**src, 'read_articles': False})
-                  stamps = [str(x.get('发布时间') or '')[:10] for x in news]
-                  newest = max(stamps, default='')
-                  return src['id'], len(news), len(scores), newest if newest.replace('-','').isdigit() else '-'
-              except Exception as exc:
-                  return src['id'], 'ERROR', type(exc).__name__, getattr(exc, 'code', '-')
-          with ThreadPoolExecutor(max_workers=4) as pool:
-              for result in pool.map(probe, config()):
-                  print('PROBE', *result, flush=True)
-          PY
+      - name: 公开信源试读
+        run: python -m hm.source_probe

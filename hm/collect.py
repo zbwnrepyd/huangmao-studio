@@ -33,6 +33,29 @@ EVALUATION_TERMS = re.compile(
     r"test[- ]set contamination|evaluation metrics?)\b",
     re.IGNORECASE,
 )
+AI_TERMS = re.compile(r"(?<![a-z0-9])(?:ai|llm|gpt|chatgpt|claude|gemini|copilot|codex|cursor|ollama|vllm|mistral|llama|deepseek)(?![a-z0-9])|\b(?:machine learning|large language models?|generative models?|diffusion models?)\b|人工智能|大模型|机器学习|智能体", re.I)
+ISSUE_SPAM = re.compile(r"\b(?:giveaway|airdrop|crypto|casino|betting|spam)\b", re.I)
+_COST = re.compile(r"\b(?:costs?|pricing|billing|overcharg\w*|expensive|price increase|token usage|token consumption)\b|费用|成本|收费|计费|价格|消耗", re.I)
+_REGRESSION = re.compile(r"\b(?:regression|regressed|slower|slowdown|degraded|degradation|performance drop|latency increase|memory leak)\b|性能回退|性能下降|变慢|速度下降|延迟增加|内存泄漏", re.I)
+_FAULT = re.compile(r"\b(?:crash\w*|error|fail\w*|broken|hang\w*|stuck|timeout|incorrect|wrong|not working)\b|错误|报错|失败|崩溃|卡住|无法", re.I)
+_VERSION = re.compile(r"\b(?:v(?:ersion)?\s*)?\d+\.\d+(?:\.\d+)?(?:[-.][\w]+)?\b", re.I)
+_REPRO = re.compile(r"\b(?:reproduc\w*|repro|confirmed)\b|可复现|能复现|复现步骤", re.I)
+_EXPERIENCE = re.compile(r"\b(?:my experience|our experience|i tested|we tested|i tried|we tried|hands[- ]on|in my testing|in our testing|i benchmarked|we benchmarked)\b|我的体验|使用体验|实际使用|亲测|实测|我测试|我试用|我的测试|我们测试|使用感受", re.I)
+
+
+def _feedback_type(title: str, labels: str = "", *, issue=False) -> str:
+    """Classify only claims visible in the title or public labels."""
+    if _COST.search(title):
+        return "费用或用量反馈"
+    if _REGRESSION.search(title):
+        return "性能变化反馈"
+    if _FAULT.search(title) and _VERSION.search(title) and _REPRO.search(title + " " + labels):
+        return "指定版本故障反馈"
+    if not issue and _REPRO.search(title):
+        return "复现反馈"
+    if not issue and _EXPERIENCE.search(title):
+        return "使用体验反馈"
+    return ""
 
 
 def _download(url: str) -> bytes:
@@ -344,6 +367,12 @@ def _date_time(value: str) -> str:
 
 
 def _feed_link(entry, base: str) -> str:
+    # YouTube Atom entries can also contain unrelated links. Prefer the video ID.
+    for child in entry:
+        if child.tag == "{http://www.youtube.com/xml/schemas/2015}videoId":
+            video_id = (child.text or "").strip()
+            if re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+                return "https://www.youtube.com/watch?v=" + video_id
     for child in entry:
         if _local_name(child) != "link" or child.get("rel", "alternate") != "alternate":
             continue
@@ -391,6 +420,10 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
             if re.search(r"(?:^|[-_.])(?:alpha|beta|rc|preview|nightly|dev|canary)(?:[-_.\d]|$)", tag, re.I):
                 continue
         summary = _feed_summary(entry)
+        if source.get("video"):
+            descriptions = [node for node in entry.iter() if node.tag == "{http://search.yahoo.com/mrss/}description"]
+            if descriptions:
+                summary = _plain_text(" ".join("".join(node.itertext()) for node in descriptions)) or summary
         if (
             not summary
             and read_articles
@@ -401,6 +434,13 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
             summary = _article_text(link)
         if opinion and not (EVALUATION_TERMS.search(f"{title} {summary}") or screen.topic(f"{title} {summary}")):
             continue
+        if source.get("ai_only") and not AI_TERMS.search(f"{title} {summary}"):
+            continue
+        if source.get("feedback_only"):
+            feedback = _feedback_type(title)
+            if not feedback or ISSUE_SPAM.search(title):
+                continue
+            summary = f"社区{feedback}，内容未经核实。"
         seen.add(link)
         stories.append(
             {
@@ -410,11 +450,46 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
                     _field(entry, "published", "pubDate", "updated", "date")
                 ),
                 "摘要": _bounded(summary),
-                "类型": "独立观点" if opinion else "机构动态",
+                "类型": "社区讨论" if source.get("feedback_only") else "独立观点" if opinion else "机构动态",
                 "评测": source["benchmark"],
             }
         )
     return stories
+
+
+def _issues(payload: bytes, source: dict) -> list[dict]:
+    """Only persist public issue title, status, labels, timestamp and URL."""
+    entries = json.loads(payload)
+    if not isinstance(entries, list):
+        raise ValueError("GitHub Issues 响应格式无效")
+    parsed = urlsplit(source["url"])
+    match = re.fullmatch(r"/repos/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/issues", parsed.path)
+    if parsed.scheme != "https" or parsed.hostname != "api.github.com" or not match:
+        raise ValueError("GitHub Issues 信源地址无效")
+    owner, repo = match.groups()
+    rows = []
+    for item in entries:
+        if not isinstance(item, dict) or "pull_request" in item:
+            continue
+        title = _plain_text(str(item.get("title") or ""))
+        number = item.get("number")
+        link = item.get("html_url") or ""
+        if (type(number) is not int or number < 1 or
+                link != f"https://github.com/{owner}/{repo}/issues/{number}" or
+                not title or ISSUE_SPAM.search(title)):
+            continue
+        labels = [_plain_text(x.get("name", "")) for x in item.get("labels", []) if isinstance(x, dict) and isinstance(x.get("name"), str)]
+        feedback = _feedback_type(title, " ".join(labels), issue=True)
+        if not feedback:
+            continue
+        state = item.get("state")
+        if state not in {"open", "closed"}:
+            continue
+        rows.append({"标题": title, "原始链接": link,
+                     "发布时间": _date_time(item.get("created_at") or ""),
+                     "摘要": f"用户{feedback}；问题{'开放中' if state == 'open' else '已关闭'}，内容未经核实。",
+                     "类型": source.get("role", "社区讨论"), "评测": source.get("benchmark", "")})
+    return rows
 
 
 def _index_news(payload, source):
@@ -500,6 +575,8 @@ def _index_news(payload, source):
 def fetch(source: dict) -> tuple[list[dict], list[dict]]:
     """接收版本库内可信配置的信源，返回（新闻条目，跑分条目）。"""
     kind = source["kind"]
+    if kind == "issues":
+        return _issues(_download(source["url"]), source), []
     if kind == "github_release":
         release = json.loads(_download(source["url"]))
         tag = release.get("tag_name")
@@ -532,7 +609,7 @@ def fetch(source: dict) -> tuple[list[dict], list[dict]]:
         source,
         read_articles=read_articles and source.get("read_articles", True),
     )
-    if not entries and kind == "rss" and not (
+    if not entries and kind == "rss" and not (source.get("ai_only") or source.get("feedback_only")) and not (
         source.get("exclude_prereleases")
         and _news(payload, {**source, "exclude_prereleases": False})
     ):

@@ -1,0 +1,1735 @@
+[
+  {
+    "id": "qbitai",
+    "name": "量子位",
+    "kind": "rss",
+    "url": "https://www.qbitai.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.qbitai.com"
+    ]
+  },
+  {
+    "id": "jiqizhixin",
+    "name": "机器之心",
+    "kind": "rss",
+    "url": "https://www.jiqizhixin.com/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.jiqizhixin.com"
+    ]
+  },
+  {
+    "id": "geekpark",
+    "name": "极客公园",
+    "kind": "rss",
+    "url": "https://www.geekpark.net/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.geekpark.net"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "infoq-cn",
+    "name": "InfoQ 中文",
+    "kind": "rss",
+    "url": "https://www.infoq.cn/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.infoq.cn"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "huxiu-tech",
+    "name": "虎嗅科技",
+    "kind": "rss",
+    "url": "https://www.huxiu.com/rss/1.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.huxiu.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "tmtpost",
+    "name": "钛媒体",
+    "kind": "rss",
+    "url": "https://www.tmtpost.com/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.tmtpost.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "sspai",
+    "name": "少数派",
+    "kind": "rss",
+    "url": "https://sspai.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "sspai.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "mit-tech-review-ai",
+    "name": "MIT Technology Review AI",
+    "kind": "rss",
+    "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.technologyreview.com"
+    ]
+  },
+  {
+    "id": "verge-ai",
+    "name": "The Verge AI",
+    "kind": "rss",
+    "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.theverge.com"
+    ]
+  },
+  {
+    "id": "ars-ai",
+    "name": "Ars Technica AI",
+    "kind": "rss",
+    "url": "https://arstechnica.com/ai/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "arstechnica.com"
+    ]
+  },
+  {
+    "id": "wired-ai",
+    "name": "WIRED AI",
+    "kind": "rss",
+    "url": "https://www.wired.com/feed/tag/ai/latest/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.wired.com"
+    ]
+  },
+  {
+    "id": "marktechpost",
+    "name": "MarkTechPost",
+    "kind": "rss",
+    "url": "https://www.marktechpost.com/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.marktechpost.com"
+    ]
+  },
+  {
+    "id": "unite-ai",
+    "name": "Unite.AI",
+    "kind": "rss",
+    "url": "https://www.unite.ai/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.unite.ai"
+    ]
+  },
+  {
+    "id": "gradient",
+    "name": "The Gradient",
+    "kind": "rss",
+    "url": "https://thegradient.pub/rss/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "thegradient.pub"
+    ]
+  },
+  {
+    "id": "chip-huyen",
+    "name": "Chip Huyen",
+    "kind": "rss",
+    "url": "https://huyenchip.com/feed.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "huyenchip.com"
+    ]
+  },
+  {
+    "id": "eugene-yan",
+    "name": "Eugene Yan",
+    "kind": "rss",
+    "url": "https://eugeneyan.com/rss/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "eugeneyan.com"
+    ]
+  },
+  {
+    "id": "bens-bites",
+    "name": "Ben’s Bites",
+    "kind": "rss",
+    "url": "https://www.bensbites.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究通讯",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.bensbites.com"
+    ]
+  },
+  {
+    "id": "last-week-ai",
+    "name": "Last Week in AI",
+    "kind": "rss",
+    "url": "https://lastweekin.ai/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究通讯",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "lastweekin.ai"
+    ]
+  },
+  {
+    "id": "ai-snake-oil",
+    "name": "AI Snake Oil",
+    "kind": "rss",
+    "url": "https://www.aisnakeoil.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.aisnakeoil.com"
+    ]
+  },
+  {
+    "id": "gary-marcus",
+    "name": "Gary Marcus",
+    "kind": "rss",
+    "url": "https://garymarcus.substack.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "garymarcus.substack.com"
+    ]
+  },
+  {
+    "id": "lilian-weng",
+    "name": "Lilian Weng",
+    "kind": "rss",
+    "url": "https://lilianweng.github.io/index.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "lilianweng.github.io"
+    ]
+  },
+  {
+    "id": "jay-alammar",
+    "name": "Jay Alammar",
+    "kind": "rss",
+    "url": "https://jalammar.github.io/feed.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "jalammar.github.io"
+    ]
+  },
+  {
+    "id": "evjang",
+    "name": "Eric Jang",
+    "kind": "rss",
+    "url": "https://evjang.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "evjang.com"
+    ]
+  },
+  {
+    "id": "inference-vc",
+    "name": "inFERENCe",
+    "kind": "rss",
+    "url": "https://www.inference.vc/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.inference.vc"
+    ]
+  },
+  {
+    "id": "bair",
+    "name": "Berkeley AI Research",
+    "kind": "rss",
+    "url": "https://bair.berkeley.edu/blog/feed.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究机构",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "bair.berkeley.edu"
+    ]
+  },
+  {
+    "id": "cmu-ml",
+    "name": "CMU Machine Learning Blog",
+    "kind": "rss",
+    "url": "https://blog.ml.cmu.edu/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究机构",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "blog.ml.cmu.edu"
+    ]
+  },
+  {
+    "id": "mit-ai-news",
+    "name": "MIT News AI",
+    "kind": "rss",
+    "url": "https://news.mit.edu/rss/topic/artificial-intelligence2",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究机构",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "news.mit.edu"
+    ]
+  },
+  {
+    "id": "google-research",
+    "name": "Google Research",
+    "kind": "rss",
+    "url": "https://research.google/blog/rss/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "research.google"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "google-ai-blog",
+    "name": "Google AI Blog",
+    "kind": "rss",
+    "url": "https://blog.google/technology/ai/rss/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "blog.google"
+    ]
+  },
+  {
+    "id": "huggingface-blog",
+    "name": "Hugging Face Blog",
+    "kind": "rss",
+    "url": "https://huggingface.co/blog/feed.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "huggingface.co"
+    ]
+  },
+  {
+    "id": "aws-ml-blog",
+    "name": "AWS Machine Learning Blog",
+    "kind": "rss",
+    "url": "https://aws.amazon.com/blogs/machine-learning/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "aws.amazon.com"
+    ]
+  },
+  {
+    "id": "microsoft-research",
+    "name": "Microsoft Research",
+    "kind": "rss",
+    "url": "https://www.microsoft.com/en-us/research/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.microsoft.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "amazon-science",
+    "name": "Amazon Science",
+    "kind": "rss",
+    "url": "https://www.amazon.science/index.rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.amazon.science"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "answer-ai",
+    "name": "Answer.AI",
+    "kind": "rss",
+    "url": "https://www.answer.ai/index.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.answer.ai"
+    ]
+  },
+  {
+    "id": "qwen-blog",
+    "name": "Qwen Blog",
+    "kind": "rss",
+    "url": "https://qwenlm.github.io/blog/index.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "qwenlm.github.io"
+    ]
+  },
+  {
+    "id": "laion",
+    "name": "LAION Blog",
+    "kind": "rss",
+    "url": "https://laion.ai/blog/rss.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究机构",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "laion.ai"
+    ]
+  },
+  {
+    "id": "allenai",
+    "name": "Allen Institute for AI",
+    "kind": "rss",
+    "url": "https://allenai.org/rss.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究机构",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "allenai.org"
+    ]
+  },
+  {
+    "id": "far-ai",
+    "name": "FAR.AI",
+    "kind": "rss",
+    "url": "https://www.far.ai/blog/rss.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究机构",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.far.ai"
+    ]
+  },
+  {
+    "id": "apple-ml",
+    "name": "Apple Machine Learning Research",
+    "kind": "rss",
+    "url": "https://machinelearning.apple.com/rss.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "machinelearning.apple.com"
+    ]
+  },
+  {
+    "id": "two-minute-papers",
+    "name": "Two Minute Papers",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCbfYPyITQ-7l4upoX8nvctg",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "yannic-kilcher",
+    "name": "Yannic Kilcher",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCZHmQk67mSJgfCCTn7xBfew",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "ml-street-talk",
+    "name": "Machine Learning Street Talk",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCMLtBahI5DMrt0NPvDSoIRQ",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "ai-explained",
+    "name": "AI Explained",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCNJ1Ymd5yFuUPtn21xtRbbw",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "arxiv-insights",
+    "name": "Arxiv Insights",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCNIkB2IeJ-6AmZv7bQ1oBYg",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "ai-epiphany",
+    "name": "The AI Epiphany",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCj8shE7aIn4Yawwbo2FceCQ",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "ai-coffee-break",
+    "name": "AI Coffee Break",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCobqgqE4i5Kf7wrxRxhToQA",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "robert-miles",
+    "name": "Robert Miles AI Safety",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCLB7AzTwc6VFZrBsO2ucBMg",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "yt-huggingface",
+    "name": "Hugging Face YouTube",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCHlNU7kIZhRgSbhHvFoy72w",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "yt-anthropic",
+    "name": "Anthropic YouTube",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCrDwWp7EBBv4NwvScIpBDOA",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "yt-deepmind",
+    "name": "Google DeepMind YouTube",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCP7jMXSY2xbc3KCAE0MHQ-A",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "厂商",
+    "independence": "厂商或机构自述，核对测试条件",
+    "category": "厂商发布",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "practical-ai",
+    "name": "Practical AI",
+    "kind": "rss",
+    "url": "https://changelog.com/practicalai/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "changelog.com"
+    ]
+  },
+  {
+    "id": "eye-on-ai",
+    "name": "Eye On A.I.",
+    "kind": "rss",
+    "url": "https://aneyeonai.libsyn.com/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "eye-on.ai",
+      "www.eye-on.ai",
+      "aneyeonai.libsyn.com"
+    ]
+  },
+  {
+    "id": "twiml-podcast",
+    "name": "TWIML AI Podcast",
+    "kind": "rss",
+    "url": "https://twimlai.libsyn.com/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "twimlai.com",
+      "twimlai.libsyn.com"
+    ]
+  },
+  {
+    "id": "issues-anthropics-claude-code",
+    "name": "anthropics/claude-code 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/anthropics/claude-code/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-openai-codex",
+    "name": "openai/codex 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/openai/codex/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-google-gemini-gemini-cli",
+    "name": "google-gemini/gemini-cli 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/google-gemini/gemini-cli/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-aider-ai-aider",
+    "name": "Aider-AI/aider 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/Aider-AI/aider/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-cline-cline",
+    "name": "cline/cline 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/cline/cline/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-roocodeinc-roo-code",
+    "name": "RooCodeInc/Roo-Code 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/RooCodeInc/Roo-Code/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-openhands-openhands",
+    "name": "OpenHands/OpenHands 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/OpenHands/OpenHands/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-block-goose",
+    "name": "block/goose 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/block/goose/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-continuedev-continue",
+    "name": "continuedev/continue 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/continuedev/continue/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-anomalyco-opencode",
+    "name": "anomalyco/opencode 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/anomalyco/opencode/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-ollama-ollama",
+    "name": "ollama/ollama 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/ollama/ollama/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-vllm-project-vllm",
+    "name": "vllm-project/vllm 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/vllm-project/vllm/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-huggingface-transformers",
+    "name": "huggingface/transformers 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/huggingface/transformers/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "issues-langchain-ai-langchain",
+    "name": "langchain-ai/langchain 用户问题",
+    "kind": "issues",
+    "url": "https://api.github.com/repos/langchain-ai/langchain/issues?state=all&sort=created&direction=desc&per_page=100",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实"
+  },
+  {
+    "id": "openai-developer",
+    "name": "OpenAI 开发者社区",
+    "kind": "rss",
+    "url": "https://community.openai.com/latest.rss",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实",
+    "feedback_only": true
+  },
+  {
+    "id": "google-ai-dev",
+    "name": "Google AI 开发者论坛",
+    "kind": "rss",
+    "url": "https://discuss.ai.google.dev/latest.rss",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实",
+    "feedback_only": true
+  },
+  {
+    "id": "cursor-forum",
+    "name": "Cursor 社区论坛",
+    "kind": "rss",
+    "url": "https://forum.cursor.com/latest.rss",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实",
+    "feedback_only": true
+  },
+  {
+    "id": "huggingface-forum",
+    "name": "Hugging Face 社区论坛",
+    "kind": "rss",
+    "url": "https://discuss.huggingface.co/latest.rss",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实",
+    "feedback_only": true
+  },
+  {
+    "id": "langchain-forum",
+    "name": "LangChain 社区论坛",
+    "kind": "rss",
+    "url": "https://forum.langchain.com/latest.rss",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实",
+    "feedback_only": true
+  },
+  {
+    "id": "linuxdo-ai",
+    "name": "Linux.do 人工智能讨论",
+    "kind": "rss",
+    "url": "https://linux.do/c/develop/4.rss",
+    "enabled": true,
+    "first_hours": 24,
+    "read_articles": false,
+    "role": "社区讨论",
+    "category": "实测与争议",
+    "interval": 12,
+    "benchmark": "",
+    "hosts": [],
+    "independence": "用户反馈，未经独立核实",
+    "ai_only": true,
+    "feedback_only": true
+  },
+  {
+    "id": "sv101",
+    "name": "硅谷101",
+    "kind": "rss",
+    "url": "https://feeds.fireside.fm/sv101/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "sv101.fireside.fm"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "crossing",
+    "name": "十字路口 Crossing",
+    "kind": "rss",
+    "url": "https://feed.xyzfm.space/68fyjknth9hj",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.xiaoyuzhoufm.com",
+      "feed.xyzfm.space"
+    ]
+  },
+  {
+    "id": "hardhacker",
+    "name": "硬地骇客",
+    "kind": "rss",
+    "url": "https://feed.xyzfm.space/ypn9dydpbxpc",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.xiaoyuzhoufm.com",
+      "feed.xyzfm.space"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "late-talk",
+    "name": "晚点聊 LateTalk",
+    "kind": "rss",
+    "url": "https://feeds.fireside.fm/latetalk/rss",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "latetalk.fireside.fm"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "kexue",
+    "name": "科学空间 苏剑林",
+    "kind": "rss",
+    "url": "https://spaces.ac.cn/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "spaces.ac.cn",
+      "kexue.fm"
+    ]
+  },
+  {
+    "id": "baoyu",
+    "name": "宝玉的分享",
+    "kind": "rss",
+    "url": "https://baoyu.io/feed.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "baoyu.io",
+      "www.baoyu.io"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "leiphone-ai",
+    "name": "雷峰网 AI",
+    "kind": "rss",
+    "url": "https://www.leiphone.com/feed/categoryRss/name/ai",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.leiphone.com",
+      "m.leiphone.com"
+    ]
+  },
+  {
+    "id": "chinai",
+    "name": "ChinAI",
+    "kind": "rss",
+    "url": "https://chinai.substack.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究通讯",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "chinai.substack.com"
+    ]
+  },
+  {
+    "id": "nopriors",
+    "name": "No Priors",
+    "kind": "rss",
+    "url": "https://feeds.megaphone.fm/nopriors",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com",
+      "nopriors.com",
+      "feeds.megaphone.fm"
+    ]
+  },
+  {
+    "id": "cognitive-revolution",
+    "name": "The Cognitive Revolution",
+    "kind": "rss",
+    "url": "https://feeds.megaphone.fm/RINTP3108857801",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.cognitiverevolution.ai",
+      "cognitiverevolution.ai",
+      "feeds.megaphone.fm"
+    ]
+  },
+  {
+    "id": "training-data",
+    "name": "Training Data — Sequoia",
+    "kind": "rss",
+    "url": "https://feeds.megaphone.fm/trainingdata",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.sequoiacap.com",
+      "feeds.megaphone.fm"
+    ]
+  },
+  {
+    "id": "acquired",
+    "name": "Acquired",
+    "kind": "rss",
+    "url": "https://feeds.transistor.fm/acquired",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.acquired.fm",
+      "acquired.fm",
+      "share.transistor.fm"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "karpathy-blog",
+    "name": "Andrej Karpathy",
+    "kind": "rss",
+    "url": "https://karpathy.bearblog.dev/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "karpathy.bearblog.dev"
+    ]
+  },
+  {
+    "id": "hamel",
+    "name": "Hamel Husain",
+    "kind": "rss",
+    "url": "https://hamel.dev/index.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "hamel.dev"
+    ]
+  },
+  {
+    "id": "vicki-boykis",
+    "name": "Vicki Boykis",
+    "kind": "rss",
+    "url": "https://vickiboykis.com/index.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "vickiboykis.com"
+    ]
+  },
+  {
+    "id": "fastai",
+    "name": "fast.ai",
+    "kind": "rss",
+    "url": "https://www.fast.ai/index.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "研究机构",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.fast.ai"
+    ]
+  },
+  {
+    "id": "pragmatic-engineer",
+    "name": "The Pragmatic Engineer",
+    "kind": "rss",
+    "url": "https://newsletter.pragmaticengineer.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "newsletter.pragmaticengineer.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "semianalysis",
+    "name": "SemiAnalysis",
+    "kind": "rss",
+    "url": "https://newsletter.semianalysis.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "newsletter.semianalysis.com",
+      "semianalysis.com"
+    ]
+  },
+  {
+    "id": "stratechery",
+    "name": "Stratechery",
+    "kind": "rss",
+    "url": "https://stratechery.com/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "stratechery.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "andrew-chen",
+    "name": "Andrew Chen",
+    "kind": "rss",
+    "url": "https://andrewchen.com/feed/",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "andrewchen.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "transformer-news",
+    "name": "Transformer",
+    "kind": "rss",
+    "url": "https://www.transformernews.ai/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "二手媒体",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "商业信号",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.transformernews.ai"
+    ]
+  },
+  {
+    "id": "normal-tech",
+    "name": "Normal Technology",
+    "kind": "rss",
+    "url": "https://www.normaltech.ai/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.normaltech.ai"
+    ]
+  },
+  {
+    "id": "zvi",
+    "name": "Don’t Worry About the Vase",
+    "kind": "rss",
+    "url": "https://thezvi.substack.com/feed",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "thezvi.substack.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "dan-luu",
+    "name": "Dan Luu",
+    "kind": "rss",
+    "url": "https://danluu.com/atom.xml",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "评测研究",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "danluu.com"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "armin-ronacher",
+    "name": "Armin Ronacher",
+    "kind": "rss",
+    "url": "https://lucumr.pocoo.org/feed.atom",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "lucumr.pocoo.org"
+    ],
+    "ai_only": true
+  },
+  {
+    "id": "baoyu-youtube",
+    "name": "宝玉的技术分享 YouTube",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCDylRDXxp1luqmXDTDIpHhg",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "独立分析",
+    "independence": "回到原始出处，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "twiml-youtube",
+    "name": "TWIML YouTube",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC7kjWIK1H8tfmFlzZO-wHMw",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  },
+  {
+    "id": "cognitive-youtube",
+    "name": "Cognitive Revolution YouTube",
+    "kind": "rss",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCjNRVMBVI30Sak_p6HRWhIA",
+    "benchmark": "",
+    "enabled": true,
+    "interval": 12,
+    "role": "访谈媒体",
+    "independence": "区分嘉宾主张和实测，核对利益关系",
+    "category": "观点解读",
+    "read_articles": false,
+    "first_hours": 24,
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "video": true
+  }
+]
