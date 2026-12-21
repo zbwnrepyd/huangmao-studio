@@ -120,7 +120,7 @@ class Feishu:
     def setup(self, schema: dict[str, dict[str, int]]) -> None:
         """补建数据表及缺少的字段，保留现有结构和数据。"""
         for table, desired in schema.items():
-            if desired.get("编号") != 1 or not set(desired.values()) <= {1, 2, 7, 17}:
+            if desired.get("编号") != 1 or not set(desired.values()) <= {1, 2, 7, 15, 17}:
                 raise FeishuError(f"「{table}」的字段定义无效，主字段须为文本「编号」")
         existing = self.tables()
         for table, desired in schema.items():
@@ -183,7 +183,9 @@ class Feishu:
             values = {
                 name: value
                 for name, value in row.items()
-                if not name.startswith("_") and fields.get(name, {}).get("type") != 17
+                if not name.startswith("_")
+                and fields.get(name, {}).get("type") != 17
+                and (name != "阅读链接" or fields.get(name, {}).get("type") == 15)
             }
             if not values:
                 continue

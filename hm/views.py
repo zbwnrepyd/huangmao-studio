@@ -221,7 +221,7 @@ def _compact_specs(legacy=False):
     grid("信源库", "信源管理", "名称 启用 间隔小时 运行结果 最近检查 最近成功")
     if legacy:
         spec = specs["情报库"]["我的投稿"]
-        specs["情报库"]["我的投稿"] = (*spec[:3], " ".join(x for x in spec[3].split() if x not in {"研究对象", "内容性质"}))
+        specs["情报库"]["我的投稿"] = (*spec[:3], " ".join(x for x in spec[3].split() if x not in {"研究对象", "内容性质", "阅读链接"}))
     if not legacy:
         for name in (*KINDS, "我的投稿"):
             specs["情报库"].pop(name, None)
@@ -239,6 +239,28 @@ def _active_specs():
     shown = {"采集时间", "发布时间", "手机速读", "我的想法", "晚上聊", "筛选反馈", "研究对象", "内容性质"}
     specs["情报库"]["白天读报"] = (*spec[:3], " ".join(x for x in spec[3].split() if x not in shown) + " 情报分类")
     return specs
+
+
+def _mobile_properties(fields, spec):
+    """只在阅读链接可用时隐藏原始链接。"""
+    field, kind, value, hidden = spec
+    hidden = set(hidden.split()) | {"采集时间", "发布时间"}
+    if fields.get("阅读链接", {}).get("type") == 15:
+        hidden.add("原始链接")
+        hidden.discard("阅读链接")
+    return _properties(fields, field, kind, value, " ".join(hidden))
+
+
+def _reading_defaults(fields):
+    """接受旧默认及新增阅读链接后平台可能产生的两种列状态。"""
+    specs = (_compact_specs(legacy=True)["情报库"]["白天读报"],
+             _compact_specs()["情报库"]["白天读报"], _OLD_READING)
+    link = fields.get("阅读链接", {}).get("field_id")
+    for spec in specs:
+        prop = _properties(fields, *spec)
+        yield prop
+        if link and link not in prop["hidden_fields"]:
+            yield {**prop, "hidden_fields": [*prop["hidden_fields"], link]}
 
 
 def setup(api, compact=False) -> dict:
@@ -281,7 +303,8 @@ def setup(api, compact=False) -> dict:
                 if len(same_name) > 1:
                     report(table, name, "conflicts", "发现多个同名视图，请在飞书核对")
                     continue
-                desired = _properties(fields, *spec)
+                desired = (_mobile_properties(fields, spec) if table == "情报库" and name == "白天读报"
+                           else _properties(fields, *spec))
                 if compact and table == "信源库" and name == "信源管理":
                     shown = {"名称", "启用", "间隔小时", "运行结果", "最近检查", "最近成功"}
                     desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in shown and not f.get("is_primary")]
@@ -317,15 +340,8 @@ def setup(api, compact=False) -> dict:
                     if _strict_matches(read_back, name, old):
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
-                if compact and same_name and table == "情报库" and name == "白天读报":
-                    previous_compact = _properties(fields, *_compact_specs(legacy=True)[table][name])
-                    if _strict_matches(read_back, name, previous_compact):
-                        api._call("PATCH", view_path, {"property": desired})
-                        read_back = api._call("GET", view_path)["view"]
-                if same_name and name == "白天读报":
-                    previous = _properties(fields, *_OLD_READING)
-                    if desired != previous and _strict_matches(read_back, name, previous):
-                        phase = "隐藏阅读辅助列"
+                if same_name and table == "情报库" and name == "白天读报":
+                    if not _matches(read_back, name, desired) and any(_strict_matches(read_back, name, old) for old in _reading_defaults(fields)):
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
                 if same_name and table == "选题库" and "总分" in fields:
@@ -374,7 +390,7 @@ def setup(api, compact=False) -> dict:
     return {**totals, "details": details}
 
 
-def rollout(api, apply=False, *, reader_only=False):
+def rollout(api, apply=False, *, reader_only=False, mobile_only=False):
     """仅核验或补建上线所需视图；保留所有已有自定义设置。"""
     from .layout import FIELDS, NAMES
 
@@ -385,7 +401,9 @@ def rollout(api, apply=False, *, reader_only=False):
         "知识库": ("栏目管理",),
         "信源库": ("信源管理",),
     }
-    if reader_only:
+    if mobile_only:
+        targets = {"情报库": ("白天读报",)}
+    elif reader_only:
         targets = {"情报库": targets["情报库"]}
     show_sources = "名称 启用 间隔小时 运行结果 最近检查 最近成功".split()
     totals = Counter(verified=0, missing=0, conflicts=0, failed=0, created=0, updated=0)
@@ -409,7 +427,8 @@ def rollout(api, apply=False, *, reader_only=False):
                     if name == "白天读报" and "筛选反馈" not in fields:
                         totals["failed"] += 1
                         continue
-                    desired = _properties(fields, *compact[table][name])
+                    desired = (_mobile_properties(fields, compact[table][name]) if name == "白天读报"
+                               else _properties(fields, *compact[table][name]))
                     if table == "信源库":
                         desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in show_sources and not f.get("is_primary")]
                     if name == "晚上聊":
@@ -418,7 +437,7 @@ def rollout(api, apply=False, *, reader_only=False):
                         )
                         desired["filter_info"]["conjunction"] = "or"
                     if not same:
-                        if not apply:
+                        if not apply or mobile_only:
                             totals["missing"] += 1
                             statuses[name] = "缺失"
                             continue
@@ -430,8 +449,7 @@ def rollout(api, apply=False, *, reader_only=False):
                         view_path = path + "/views/" + quote(same[0]["view_id"], safe="")
                     read = api._call("GET", view_path)["view"]
                     if same and name == "白天读报":
-                        old = _properties(fields, *_compact_specs(legacy=True)["情报库"]["白天读报"])
-                        if _strict_matches(read, name, old) and apply:
+                        if apply and not _matches(read, name, desired) and any(_strict_matches(read, name, old) for old in _reading_defaults(fields)):
                             api._call("PATCH", view_path, {"property": desired})
                             totals["updated"] += 1
                             read = api._call("GET", view_path)["view"]

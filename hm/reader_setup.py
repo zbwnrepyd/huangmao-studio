@@ -1,11 +1,14 @@
 """升级现有读报。默认只读，不改飞书原稿、个人标记、采集设置或预算。"""
 
 import argparse
+import hashlib
 import json
+import re
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
 from . import digest, flash, intake, layout, reading, translation, views
-from .feishu import Feishu
+from .feishu import Feishu, FeishuError
 from .store import Store
 
 
@@ -73,16 +76,107 @@ def run(api, apply=False, *, probe=False):
     }
 
 
+
+def mobile(api, apply=False):
+    """只重排现有卡片，并在回读成功后迁移已有读报视图。"""
+    table = layout.NAMES["情报库"]
+    if table not in api.tables():
+        raise ValueError("缺少情报中心")
+    path = api._table_path(table)
+    fields = api._fields(path)
+    if fields.get("手机速读", {}).get("type") != 1:
+        raise ValueError("手机速读字段类型不符")
+    if "阅读链接" in fields and fields["阅读链接"].get("type") != 15:
+        raise ValueError("阅读链接字段类型不符")
+    db = Store(remote=layout.Remote(api))
+    rows = db.rows("情报库")
+    now = datetime.now(timezone.utc)
+    current = [r for r in rows if r.get("阅读中") is True]
+    old = [r for r in rows if r.get("阅读中") is not True and r.get("手机速读")
+           and r.get("采集方式") == "自动" and reading._public(r)
+           and (stamp := reading._collected(r)) and timedelta(0) <= now - stamp <= timedelta(days=7)]
+    old.sort(key=lambda r: reading._collected(r), reverse=True)
+    candidates = (current + old)[:500]
+    names = {s["id"]: s["name"] for s in intake.config()}
+    expected = {}
+    for row in candidates:
+        card = reading.mobile_card(row, names)
+        if card and not row.get("_blank"):
+            expected[row["编号"]] = (card, layout.public_link(row.get("原始链接")))
+    updated = 0
+    if apply:
+        if "阅读链接" not in fields:
+            api.setup({table: {"编号": 1, "阅读链接": 15}})
+        for key, (card, link) in expected.items():
+            row = db.require("情报库", key)
+            if row.get("手机速读") != card or row.get("阅读链接") != link:
+                # 即使卡片未变，也要触发链接投影；不回写任何其他字段。
+                db.changes.setdefault("情报库", {})[key] = {
+                    "编号": key, "_rid": row["_rid"], "手机速读": card}
+        updated = len(db.changes.get("情报库", {}))
+        db.max_writes = 500
+        db.save()
+    fresh = Store(remote=layout.Remote(api))
+    after = fresh.rows("情报库")
+    by_id = {r["编号"]: r for r in after}
+    verified = 0
+    cards_ok = True
+    for key, (card, link) in expected.items():
+        row = by_id.get(key, {})
+        match = row.get("手机速读") == card and (row.get("阅读链接") or None) == link
+        cards_ok = cards_ok and match
+        verified += int(match and link is not None)
+    # 附件可能包含每次读取都会变化的临时下载链接。
+    ignored = {"手机速读", "阅读链接", "附件"}
+    preserved = set(by_id) == {r["编号"] for r in rows} and all(key in by_id and
+                    {k: v for k, v in row.items() if k not in ignored} ==
+                    {k: v for k, v in by_id[key].items() if k not in ignored}
+                    for row in rows for key in (row["编号"],))
+    current_links_ok = all((by_id.get(r["编号"], {}).get("阅读链接") or None) == link
+                           for r in current if (link := layout.public_link(r.get("原始链接"))))
+    safe = cards_ok and preserved and current_links_ok
+    checks = views.rollout(api, apply=apply and safe, mobile_only=True)
+    coverage, total = reading.summary_coverage(fresh)
+    notes = reading._reading_notes(Path(__file__).resolve().parents[1] / "registry" / "reading-notes.json")
+    hits = successes = 0
+    for row in rows:
+        note = notes.get(row.get("原始链接"))
+        if not isinstance(note, dict) or not note.get("旧稿指纹"):
+            continue
+        normalized = (re.sub(r"\s+", "", str(row.get(k) or "")).replace("、", "，")
+                      for k in ("中文标题", "中文摘要"))
+        fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
+        if fingerprint != note["旧稿指纹"] or reading._reading_note(row) != note:
+            continue
+        hits += 1
+        card = by_id.get(row["编号"], {}).get("手机速读") or ""
+        successes += int(reading._spacing(note["标题"]) in card and reading._spacing(note["正文"]) in card)
+    corrected = sum(bool((note := reading._reading_note(r)) and
+                         reading._spacing(note["正文"]) in (r.get("手机速读") or ""))
+                    for r in after if r.get("阅读中") is True)
+    return {"处理量": len(expected), "实际更新": updated, "已核验链接数": verified,
+            "中文覆盖": {"有效": coverage, "总数": total}, "读报数": len(current),
+            "读报中已核原文校订": corrected, "旧稿命中数": hits, "旧稿成功数": successes,
+            "记录保留": preserved, "卡片回读通过": cards_ok, "读报链接通过": current_links_ok,
+            "视图回读": checks["verified"], "通过": safe and checks["verified"] == 1}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--mobile", action="store_true")
     args = parser.parse_args()
     try:
-        report = run(Feishu(), args.apply, probe=args.apply)
+        report = mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply)
     except Exception as exc:
-        print("读报升级中断", type(exc).__name__)
+        if args.mobile:
+            error = {"通过": False, "错误": type(exc).__name__}
+            if isinstance(exc, FeishuError) and (match := re.search(r"业务码 (\d+)", str(exc))):
+                error["业务码"] = int(match.group(1))
+            print("MOBILE", json.dumps(error, ensure_ascii=False))
+        else:
+            print("读报升级中断 " + type(exc).__name__)
         return 1
-    print("READER", json.dumps(report, ensure_ascii=False))
+    print("MOBILE" if args.mobile else "READER", json.dumps(report, ensure_ascii=False))
     return int(not report["通过"])
 
 

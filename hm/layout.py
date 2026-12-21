@@ -1,6 +1,9 @@
 """飞书物理布局。保留业务编号和命令，日常流程不访问封存表。"""
 
 import json
+import ipaddress
+import re
+from urllib.parse import urlsplit
 from pathlib import Path
 
 from .review import METRICS, PERIODS
@@ -18,7 +21,7 @@ NAMES = {
 }
 ARCHIVE = {t: "99 封存 · " + t for t in SCHEMA if t not in NAMES}
 FIELDS = {k: SCHEMA[k].copy() for k in NAMES}
-FIELDS["情报库"].update(附件=17, 原文摘要=1)
+FIELDS["情报库"].update(附件=17, 原文摘要=1, 阅读链接=15)
 # 每个稿件版本独立成行，避免多轮改稿挤占单个文本字段或覆盖旧稿。
 FIELDS["选题库"].update(SCHEMA["作品库"], 记录类型=1)
 FIELDS["发布记录"].update(SCHEMA["复盘"], 记录类型=1)
@@ -53,6 +56,32 @@ def snapshots(posts):
                     "观察期": period,
                     **values,
                 }
+
+
+def public_link(value):
+    """只投影完整的公开 HTTPS 地址，原始链接本身不做改写。"""
+    if not isinstance(value, str) or not value or re.search(r"[\s\x00-\x1f\x7f\\]", value):
+        return None
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+        if parts.scheme != "https" or not host or parts.username is not None or parts.password is not None:
+            return None
+        if parts.port not in (None, 443):
+            return None
+        try:
+            if not ipaddress.ip_address(host).is_global:
+                return None
+        except ValueError:
+            domain = host.encode("idna").decode("ascii").lower()
+            labels = domain.split(".")
+            if len(labels) < 2 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels):
+                return None
+            if labels[-1] in {"local", "localhost", "internal", "test", "example", "invalid"} or not re.fullmatch(r"[a-z][a-z0-9-]*", labels[-1]):
+                return None
+        return {"text": "查看原文", "link": value}
+    except (ValueError, UnicodeError):
+        return None
 
 
 class Remote:
@@ -107,6 +136,9 @@ class Remote:
         ]
 
     def _project(self, patch):
+        if "手机速读" in patch:
+            row = {**self.sources.get(patch.get("编号"), {}), **patch}
+            patch = {**patch, "阅读链接": public_link(row.get("原始链接"))}
         if "摘要" not in patch and "中文摘要" not in patch:
             return patch
         row = {**self.sources.get(patch["编号"], {}), **patch}

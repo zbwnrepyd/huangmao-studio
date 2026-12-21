@@ -337,3 +337,22 @@ class FeishuTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_reading_link_only_written_for_url_field():
+    with patch.dict(os.environ, ENV, clear=True):
+        api = Feishu()
+    api._table_ids = {'表': 'tbl'}
+    for kind in (None, 1, 15):
+        fields = [] if kind is None else [{'field_name': '阅读链接', 'type': kind}]
+        with patch.object(api, '_call', side_effect=[{'items': fields}, {}]) as request:
+            api.write('表', [{'编号': 'a', '阅读链接': {'text': '查看原文', 'link': 'https://news.com/'}}])
+            values = request.call_args_list[1].args[2]['records'][0]['fields']
+            assert ('阅读链接' in values) == (kind == 15)
+
+
+def test_setup_accepts_url_field():
+    with patch.dict(os.environ, ENV, clear=True):
+        api = Feishu()
+    with patch.object(api, '_call', side_effect=[{'items': []}, {'table_id': 'tbl'}]), patch('hm.feishu.time.sleep'):
+        api.setup({'表': {'编号': 1, '阅读链接': 15}})

@@ -134,3 +134,71 @@ def test_simplify_preserves_duplicates_and_unknown_view_settings():
     assert api.saved[base + '/custom']['property']['sort_info'] == {'unexpected': True}
     api.saved[base + '/duplicate'] = {'view_id': 'duplicate', 'view_name': name, 'view_type': 'grid', 'property': prop}
     assert views.simplify(api, apply=True)['各视图'][name] == '重名，保留'
+
+
+def test_mobile_default_and_migration_variants(monkeypatch):
+    monkeypatch.setitem(layout.FIELDS['情报库'], '阅读链接', 15)
+    for legacy in (False, True):
+        for auto_hidden in (False, True):
+            api = RolloutAPI()
+            views.rollout(api, apply=True)
+            path = next(p for p, v in api.saved.items() if v['view_name'] == '白天读报')
+            fields = api._fields('/' + layout.NAMES['情报库'])
+            old = views._properties(fields, *views._compact_specs(legacy=legacy)['情报库']['白天读报'])
+            if auto_hidden:
+                old['hidden_fields'].append('阅读链接')
+            api.saved[path]['property'] = old
+            api.mutations.clear()
+            report = views.rollout(api, apply=True, mobile_only=True)
+            assert report['updated'] == report['verified'] == 1
+            assert len(api.mutations) == 1 and api.mutations[0][1] == path
+            hidden = set(api.saved[path]['property']['hidden_fields'])
+            assert {'采集时间', '发布时间', '原始链接'} <= hidden
+            assert not hidden.intersection({'筛选反馈', '手机速读', '晚上聊', '我的想法', '同题来源', '研究对象', '内容性质', '阅读链接'})
+            api.mutations.clear()
+            assert views.rollout(api, apply=True, mobile_only=True)['verified'] == 1
+            assert not api.mutations
+
+
+def test_mobile_only_preserves_custom_and_never_creates(monkeypatch):
+    monkeypatch.setitem(layout.FIELDS['情报库'], '阅读链接', 15)
+    api = RolloutAPI()
+    assert views.rollout(api, apply=True, mobile_only=True)['missing'] == 1
+    assert not api.mutations
+    views.rollout(api, apply=True)
+    path = next(p for p, v in api.saved.items() if v['view_name'] == '白天读报')
+    fields = api._fields('/' + layout.NAMES['情报库'])
+    prop = views._properties(fields, *views._compact_specs()['情报库']['白天读报'])
+    prop['filter_info']['conditions'][0]['value'] = '[false]'
+    api.saved[path]['property'] = prop
+    api.mutations.clear()
+    assert views.rollout(api, apply=True, mobile_only=True)['conflicts'] == 1
+    assert not api.mutations and api.saved[path]['property'] == prop
+
+
+def test_mobile_keeps_original_without_usable_reading_link(monkeypatch):
+    for kind in (None, 1, 15):
+        if kind is None:
+            monkeypatch.delitem(layout.FIELDS['情报库'], '阅读链接', raising=False)
+        else:
+            monkeypatch.setitem(layout.FIELDS['情报库'], '阅读链接', kind)
+        api = RolloutAPI()
+        views.rollout(api, apply=True, reader_only=True)
+        path = next(p for p, v in api.saved.items() if v['view_name'] == '白天读报')
+        hidden = api.saved[path]['property']['hidden_fields']
+        assert ('原始链接' in hidden) == (kind == 15)
+
+
+def test_compact_setup_migrates_current_default_with_auto_hidden_link(monkeypatch):
+    monkeypatch.setitem(layout.FIELDS['情报库'], '阅读链接', 15)
+    api = RolloutAPI()
+    views.rollout(api, apply=True)
+    path = next(p for p, v in api.saved.items() if v['view_name'] == '白天读报')
+    fields = api._fields('/' + layout.NAMES['情报库'])
+    old = views._properties(fields, *views._compact_specs()['情报库']['白天读报'])
+    old['hidden_fields'].append('阅读链接')
+    api.saved[path]['property'] = old
+    views.setup(api, compact=True)
+    hidden = api.saved[path]['property']['hidden_fields']
+    assert '原始链接' in hidden and '阅读链接' not in hidden
+    assert '采集时间' in hidden and '发布时间' in hidden

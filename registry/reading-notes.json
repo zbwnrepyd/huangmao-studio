@@ -1,0 +1,70 @@
+{
+  "https://simonwillison.net/2026/Dec/19/datasette-io/": {
+    "信源编号": "simon-willison",
+    "旧稿指纹": "9fec198db95b5e9166ee2db6bc2373a85c0e05f7c03932ac167b193dc9c9ed93",
+    "标题": "Claude Code 把视频做成了图文教程",
+    "正文": "Simon Willison 先校对视频字幕，再让 Claude Code 挑出关键画面，插到对应的讲解旁边。他看过预览，确认后才发布。",
+    "原文出处": "https://simonwillison.net/2026/Dec/19/datasette-io/",
+    "视频出处": "https://datasette.io/videos/day-19-how-datasette-io-works?t=305"
+  },
+  "https://techcrunch.com/2026/12/20/in-india-astrology-apps-have-overtaken-dating-apps-with-a-boost-from-ai/": {
+    "信源编号": "tech-ai",
+    "标题": "印度占星应用下载量首超交友应用",
+    "正文": "市场数据公司 Sensor Tower 称，2026年前11个月印度占星应用下载超1.9亿次，超过交友应用的1.71亿次。两款 AI 占星应用贡献了第三季度该类下载增长的一半以上。",
+    "原文出处": "https://techcrunch.com/2026/12/20/in-india-astrology-apps-have-overtaken-dating-apps-with-a-boost-from-ai/"
+  },
+  "https://techcrunch.com/2026/12/20/dune-director-says-theres-no-ai-in-the-film/": {
+    "信源编号": "tech-ai",
+    "标题": "《沙丘3》导演称影片没有使用 AI",
+    "正文": "导演维伦纽瓦说，《沙丘3》使用了大量电脑生成的特效画面，但没有使用 AI。他认为 AI 可以作为人类创造力的工具，但取代人的创造力就有问题。",
+    "原文出处": "https://techcrunch.com/2026/12/20/dune-director-says-theres-no-ai-in-the-film/"
+  },
+  "https://techcrunch.com/2026/12/20/us-senate-passes-new-chip-export-controls/": {
+    "信源编号": "tech-ai",
+    "标题": "美国参议院通过芯片出口管制法案",
+    "正文": "美国参议院一致通过法案，拟限制向中国、伊朗等国出口先进 AI 芯片及芯片制造设备，并要求企业追踪先进芯片的位置。法案接下来将交众议院审议。",
+    "原文出处": "https://techcrunch.com/2026/12/20/us-senate-passes-new-chip-export-controls/"
+  },
+  "https://techcrunch.com/2026/12/20/timothee-chalamet-closes-snl-with-a-plea-for-ai-guardrails/": {
+    "信源编号": "tech-ai",
+    "标题": "查拉梅在节目结束时呼吁限制 AI 风险",
+    "正文": "演员提莫西·查拉梅在喜剧节目《周六夜现场》结束时，呼吁掌握 AI 的人设立安全约束。参议员舒默随后表示，参议院民主党将在新一届国会优先推动相关立法。",
+    "原文出处": "https://techcrunch.com/2026/12/20/timothee-chalamet-closes-snl-with-a-plea-for-ai-guardrails/"
+  },
+  "https://techcrunch.com/2026/12/20/a16zs-martin-casado-has-been-so-successful-in-ai-hes-building-his-own-westworld/": {
+    "信源编号": "tech-ai",
+    "标题": "投资人用游戏测试 AI 能否长期独立做事",
+    "正文": "卡萨多想看玩家下线后，游戏角色能否继续按计划生活。他说，这款游戏已能初步运行，但角色越久没人管，就越容易忘记原来的任务。",
+    "原文出处": "https://techcrunch.com/2026/12/20/a16zs-martin-casado-has-been-so-successful-in-ai-hes-building-his-own-westworld/"
+  },
+  "https://techcrunch.com/2026/12/19/faa-whistleblower-says-ai-rollout-is-leaving-air-traffic-controllers-confused-and-frustrated/": {
+    "信源编号": "tech-ai",
+    "标题": "美国空管员称 AI 建议多次与现场专家相反",
+    "正文": "美国空管员迈克尔·雷詹特向国会举报称，2026 年秋季 AI 工具 SMART 的建议多次与现场专家相反。他称工具部署仓促，让同事困惑并增加工作。",
+    "原文出处": "https://techcrunch.com/2026/12/19/faa-whistleblower-says-ai-rollout-is-leaving-air-traffic-controllers-confused-and-frustrated/"
+  },
+  "https://techcrunch.com/2026/12/19/is-anthropic-restricting-ai-research-for-safety-or-to-kneecap-its-competitors/": {
+    "信源编号": "tech-ai",
+    "标题": "Anthropic 拟限制新版模型用于预训练研究",
+    "正文": "Anthropic 联合创始人麦坎德利什称，下一版 Opus 将限制用于预训练研究，即构建大型语言模型的初始训练阶段。他表示被拦截的用户会收到提示，并可切换旧模型继续工作。",
+    "原文出处": "https://techcrunch.com/2026/12/19/is-anthropic-restricting-ai-research-for-safety-or-to-kneecap-its-competitors/"
+  },
+  "https://the-decoder.com/microsoft-ceo-satya-nadella-warns-ai-favors-cyberattackers-and-urges-labs-to-prioritize-defense/": {
+    "信源编号": "the-decoder",
+    "标题": "纳德拉建议让防守方优先使用 AI",
+    "正文": "微软首席执行官纳德拉认为，攻击者用 AI 找到漏洞后，防守方往往来不及修补。他建议安全团队提前使用新模型，并让企业按算力成本获得防御工具。",
+    "原文出处": "https://the-decoder.com/microsoft-ceo-satya-nadella-warns-ai-favors-cyberattackers-and-urges-labs-to-prioritize-defense/"
+  },
+  "https://the-decoder.com/openai-shows-the-ai-self-optimization-potential-anthropic-warned-about/": {
+    "信源编号": "the-decoder",
+    "标题": "OpenAI 称单芯片处理输入的速度提高了 14.2%",
+    "正文": "在 Etched 芯片上运行 Kimi K3 时，OpenAI 用模型改写了专家和 AI 一起优化过的代码。这里比的是每秒能处理多少输入，用户等回复的时间未必会缩短。",
+    "原文出处": "https://the-decoder.com/openai-shows-the-ai-self-optimization-potential-anthropic-warned-about/"
+  },
+  "https://the-decoder.com/meta-turns-your-muse-ai-chats-into-personalized-instagram-and-facebook-ads/": {
+    "信源编号": "the-decoder",
+    "标题": "Meta 会根据你和 AI 的聊天内容推荐广告",
+    "正文": "据 Meta，AI 助手 Muse 会从聊天中提炼兴趣，用来推荐内容和广告。已关联其他个人资料的新用户默认开启，可在设置中关闭。",
+    "原文出处": "https://the-decoder.com/meta-turns-your-muse-ai-chats-into-personalized-instagram-and-facebook-ads/"
+  }
+}

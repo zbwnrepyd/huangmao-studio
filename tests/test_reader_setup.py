@@ -48,3 +48,73 @@ def test_recent_only_for_new_sources_and_no_second_run_flood(monkeypatch):
         assert intake.collect(db, True, "claude-code") == []
         row, = db.rows("情报库")
         assert (row["标题"], row["研究对象"], row["内容性质"]) == ("Version 0", "产品", "动态")
+
+
+def test_mobile_updates_only_cards_and_checks_before_view(monkeypatch):
+    api, db = migrated()
+    fake = RolloutAPI()
+    views.rollout(fake, apply=True)
+    for name in ("_fields", "_table_path", "_call", "_pages"):
+        monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
+    monkeypatch.setattr(reader_setup.reading, "mobile_card", lambda row, names: "新卡片", raising=False)
+    db.put("情报库", "active", 标题="公开", 原始链接="https://example.com/a",
+           采集方式="自动", 阅读中=True, 晚上聊=True, 我的想法="保留", 手机速读="新卡片")
+    db.save()
+    writes = api.writes
+    reader_setup.mobile(api)
+    assert api.writes == writes
+    result = reader_setup.mobile(api, True)
+    assert result["通过"] and result["已核验链接数"] == 1
+    row = Store(remote=layout.Remote(api)).require("情报库", "active")
+    assert row["晚上聊"] and row["我的想法"] == "保留" and row["阅读中"]
+    assert row["阅读链接"] == {"text": "查看原文", "link": "https://example.com/a"}
+    writes = api.writes
+    reader_setup.mobile(api, True)
+    assert api.writes == writes
+
+
+def test_mobile_does_not_migrate_view_if_readback_fails(monkeypatch):
+    api, db = migrated()
+    fake = RolloutAPI()
+    views.rollout(fake, apply=True)
+    path = next(p for p, v in fake.saved.items() if v["view_name"] == "白天读报")
+    fake.saved[path]["property"] = views._properties(fake._fields('/' + layout.NAMES['情报库']),
+        *views._compact_specs(legacy=True)['情报库']['白天读报'])
+    fake.mutations.clear()
+    for name in ("_fields", "_table_path", "_call", "_pages"):
+        monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
+    monkeypatch.setattr(reader_setup.reading, "mobile_card", lambda row, names: "新卡片", raising=False)
+    db.put("情报库", "a", 标题="公开", 原始链接="https://example.com/a", 阅读中=True)
+    db.save()
+    monkeypatch.setattr(api, "write", lambda *args: None)
+    result = reader_setup.mobile(api, True)
+    assert not result["卡片回读通过"] and not fake.mutations
+
+
+def test_mobile_requires_all_current_links_before_view_migration(monkeypatch):
+    api, db = migrated()
+    fake = RolloutAPI()
+    views.rollout(fake, apply=True)
+    path = next(p for p, v in fake.saved.items() if v["view_name"] == "白天读报")
+    fake.saved[path]["property"] = views._properties(fake._fields('/' + layout.NAMES['情报库']),
+        *views._compact_specs(legacy=True)['情报库']['白天读报'])
+    fake.mutations.clear()
+    for name in ("_fields", "_table_path", "_call", "_pages"):
+        monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
+    monkeypatch.setattr(reader_setup.reading, "mobile_card", lambda row, names: "卡片")
+    for i in range(501):
+        db.put("情报库", str(i), 标题="公开", 原始链接="https://example.com/a",
+               阅读中=True, 我的想法="保留")
+    db.save()
+    read = api.read
+    count = [0]
+    def changing_attachment(table):
+        count[0] += 1
+        rows = read(table)
+        for row in rows:
+            row["附件"] = [{"tmp_url": str(count[0])}]
+        return rows
+    monkeypatch.setattr(api, "read", changing_attachment)
+    result = reader_setup.mobile(api, True)
+    assert result["实际更新"] == 500 and result["记录保留"]
+    assert not result["读报链接通过"] and not fake.mutations

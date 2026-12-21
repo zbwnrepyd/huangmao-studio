@@ -325,3 +325,35 @@ def test_budget_skips_unique_material_without_stopping(setup, capsys):
     assert send.call_count == 0
     assert "预算跳过 2" in capsys.readouterr().out
     assert db.require("情报库", rows[1]["编号"])["标题"] == rows[1]["标题"]
+
+
+def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
+    db, send = setup
+    # 多个完整句子应尽量装入请求，提示词不能挤占过多原文空间。
+    sentences = [f"Researchers evaluated system {i} on development tasks and reported results." for i in range(100)]
+    flash.run(db, fresh(db))
+    raw = send.call_args.args[1]
+    request = json.loads(raw)
+    prompt = request["messages"][0]["content"]
+    for instruction in ("建议约20字", "单看就知道发生了什么", "X与Y如何", "1至2句",
+                        "不重复标题", "需要的背景", "跟谁比、测的是哪一步", "数字保留适用范围",
+                        "自然中文", "必要术语", "证据不足不补造", "栏目名、节日名", "不写“为何重要”"):
+        assert instruction in prompt
+    assert len(raw) <= flash.MAX_BYTES
+    long_body, long_article = flash.payload(article(摘要=" ".join(sentences)))
+    assert len(long_body) <= flash.MAX_BYTES
+    assert len(long_article["片段"].encode()) >= 4500
+
+
+def test_fact_and_length_limits_remain_enforced():
+    article_data = {"标题": "Agent study", "片段": QUOTE}
+    valid = {"标题": "研究人员评测智能体", "摘要": "METR 在 42 个开发任务上评测智能体。", "摘录": [1]}
+    assert flash.validate(valid, article_data)["事实摘录"] == QUOTE
+    for change in (
+        {"摘要": "METR 在 43 个开发任务上评测智能体。"},
+        {"摘录": [2]},
+        {"摘要": "测" * 101 + "。"},
+        {"标题": "测" * 51},
+    ):
+        with pytest.raises(ValueError):
+            flash.validate({**valid, **change}, article_data)

@@ -182,3 +182,17 @@ def test_upgrade_without_archives_keeps_only_active_schema():
     assert not db.rows("运营快照")
     assert not db.rows("复盘")
     assert set(api.reads) <= layout.PHYSICAL.keys()
+
+
+def test_mobile_reading_link_projection():
+    remote = layout.Remote(None)
+    remote.sources['a'] = {'原始链接': 'https://news.ycombinator.com/item?id=123'}
+    assert remote._project({'编号': 'a', '手机速读': '摘要'})['阅读链接'] == {
+        'text': '查看原文', 'link': 'https://news.ycombinator.com/item?id=123'
+    }
+    assert '阅读链接' not in remote._project({'编号': 'a', '备注': '私密'})
+    assert remote._project({'编号': 'a', '手机速读': '新', '原始链接': 'http://example.com'})['阅读链接'] is None
+    for url in ('https://localhost/a', 'https://127.0.0.1/a', 'https://user:pass@news.com/',
+                'https://news.com/\n私密', 'https://internal.local/', 'https://news.com:8080/'):
+        assert layout.public_link(url) is None
+    assert layout.FIELDS['情报库']['阅读链接'] == 15

@@ -2,7 +2,13 @@ name: 读报与信源升级核验
 on:
   push:
     branches: [main]
-    paths: ['hm/reader_setup.py']
+    paths:
+      - 'hm/reading.py'
+      - 'hm/reader_setup.py'
+      - 'hm/layout.py'
+      - 'hm/views.py'
+      - 'registry/reading-notes.json'
+      - '.github/workflows/reader-setup.yml'
   workflow_dispatch:
     inputs:
       apply:
@@ -16,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[reader-setup]'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[reader-setup]') || contains(github.event.head_commit.message, '[mobile-reader]'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -33,8 +39,11 @@ jobs:
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
           APPLY: ${{ github.event_name == 'push' || inputs.apply }}
+          MOBILE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[mobile-reader]') }}
         run: |
-          if [ "$APPLY" = true ]; then
+          if [ "$MOBILE" = true ]; then
+            python -m hm.reader_setup --mobile --apply
+          elif [ "$APPLY" = true ]; then
             python -m hm.reader_setup --apply
           else
             python -m hm.reader_setup

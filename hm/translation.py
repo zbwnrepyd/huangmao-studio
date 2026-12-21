@@ -148,6 +148,7 @@ def refresh_pending(db):
 
 def candidates(db, featured=()):
     """优先本次新增；空闲时再处理七天内且与公开新抓内容完全一致的旧行。"""
+    from . import reading
     now = _time(intake.now())
     if not now:
         return []
@@ -155,6 +156,8 @@ def candidates(db, featured=()):
     for row in getattr(db, "_translation_collected", ()):
         current = db.get("情报库", row["编号"])
         if not matches(current, row):
+            continue
+        if reading._reading_note(current) and reading._public(current):
             continue
         if row["_old"]:
             stamp = _time(current.get("采集时间") or current.get("发布时间"))

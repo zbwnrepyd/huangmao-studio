@@ -25,8 +25,8 @@ def test_rolling_window_and_latest_representative(monkeypatch):
     assert reading.refresh(db) == 2
     assert db.get("情报库", "new")["阅读中"]
     assert not db.get("情报库", "old")["阅读中"]
-    assert "采集时间" in db.get("情报库", "new")["手机速读"]
-    assert "发布时间" in db.get("情报库", "new")["手机速读"]
+    assert "12月18日 19:00 收录" in db.get("情报库", "new")["手机速读"]
+    assert "2020年1月1日 发布" in db.get("情报库", "new")["手机速读"]
     assert "old" in db.get("情报库", "new")["同题来源"]
     assert db.get("情报库", "expired")["手机速读"] == "保留"
     assert not db.get("情报库", "expired")["阅读中"]
@@ -159,11 +159,11 @@ def test_manual_placeholder_time_privacy_and_old_note(monkeypatch):
     assert not db.changes
     assert reading.refresh(db) == 2
     card = db.require("情报库", "manual")["手机速读"]
-    assert "人工投稿" in card and "12-18 19:30" in card and "发布时间：未披露" in card
+    assert "人工投稿" in card and "12月18日 19:30 收录" in card and "发布时间未披露" in card
     assert all(s not in card for s in ("私人标题", "私人备注", "私人附件"))
     card = db.require("情报库", "public")["手机速读"]
     assert "Original English title" in card and "待译 · 原文片段" in card
-    assert "12-18 19:00" in card
+    assert "12月18日 19:00 收录" in card
     assert db.require("情报库", "oldnote")["笔记待聊"]
     db.save()
     reading.refresh(db)

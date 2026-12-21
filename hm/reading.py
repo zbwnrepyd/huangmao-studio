@@ -1,7 +1,11 @@
 """飞书阅读页和晚间接续。人工想法不进入摘要请求或自动评分。"""
 
+import json
+import hashlib
 import re
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
 
 from . import editor, intake, intel, digest
 from .store import uid
@@ -17,13 +21,115 @@ def flagged(row):
     )
 
 
+def _spacing(text):
+    # 不改写网址；中英文之间加空格，数字和单位保持原样。
+    def space(part):
+        part = re.sub(r"([\u4e00-\u9fff])([A-Za-z])", r"\1 \2", part)
+        part = re.sub(r"([A-Za-z])([\u4e00-\u9fff])", r"\1 \2", part)
+        return re.sub(r"([A-Za-z][A-Za-z0-9.-]*\d)([\u4e00-\u9fff])", r"\1 \2", part)
+    return "".join(part if part.startswith(("http://", "https://")) else space(part)
+                   for part in re.split(r"(https?://\S+)", str(text or "")))
+
+
+def _summary(row):
+    raw = str(row.get("摘要") or "").strip()
+    translated = str(row.get("中文摘要") or "").strip()
+    if digest.chinese(translated):
+        result = translated
+        caution = digest.caution(raw) if not row.get("跑分编号") else ""
+        return "\n".join(filter(None, (result, caution)))
+    if not raw:
+        return digest.caution(raw)
+    if digest.chinese(raw) and len(re.findall(r"[\u4e00-\u9fff]", raw)) >= len(re.findall(r"[A-Za-z]", raw)):
+        parts = [p.strip() for p in re.split(r"(?<=[。！？])", raw) if p.strip()]
+        return "".join(parts[:2] + [p for p in parts[2:] if re.search(
+            r"局限|限制|不能|不可|不代表|不等于|尚未|未能|待核实|受.{0,20}影响|仅|条件|比较前", p)])
+    sentences = list(digest.sentences(" ".join(raw.split())))
+    return "待译 · 原文片段：" + sentences[0] if sentences and len(sentences[0]) <= 180 else "待译 · 请查看原文。"
+
+
+def _card_time(row):
+    published = _time(row.get("发布时间"))
+    collected = _time(row.get("采集时间"))
+    tz = timezone(timedelta(hours=8))
+    cross_year = published and collected and published.astimezone(tz).year != collected.astimezone(tz).year
+    def date(stamp):
+        local = stamp.astimezone(tz)
+        year = f"{local.year}年" if cross_year else ""
+        return f"{year}{local.month}月{local.day}日"
+    def clock(stamp, value):
+        # 纯日期没有可信的时分。
+        return "" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(value or "")) else stamp.astimezone(tz).strftime(" %H:%M")
+    pub = date(published) + clock(published, row.get("发布时间")) + " 发布" if published else "发布时间未披露"
+    if collected:
+        same_day = published and date(published) == date(collected) and published.astimezone(tz).year == collected.astimezone(tz).year
+        col = ("" if same_day else date(collected)) + clock(collected, row.get("采集时间")) + " 收录"
+        col = col.strip()
+    else:
+        col = "收录时间未披露"
+    return f"{pub} · {col}（北京时间）"
+
+
 def _card(row, names):
-    day = " · ".join(f"{label}：{_format_time(row.get(label))}" for label in ("采集时间", "发布时间"))
-    role = "厂商自述" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
     source = names.get(row.get("信源编号"), row.get("信源编号", ""))
-    origin = " · ".join(s for s in (source, role, day) if s)
+    role = "厂商自报" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
+    if role == "独立解读" and (row.get("信源角色") == "独立观点" or source.endswith(" 独立观点")):
+        role = "独立观点"
+    if role and source.endswith(" " + role):
+        source = source[:-(len(role) + 1)]
+    origin = " · ".join(dict.fromkeys(s for s in (source, role) if s))
     title = row.get("中文标题") if digest.chinese(row.get("中文标题")) else row.get("标题", "")
-    return "\n".join([title, origin, digest.display(row)])
+    summary = _summary(row)
+    note = _reading_note(row)
+    if note:
+        title, summary = note["标题"], note["正文"]
+    return "\n\n".join(filter(None, (_spacing(title), _spacing(summary),
+                                    "\n".join(filter(None, (_spacing(origin), _card_time(row)))))))
+
+
+@lru_cache(maxsize=8)
+def _reading_notes(path):
+    try:
+        notes = json.loads(path.read_text(encoding="utf-8"))
+        return notes if isinstance(notes, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _reading_note(row):
+    # 只处理未编译或明确标为机器摘录的内容，保留人工编译结果。
+    status = row.get("摘要状态") or ""
+    empty = not digest.chinese(row.get("中文标题")) and not digest.chinese(row.get("中文摘要"))
+    if row.get("采集方式") != "自动":
+        return None
+    path = Path(__file__).resolve().parents[1] / "registry" / "reading-notes.json"
+    note = _reading_notes(path).get(row.get("原始链接"))
+    if (not isinstance(note, dict) or note.get("信源编号") != row.get("信源编号")
+            or not all(isinstance(note.get(k), str) and note[k] for k in ("标题", "正文"))):
+        return None
+    normalized = (re.sub(r"\s+", "", str(row.get(k) or "")).replace("、", "，")
+                  for k in ("中文标题", "中文摘要"))
+    fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
+    failed = (empty and not row.get("事实摘录") and status in (
+        "中文或证据校验未通过，原文已保留", "仅据来源片段整理，完整上下文请查看原文。"))
+    if (status == "机器摘录，待核实" or (empty and status in ("", "待补中文摘要"))
+            or failed
+            or (status == "本地编译，待核实" and note.get("旧稿指纹")
+                and fingerprint == note["旧稿指纹"])):
+        return note
+    return None
+
+
+def mobile_card(row, names):
+    """安全重排一条既有记录；不能公开时返回空字符串。"""
+    if _manual_placeholder(row):
+        return f"人工投稿\n\n点开原记录查看。\n\n{_card_time(row)}"
+    if not row.get("标题") or not _public(row):
+        return ""
+    card = _card(row, names)
+    # 只保留系统生成的计数行，不复制旧卡中的任何其他内容。
+    lines = re.findall(r"(?m)^另有 \d+ 条相关记录，展开「同题来源」查看。$", str(row.get("手机速读") or ""))
+    return card + ("\n" + lines[-1] if lines else "")
 
 
 def _stamp(row):
@@ -111,7 +217,7 @@ def refresh(db, *, preview=False):
     selected.update(row["编号"] for row in manual)
     for row in manual:
         db.put("情报库", row["编号"], 阅读中=True, 同题来源="",
-               手机速读=f"人工投稿，点开原记录查看。\n采集时间：{_format_time(row.get('采集时间'))} · 发布时间：未披露")
+               手机速读=f"人工投稿\n\n点开原记录查看。\n\n{_card_time(row)}")
     for group in groups:
         for row in group:
             key = row["编号"]
@@ -153,7 +259,12 @@ def summary_coverage(db):
         return chinese >= 4 and (not native or chinese >= len(re.findall(r"[A-Za-z]", text)))
 
     rows = [r for r in db.rows("情报库") if r.get("阅读中") and r.get("采集方式") == "自动"]
-    count = sum(valid(r.get("中文摘要")) or valid(r.get("摘要"), native=True) for r in rows)
+    def has_correction(row):
+        note = _reading_note(row)
+        return bool(note and _public(row) and _spacing(note["正文"]) in str(row.get("手机速读") or ""))
+
+    count = sum(valid(r.get("中文摘要")) or valid(r.get("摘要"), native=True)
+                or has_correction(r) for r in rows)
     return count, len(rows)
 
 
