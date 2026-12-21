@@ -260,9 +260,12 @@ def _source_value(data, start, end):
             counts[sid][2] += 1
     recent_ids = {r["编号"] for r in recent}
     for group in intel.clusters(rows):
-        ids = {r.get("信源编号") or "未标注信源" for r in group}
-        if len(ids) == 1 and "未标注信源" not in ids and any(r["编号"] in recent_ids for r in group):
-            counts[next(iter(ids))][1] += 1
+        origins = {intel.origin(r) for r in group}
+        if len(origins) == 1 and "" not in origins and any(r["编号"] in recent_ids for r in group):
+            origin = next(iter(origins))
+            recent_sources = {r["信源编号"] for r in group if r["编号"] in recent_ids and r.get("信源编号")}
+            sid = origin if origin in recent_sources else sorted(recent_sources)[0]
+            counts[sid][1] += 1
     failures = []
     for sid, source in sources.items():
         checked = _beijing(source.get("最近检查"))
@@ -272,7 +275,7 @@ def _source_value(data, start, end):
     lines = [
         "## 信源效果", "",
         f"北京时间 {start.date()} 至 {(end - timedelta(days=1)).date()}，按采集时间统计新增情报；标记为当前仍勾选晚上聊或填写了想法的条数。",
-        "独有事件按现有情报的同题分组估算，含观察期外及日期不明的已有记录；仅在组内只出现一个已知信源时计数，不代表绝对独家。", "",
+        "独有事件按现有情报的同题分组估算，含观察期外及日期不明的已有记录；仅在组内只出现一个已知信源时计数，不代表绝对独家。同一信源的不同入口合并计一次，优先记在规范入口，否则记在有新增的入口；新增情报、标记及失败仍按实际采集入口统计。", "",
         "| 信源 | 新增情报 | 独有事件（近似） | 当前有标记或想法 | 最近一次检查失败 |",
         "| --- | ---: | ---: | ---: | --- |",
     ]

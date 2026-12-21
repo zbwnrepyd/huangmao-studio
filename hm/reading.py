@@ -153,6 +153,30 @@ def _stamp(row):
     return row.get("发布时间") or row.get("采集时间") or ""
 
 
+
+def _distinct_articles(rows, current=None):
+    """仅隐藏已确认的两个 Latent Space 入口指向同一原文。"""
+    seen = {}
+    result = []
+    def identity(row):
+        sid = row.get("信源编号")
+        if sid not in ("latent-main", "latent-blog") or row.get("跑分编号"):
+            return "", ""
+        return intel.article_key(row), sid
+    if current:
+        key, sid = identity(current)
+        if key:
+            seen.setdefault(key, set()).add(sid)
+    for row in rows:
+        key, sid = identity(row)
+        if key and any(other != sid for other in seen.get(key, ())):
+            continue
+        if key:
+            seen.setdefault(key, set()).add(sid)
+        result.append(row)
+    return result
+
+
 def _parallel(rows, names):
     # 原文并排保留，不拼写成媒体共识。排除备注、私有条目和查询参数。
     parts = []
@@ -242,13 +266,13 @@ def refresh(db, *, preview=False):
             if (not display_row.get("中文摘要") and not row.get("摘要状态")
                     and (not row.get("摘要", "").strip() or digest.display(display_row).startswith("待译"))):
                 values["摘要状态"] = digest.caution(row.get("摘要", "")) or "待补中文摘要"
-            others = [v for v in group if v["编号"] != key]
+            others = _distinct_articles((v for v in group if v["编号"] != key), row)
             values["同题来源"] = _parallel(others, names) if others else ""
             if others:
                 # 仅计不同信源及不同原文地址；计数不代表独立核实或共识。
                 sources, links = set(), set()
                 for v in group:
-                    sid, link = v.get("信源编号"), _public(v)["原始链接"]
+                    sid, link = intel.origin(v), intel.article_key(v)
                     if sid and sid not in sources and link not in links:
                         sources.add(sid)
                         links.add(link)
@@ -259,8 +283,8 @@ def refresh(db, *, preview=False):
                     peer_note = _reading_note(peer)
                     title = str((peer_note or {}).get("标题") or peer.get("中文标题") or peer.get("标题") or "").strip()
                     current_title = str(display_row.get("中文标题") or display_row.get("标题") or "").strip()
-                    if (peer.get("信源编号") != row.get("信源编号") and name
-                            and _public(peer)["原始链接"] != _public(row)["原始链接"]
+                    if (intel.origin(peer) != intel.origin(row) and name
+                            and intel.article_key(peer) != intel.article_key(row)
                             and title != current_title and digest.chinese(title) and len(title) <= 45
                             and not editor.PRIVATE.search(name + title)):
                         values["手机速读"] += f"\n{name}：{_spacing(title)}"
@@ -317,7 +341,7 @@ def evening(db):
     all_public = [r for r in db.rows("情报库") if r.get("标题") and _public(r)
                   and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"]
     names = {s["id"]: s["name"] for s in intake.config()}
-    peers = {r["编号"]: [v for v in group if v["编号"] != r["编号"]]
+    peers = {r["编号"]: _distinct_articles((v for v in group if v["编号"] != r["编号"]), r)
              for group in intel.clusters(all_public) for r in group}
     for r in rows:
         item = {

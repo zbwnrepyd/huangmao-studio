@@ -302,11 +302,15 @@ def source_rollout(api):
     public = [r for r in rows if reading._public(r) and r.get("标题") and
               r.get("筛选反馈") != "不相关" and r.get("状态") not in ("合并", "忽略") and
               (t := reading._collected(r)) and timedelta(0) <= datetime.now(timezone.utc) - t <= timedelta(hours=24)]
-    multi = sum(len({r.get("信源编号") for r in group if r.get("信源编号")}) >= 2
+    collected_sources = {r.get("信源编号") for r in rows if r.get("信源编号") and
+                         (t := reading._collected(r)) and
+                         timedelta(0) <= datetime.now(timezone.utc) - t <= timedelta(hours=24)}
+    multi = sum(len({intel.origin(r) for r in group if intel.origin(r)}) >= 2
                 for group in intel.clusters(public))
     verified = before <= ids and {s["id"] for s in new} <= saved_sources and links_ok and private_preserved and card_ok
     return {"新增信源": len(new), "成功": success, "失败源": failed, "失败类别": failure_types,
-            "有新增的源": sources_with_additions, "有效中文": coverage, "多源事件": multi,
+            "有新增的源": sources_with_additions, "过去24小时采集来源数": len(collected_sources),
+            "有效中文": coverage, "多源事件": multi,
             "启用信源": enabled_total, "新源总数": len(host_ids), "新源启用": enabled_new,
             "新源曾成功": successful_new, "需查看原文提示": sum(card_hint(r) for r in active),
             "同题来源组数": sum(bool(str(r.get("同题来源") or "").strip()) for r in active),

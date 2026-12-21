@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 from decimal import Decimal, InvalidOperation
 from . import events, screen, intel
 from datetime import datetime, timedelta, timezone
@@ -182,6 +183,16 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
         a = screen.enrich(a, source)
         key = uid("I", link)
         old = db.get("情报库", key)
+        # 这两个订阅会把同一篇文章分别写成带和不带尾斜线的链接。
+        # 只查对应的另一个历史编号，保留首条记录的链接和编号。
+        parts = urlsplit(link)
+        if sid in {"latent-main", "latent-blog"} and parts.hostname == "latent.space" and re.fullmatch(r"/p/[^/]+/?", parts.path):
+            alternate_path = parts.path[:-1] if parts.path.endswith("/") else parts.path + "/"
+            alternate = urlunsplit(parts._replace(path=alternate_path))
+            alt_key = uid("I", alternate)
+            alt_old = db.get("情报库", alt_key)
+            if alt_old and (alt_old.get("信源编号") in {"latent-main", "latent-blog"} or alt_old.get("采集方式") == "人工"):
+                continue  # 保留已有记录，包括人工内容及历史重复记录。
         if not old:
             db.put(
                 "情报库",

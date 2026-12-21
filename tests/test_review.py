@@ -168,3 +168,24 @@ class ReviewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_source_value_combines_origins_but_keeps_entry_counts():
+    from datetime import datetime, timezone
+    from hm.review import _source_value
+
+    start = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    end = datetime(2026, 6, 8, tzinfo=timezone.utc)
+    data = {
+        '信源库': [{'编号': 'latent-main', '名称': '主入口'}, {'编号': 'latent-blog', '名称': '博客入口',
+                  '最近检查': '2026-06-03T00:00:00Z', '运行结果': '采集失败 TimeoutError'}],
+        '情报库': [
+            {'编号': 'a', '标题': 'Same article', '信源编号': 'latent-main', '采集时间': '2026-06-02T00:00:00Z', '原始链接': 'https://latent.space/p/example'},
+            {'编号': 'b', '标题': 'Same article', '信源编号': 'latent-blog', '采集时间': '2026-06-03T00:00:00Z', '原始链接': 'https://latent.space/p/example/'},
+            {'编号': 'c', '标题': 'Another unrelated article', '信源编号': 'latent-blog', '采集时间': '2026-06-03T00:00:00Z', '原始链接': 'https://latent.space/p/another'},
+        ],
+    }
+    result = '\n'.join(_source_value(data, start, end))
+    assert '| 主入口 | 1 | 1 | 0 | — |' in result
+    assert '| 博客入口 | 2 | 1 | 0 | 是 |' in result
+    assert '不同入口合并计一次' in result

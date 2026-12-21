@@ -173,3 +173,20 @@ def test_source_rollout_retries_and_preserves_private(monkeypatch):
     assert row['事件编号'] and row['证据角色'] and row['情报分类']
     assert after.require('情报库', 'private')['我的想法'] == 'secret'
     assert reader_setup.source_rollout(api)['真实新增'] == 0
+
+
+def test_source_rollout_reports_origins_and_refreshes_without_new_sources(monkeypatch):
+    api, db = migrated()
+    fake = RolloutAPI()
+    monkeypatch.setattr(api, '_fields', lambda path: {'手机速读': {'type': 1}, '阅读链接': {'type': 15}}, raising=False)
+    monkeypatch.setattr(api, '_table_path', fake._table_path, raising=False)
+    monkeypatch.setattr(intake, 'config', lambda: [])
+    for key, sid, link in [('a', 'latent-main', 'https://latent.space/p/example'),
+                           ('b', 'latent-blog', 'https://latent.space/p/example/')]:
+        db.put('情报库', key, 标题='Same article', 原始链接=link, 信源编号=sid,
+               采集时间=intake.now(), 采集方式='自动', 我的想法='保留')
+    db.save()
+    result = reader_setup.source_rollout(api)
+    assert result['真实新增'] == 0 and result['过去24小时采集来源数'] == 2
+    assert result['多源事件'] == 0 and result['私人标记保留'] and result['卡片及数量通过']
+    assert result['读报'] == 1 and result['通过']
