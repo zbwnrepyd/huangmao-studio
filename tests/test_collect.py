@@ -11,6 +11,25 @@ def source(kind):
 
 
 class CollectTest(unittest.TestCase):
+    def test_models_use_configured_author_and_exclude_other_or_private_models(self):
+        s = {"kind": "models", "url": "https://huggingface.co/api/models?author=moonshotai", "role": "厂商"}
+        models = [{"id": "moonshotai/Kimi", "createdAt": "2026-01-01T00:00:00Z"},
+                  {"id": "other/Kimi", "createdAt": "2026-01-01T00:00:00Z"},
+                  {"id": "moonshotai/private", "private": True, "createdAt": "2026-01-01T00:00:00Z"}]
+        news = collect._index_news(json.dumps(models).encode(), s)
+        self.assertEqual([x["原始链接"] for x in news], ["https://huggingface.co/moonshotai/Kimi"])
+        for query in ("", "?author=one&author=two", "?author=a%2Fb"):
+            with self.assertRaises(ValueError):
+                collect._index_news(b"[]", {**s, "url": "https://huggingface.co/api/models" + query})
+
+    def test_release_filter_skips_prereleases_and_allows_empty_after_filter(self):
+        payload = b'''<feed><entry><title>candidate</title><link href="https://github.com/x/y/releases/tag/v1.2.0-rc1"/></entry><entry><title>stable</title><link href="https://github.com/x/y/releases/tag/v1.1.0"/></entry><entry><title>nightly</title><link href="https://github.com/x/y/releases/tag/v1.3.0-nightly.2"/></entry></feed>'''
+        s = {**source("rss"), "exclude_prereleases": True}
+        self.assertEqual([x["标题"] for x in collect._news(payload, s)], ["stable"])
+        only_pre = b'''<feed><entry><title>candidate</title><link href="https://github.com/x/y/releases/tag/v1.2.0-beta.1"/></entry></feed>'''
+        with patch.object(collect, "_download", return_value=only_pre):
+            self.assertEqual(collect.fetch(s), ([], []))
+
     def test_verified_uses_submission_identity_and_percentage(self):
         row = {
             "folder": "original",

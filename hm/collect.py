@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from http.client import HTTPException
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import yaml
@@ -386,6 +386,10 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
         link = _feed_link(entry, source["url"])
         if not title or not link or link in seen:
             continue
+        if source.get("exclude_prereleases"):
+            tag = unquote(urlsplit(link).path.rsplit("/", 1)[-1])
+            if re.search(r"(?:^|[-_.])(?:alpha|beta|rc|preview|nightly|dev|canary)(?:[-_.\d]|$)", tag, re.I):
+                continue
         summary = _feed_summary(entry)
         if (
             not summary
@@ -420,6 +424,12 @@ def _index_news(payload, source):
     entries = obj["hits"] if kind == "hn" else obj
     if not isinstance(entries, list):
         raise ValueError("索引格式已变")
+    owner = ""
+    if kind == "models":
+        authors = parse_qs(urlsplit(source["url"]).query).get("author", [])
+        if len(authors) != 1 or not re.fullmatch(r"[\w.-]+", authors[0]):
+            raise ValueError("模型信源应指定一个有效作者")
+        owner = authors[0]
     rows = []
     for x in entries:
         reference = ""
@@ -457,7 +467,6 @@ def _index_news(payload, source):
             stamp = x["publishedAt"]
         elif kind == "models":
             name = x.get("id", "")
-            owner = {"deepseek": "deepseek-ai", "qwen-hf": "Qwen"}[source["id"]]
             if (
                 x.get("private")
                 or not name.startswith(owner + "/")
@@ -509,6 +518,9 @@ def fetch(source: dict) -> tuple[list[dict], list[dict]]:
         source,
         read_articles=read_articles and source.get("read_articles", True),
     )
-    if not entries and kind == "rss":
+    if not entries and kind == "rss" and not (
+        source.get("exclude_prereleases")
+        and _news(payload, {**source, "exclude_prereleases": False})
+    ):
         raise ValueError("没有可解析的文章")
     return entries, []
