@@ -177,11 +177,6 @@ def _time(value):
         return None
 
 
-def _format_time(value):
-    stamp = _time(value)
-    return stamp.astimezone(timezone(timedelta(hours=8))).strftime("%m-%d %H:%M") if stamp else "未披露"
-
-
 def _collected(row):
     return _time(row.get("采集时间"))
 
@@ -249,6 +244,13 @@ def refresh(db, *, preview=False):
     return len(selected)
 
 
+def _shown_note(row):
+    note = _reading_note(row)
+    if note and _public(row) and _spacing(note["正文"]) in str(row.get("手机速读") or ""):
+        return note
+    return None
+
+
 def summary_coverage(db):
     """只统计当前阅读中的自动情报；不返回原文或其他字段。"""
     def valid(text, *, native=False):
@@ -259,12 +261,8 @@ def summary_coverage(db):
         return chinese >= 4 and (not native or chinese >= len(re.findall(r"[A-Za-z]", text)))
 
     rows = [r for r in db.rows("情报库") if r.get("阅读中") and r.get("采集方式") == "自动"]
-    def has_correction(row):
-        note = _reading_note(row)
-        return bool(note and _public(row) and _spacing(note["正文"]) in str(row.get("手机速读") or ""))
-
     count = sum(valid(r.get("中文摘要")) or valid(r.get("摘要"), native=True)
-                or has_correction(r) for r in rows)
+                or bool(_shown_note(r)) for r in rows)
     return count, len(rows)
 
 
@@ -293,6 +291,11 @@ def evening(db):
                 事实摘录=r.get("事实摘录", ""),
                 原始链接=r.get("原始链接", ""),
             )
+            note = _shown_note(r)
+            if note:
+                item.update(标题=_spacing(note["标题"]), 中文摘要=_spacing(note["正文"]))
+                if note.get("视频出处"):
+                    item["补充出处"] = note["视频出处"]
         result.append(item)
     return result
 

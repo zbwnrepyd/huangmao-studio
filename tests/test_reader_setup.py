@@ -118,3 +118,23 @@ def test_mobile_requires_all_current_links_before_view_migration(monkeypatch):
     result = reader_setup.mobile(api, True)
     assert result["实际更新"] == 500 and result["记录保留"]
     assert not result["读报链接通过"] and not fake.mutations
+
+
+def test_mobile_pending_reasons_match_coverage(monkeypatch):
+    api, db = migrated()
+    fake = RolloutAPI()
+    views.rollout(fake, apply=True)
+    for name in ("_fields", "_table_path", "_call", "_pages"):
+        monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
+    monkeypatch.setattr(reader_setup.reading, "mobile_card", lambda row, names: "卡片")
+    for key, fields in {
+        "empty": {},
+        "failed": {"摘要": "English text", "摘要状态": "中文或证据校验未通过，原文已保留"},
+        "other": {"摘要": "English text"},
+        "covered": {"中文摘要": "有效中文摘要"},
+    }.items():
+        db.put("情报库", key, 采集方式="自动", 阅读中=True, **fields)
+    db.save()
+    result = reader_setup.mobile(api)
+    assert result["仍待译"] == {"无正文": 1, "未通过校验": 1, "其他待译": 1}
+    assert sum(result["仍待译"].values()) == result["中文覆盖"]["总数"] - result["中文覆盖"]["有效"]

@@ -66,5 +66,65 @@
     "标题": "Meta 会根据你和 AI 的聊天内容推荐广告",
     "正文": "据 Meta，AI 助手 Muse 会从聊天中提炼兴趣，用来推荐内容和广告。已关联其他个人资料的新用户默认开启，可在设置中关闭。",
     "原文出处": "https://the-decoder.com/meta-turns-your-muse-ai-chats-into-personalized-instagram-and-facebook-ads/"
+  },
+  "https://the-decoder.com/nervous-lenders-are-reportedly-closing-the-door-on-five-year-loans-for-openai/": {
+    "信源编号": "the-decoder",
+    "标题": "贷款方希望 OpenAI 提前两年还钱",
+    "正文": "据《金融时报》报道，在新一轮融资谈判中，贷款方要求把通常五年的借款期限缩短到三年。双方还在谈判。",
+    "原文出处": "https://the-decoder.com/nervous-lenders-are-reportedly-closing-the-door-on-five-year-loans-for-openai/"
+  },
+  "https://the-decoder.com/tech-companies-are-using-terms-of-service-to-block-independent-ai-tests/": {
+    "信源编号": "the-decoder",
+    "标题": "做独立评测，还要先看服务条款",
+    "正文": "斯坦福研究人员查阅了多个行业的 30,003 份现行协议，发现其中 1,538 份含有可能妨碍第三方测试产品质量或安全性的条款。",
+    "原文出处": "https://the-decoder.com/tech-companies-are-using-terms-of-service-to-block-independent-ai-tests/"
+  },
+  "https://the-decoder.com/maybe-your-ai-setup-doesnt-need-a-whole-team-of-agents-after-all/": {
+    "信源编号": "the-decoder",
+    "标题": "多个 AI 分工，效果一定更好吗？",
+    "正文": "据 The Decoder 报道，在这项研究测试的任务中，一个经过优化的 AI 助手通常就能达到多个助手分工协作的效果，花费还更低。",
+    "原文出处": "https://the-decoder.com/maybe-your-ai-setup-doesnt-need-a-whole-team-of-agents-after-all/"
+  },
+  "https://the-decoder.com/neil-lawrence-says-ai-can-now-handle-almost-any-abstract-deductive-thinking-humans-have-done/": {
+    "信源编号": "the-decoder",
+    "标题": "剑桥教授谈 AI 推理能力的边界",
+    "正文": "剑桥大学教授尼尔·劳伦斯认为，机器已能完成人类过去做过的几乎所有抽象演绎推理。他也强调，理解他人和处理人际关系是另一种能力。",
+    "原文出处": "https://the-decoder.com/neil-lawrence-says-ai-can-now-handle-almost-any-abstract-deductive-thinking-humans-have-done/"
+  },
+  "https://the-decoder.com/openai-claims-its-internal-ai-model-has-cracked-another-major-unsolved-problem-in-mathematics/": {
+    "信源编号": "the-decoder",
+    "标题": "OpenAI 称内部模型给出了数学难题的证明草案",
+    "正文": "OpenAI 公布了针对千禧年难题之一 BSD 猜想弱形式的两版证明。文字版还没有经过同行评审，结论有待核实。",
+    "原文出处": "https://the-decoder.com/openai-claims-its-internal-ai-model-has-cracked-another-major-unsolved-problem-in-mathematics/"
+  },
+  "https://the-decoder.com/chinas-world-ai-cooperation-organization-officially-begins-operations-in-shanghai/": {
+    "信源编号": "the-decoder",
+    "标题": "世界人工智能合作组织在上海启动运作",
+    "正文": "12 月 19 日，约 300 名创始成员国代表参加首次理事会全体会议。中国表示，将帮助成员国训练和部署本国的大模型。",
+    "原文出处": "https://the-decoder.com/chinas-world-ai-cooperation-organization-officially-begins-operations-in-shanghai/"
+  },
+  "https://the-decoder.com/even-simple-ai-agents-outperform-complex-analysis-tools-at-detecting-software-logic-bugs/": {
+    "信源编号": "the-decoder",
+    "标题": "Anthropic 测试 AI 能否发现程序逻辑错误",
+    "正文": "在 Anthropic 的内部测试中，简单的 AI 助手比复杂的分析工具找出了更多逻辑错误。这类错误可能让程序给出错误结果，却不一定导致程序崩溃。",
+    "原文出处": "https://the-decoder.com/even-simple-ai-agents-outperform-complex-analysis-tools-at-detecting-software-logic-bugs/"
+  },
+  "https://simonwillison.net/2026/Dec/20/datasette-lite-web-component/": {
+    "信源编号": "simon-willison",
+    "标题": "复制一段代码，就能在网页上展示数据",
+    "正文": "Simon Willison 把数据浏览工具 Datasette Lite 做成了网页组件。站长在配置页面选好数据，把生成的代码粘贴到自己的网站，读者就能直接在浏览器里查数据。",
+    "原文出处": "https://simonwillison.net/2026/Dec/20/datasette-lite-web-component/"
+  },
+  "https://github.com/anomalyco/opencode/releases/tag/v2.6.6": {
+    "信源编号": "opencode",
+    "标题": "OpenCode 长对话里的图片可以连续翻看了",
+    "正文": "在 2.6.6 版的媒体面板里，向下滚动就能加载更多内容。往回翻时，已经看过的页面会从缓存里读取，不必反复点上一页或下一页。",
+    "原文出处": "https://github.com/anomalyco/opencode/releases/tag/v2.6.6"
+  },
+  "https://github.com/anomalyco/opencode/releases/tag/v2.6.5": {
+    "信源编号": "opencode",
+    "标题": "OpenCode 允许自己设置发送和换行键",
+    "正文": "在 2.6.5 版的快捷键设置里，你可以把回车键留给换行，把发送消息改成组合键。",
+    "原文出处": "https://github.com/anomalyco/opencode/releases/tag/v2.6.5"
   }
 }

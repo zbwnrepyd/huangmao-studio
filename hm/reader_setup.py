@@ -137,6 +137,26 @@ def mobile(api, apply=False):
     safe = cards_ok and preserved and current_links_ok
     checks = views.rollout(api, apply=apply and safe, mobile_only=True)
     coverage, total = reading.summary_coverage(fresh)
+    pending = {"无正文": 0, "未通过校验": 0, "其他待译": 0}
+    class OneRow:
+        def __init__(self, row):
+            self.row = row
+
+        def rows(self, name):
+            return [self.row]
+
+    for row in after:
+        if row.get("阅读中") is not True or row.get("采集方式") != "自动":
+            continue
+        if reading.summary_coverage(OneRow(row))[0]:
+            continue
+        if not str(row.get("摘要") or "").strip():
+            reason = "无正文"
+        elif "校验未通过" in str(row.get("摘要状态") or ""):
+            reason = "未通过校验"
+        else:
+            reason = "其他待译"
+        pending[reason] += 1
     notes = reading._reading_notes(Path(__file__).resolve().parents[1] / "registry" / "reading-notes.json")
     hits = successes = 0
     for row in rows:
@@ -155,7 +175,7 @@ def mobile(api, apply=False):
                          reading._spacing(note["正文"]) in (r.get("手机速读") or ""))
                     for r in after if r.get("阅读中") is True)
     return {"处理量": len(expected), "实际更新": updated, "已核验链接数": verified,
-            "中文覆盖": {"有效": coverage, "总数": total}, "读报数": len(current),
+            "中文覆盖": {"有效": coverage, "总数": total}, "仍待译": pending, "读报数": len(current),
             "读报中已核原文校订": corrected, "旧稿命中数": hits, "旧稿成功数": successes,
             "记录保留": preserved, "卡片回读通过": cards_ok, "读报链接通过": current_links_ok,
             "视图回读": checks["verified"], "通过": safe and checks["verified"] == 1}

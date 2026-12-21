@@ -184,3 +184,26 @@ def test_translation_candidates_skip_verified_notes(monkeypatch):
     db.data["情报库"]["x"]["原始链接"] = url + "other"
     db._translation_collected[0]["原始链接"] = url + "other"
     assert len(translation.candidates(db)) == 1
+
+
+def test_evening_uses_displayed_verified_note_without_mutation():
+    url = "https://simonwillison.net/2026/Dec/19/datasette-io/"
+    row = article(原始链接=url, 信源编号="simon-willison", 摘要状态="机器摘录，待核实",
+                  中文标题="原始标题", 中文摘要="原始摘要", 事实摘录="公开原文证据", 晚上聊=True)
+    row["手机速读"] = reading.mobile_card(row, {})
+    db = Store()
+    db.put("情报库", "x", **row)
+    db.save()
+    before = db.get("情报库", "x").copy()
+    item, = reading.evening(db)
+    assert item["标题"] == "Claude Code 把视频做成了图文教程"
+    assert "确认后才发布" in item["中文摘要"]
+    assert item["补充出处"] == "https://datasette.io/videos/day-19-how-datasette-io-works?t=305"
+    assert item["原始链接"] == url and item["事实摘录"] == "公开原文证据"
+    assert db.get("情报库", "x") == before and not db.changes
+    db.put("情报库", "x", 手机速读="旧卡")
+    assert reading.evening(db)[0]["中文摘要"] == "原始摘要"
+    assert "补充出处" not in reading.evening(db)[0]
+    db.put("情报库", "x", 手机速读=row["手机速读"], 我的想法="保密：内部资料")
+    assert "内部资料" not in json.dumps(reading.evening(db), ensure_ascii=False)
+    assert "补充出处" not in reading.evening(db)[0]
