@@ -11,6 +11,19 @@ def source(kind):
 
 
 class CollectTest(unittest.TestCase):
+    def test_latest_github_release_uses_stable_release_metadata(self):
+        s = {"kind": "github_release", "url": "https://api.github.com/repos/openai/codex/releases/latest", "benchmark": ""}
+        release = {"tag_name": "v1.0", "name": "Codex 1.0", "html_url": "https://github.com/openai/codex/releases/tag/v1.0", "published_at": "2026-01-01T00:00:00Z", "draft": False, "prerelease": False, "body": "Release notes"}
+        with patch.object(collect, "_download", return_value=json.dumps(release).encode()):
+            news, scores = collect.fetch(s)
+        self.assertEqual(scores, [])
+        self.assertEqual(news[0]["标题"], "Codex 1.0")
+        self.assertEqual(news[0]["原始链接"], release["html_url"])
+        for invalid in ({"prerelease": True}, {"draft": True}, {"html_url": "https://example.com/release"}):
+            with patch.object(collect, "_download", return_value=json.dumps({**release, **invalid}).encode()):
+                with self.assertRaises(ValueError):
+                    collect.fetch(s)
+
     def test_models_use_configured_author_and_exclude_other_or_private_models(self):
         s = {"kind": "models", "url": "https://huggingface.co/api/models?author=moonshotai", "role": "厂商"}
         models = [{"id": "moonshotai/Kimi", "createdAt": "2026-01-01T00:00:00Z"},

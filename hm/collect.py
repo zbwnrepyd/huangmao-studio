@@ -500,6 +500,20 @@ def _index_news(payload, source):
 def fetch(source: dict) -> tuple[list[dict], list[dict]]:
     """接收版本库内可信配置的信源，返回（新闻条目，跑分条目）。"""
     kind = source["kind"]
+    if kind == "github_release":
+        release = json.loads(_download(source["url"]))
+        tag = release.get("tag_name")
+        link = release.get("html_url", "")
+        published = _date_time(release.get("published_at") or "")
+        repo = urlsplit(source["url"]).path.removeprefix("/repos/").removesuffix("/releases/latest")
+        if (not tag or not published or release.get("draft") is not False
+                or release.get("prerelease") is not False
+                or not link.startswith(f"https://github.com/{repo}/releases/tag/")):
+            raise ValueError("GitHub 最新稳定版响应无效")
+        return [{"标题": _plain_text(release.get("name") or tag),
+                 "原始链接": link, "发布时间": published,
+                 "摘要": _bounded(_plain_text(release.get("body") or "")),
+                 "类型": "机构动态", "评测": source["benchmark"]}], []
     if kind in {"hn", "papers", "models"}:
         return _index_news(_download(source["url"]), source), []
     if kind not in {"swe_bench", "metr_horizon", "rss", "rss_opinion"}:

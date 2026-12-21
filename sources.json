@@ -357,13 +357,14 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "codex-cli",
   "name": "Codex 版本更新",
-  "kind": "rss",
-  "url": "https://github.com/openai/codex/releases.atom",
+  "kind": "github_release",
+  "url": "https://api.github.com/repos/openai/codex/releases/latest",
   "benchmark": "",
   "enabled": true,
   "interval": 24,
@@ -371,7 +372,7 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "first_hours": 24
 },
 {
   "id": "gemini-cli",
@@ -385,7 +386,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "aider",
@@ -399,7 +401,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "cline",
@@ -413,7 +416,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "roo-code",
@@ -427,7 +431,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "openhands",
@@ -441,7 +446,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "goose",
@@ -455,7 +461,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "continue",
@@ -469,7 +476,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "opencode",
@@ -483,7 +491,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "ollama",
@@ -497,7 +506,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "vllm",
@@ -511,7 +521,8 @@
   "independence": "开发方版本说明，效果与适用条件需另行核实",
   "category": "厂商发布",
   "read_articles": false,
-  "exclude_prereleases": true
+  "exclude_prereleases": true,
+  "first_hours": 24
 },
 {
   "id": "terminal-bench",
@@ -524,7 +535,8 @@
   "role": "评测组织方",
   "independence": "仓库更新不等于榜单成绩变化",
   "category": "评测研究",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "deepresearch-bench",
@@ -537,7 +549,8 @@
   "role": "评测组织方",
   "independence": "仓库更新不等于榜单成绩变化",
   "category": "评测研究",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "livebench",
@@ -550,7 +563,8 @@
   "role": "评测组织方",
   "independence": "仓库更新不等于榜单成绩变化",
   "category": "评测研究",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "swe-bench-code",
@@ -563,7 +577,8 @@
   "role": "评测组织方",
   "independence": "仓库更新不等于榜单成绩变化",
   "category": "评测研究",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "zai-hf",
@@ -576,7 +591,8 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "moonshot-hf",
@@ -589,7 +605,8 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "minimax-hf",
@@ -602,7 +619,8 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "baidu-hf",
@@ -615,7 +633,8 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "internlm-hf",
@@ -628,7 +647,8 @@
   "role": "研究团队",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "stepfun-hf",
@@ -641,7 +661,8 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "bytedance-seed-hf",
@@ -654,7 +675,8 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "tencent-hf",
@@ -667,7 +689,8 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "xiaomimimo-hf",
@@ -680,19 +703,21 @@
   "role": "厂商",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 },
 {
   "id": "openbmb-hf",
   "name": "OpenBMB 公开模型",
   "kind": "models",
-  "url": "https://huggingface.co/api/models?author=OpenBMB&sort=createdAt&direction=-1&limit=15",
+  "url": "https://huggingface.co/api/models?author=openbmb&sort=createdAt&direction=-1&limit=15",
   "benchmark": "",
   "enabled": true,
   "interval": 12,
   "role": "研究团队",
   "independence": "模型发布方自述，单独核查测试条件",
   "category": "厂商发布",
-  "read_articles": false
+  "read_articles": false,
+  "first_hours": 24
 }
 ]
