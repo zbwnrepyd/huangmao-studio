@@ -30,6 +30,26 @@ RELEASE = re.compile(
 )
 
 
+
+def origin(row):
+    """返回已确认的信源身份；其他信源保持原编号。"""
+    sid = row.get("信源编号") or ""
+    return "latent-main" if sid in ("latent-main", "latent-blog") else sid
+
+
+def article_key(row):
+    """保留原地址，仅消除已确认的 Latent Space 文章末尾斜杠差异。"""
+    link = row.get("原始链接") or ""
+    try:
+        url = urlsplit(link)
+    except ValueError:
+        return link
+    if (url.hostname and url.hostname.casefold() == "latent.space"
+            and re.fullmatch(r"/p/[^/]+/", url.path)):
+        end = len(url.scheme) + 3 + len(url.netloc) + len(url.path)
+        return link[:end - 1] + link[end:]
+    return link
+
 def category(row, source):
     title = row.get("标题", "")
     if row.get("跑分编号"):
@@ -376,6 +396,18 @@ def clusters(rows):
                 merge(key, other)
         for anchor in keys:
             index[anchor, day].append(key)
+    # 已确认的同一原文是明确关系，不依赖标题或日期；跑分保持独立。
+    articles = {}
+    for key in order:
+        row = by_id[key]
+        link = article_key(row)
+        if (not link or row.get("跑分编号")
+                or origin(row) != "latent-main"):
+            continue
+        if link in articles:
+            merge(key, articles[link])
+        else:
+            articles[link] = key
     # 引用是明确关系，可包含独立评价或跑分；上游推断的关联不等同引用。
     for key in order:
         row = by_id[key]

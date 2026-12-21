@@ -70,7 +70,7 @@ def main():
     rows = list(unique.values())
     grouped = events.group(rows)
     clusters = intel.clusters(grouped)
-    multi = [g for g in clusters if len({r['信源编号'] for r in g}) >= 2]
+    multi = [g for g in clusters if len({intel.origin(r) for r in g}) >= 2]
     print(json.dumps({'rows': len(rows), 'multi_source_groups': len(multi)}, ensure_ascii=False))
     for group in multi[:10]:
         print('GROUP ' + json.dumps([show(r) for r in group], ensure_ascii=False))
