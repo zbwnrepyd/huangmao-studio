@@ -61,6 +61,8 @@ def setup(monkeypatch):
 def fresh(db, n=1, start=0):
     for i in range(start, n + start):
         db.put("情报库", str(i), **article(i))
+    db._translation_collected = [dict(db.require("情报库", str(i)), _old=False)
+                                 for i in range(start, n + start)]
     rows = flash.candidates(db)
     db.save()
     return rows
@@ -82,7 +84,7 @@ def test_pipeline_only_new_rss(monkeypatch, setup):
 
     def verify(key, body):
         state = flash._read(ledger(Store(remote=db.remote)), date(2026, 12, 18))
-        assert state["count"] == 1
+        assert state["daily"] == flash.SLOT
         return response()
 
     send.side_effect = verify
@@ -112,7 +114,6 @@ def test_pipeline_only_new_rss(monkeypatch, setup):
         dict(跑分编号="R"),
         dict(摘要="私密" + QUOTE),
         dict(摘要="https://example.org"),
-        dict(评测=""),
         dict(原始链接="https://metr.org.fake.net/"),
         dict(标题="api_key confidential"),
         dict(信源编号="new-feed"),
@@ -122,6 +123,7 @@ def test_pipeline_only_new_rss(monkeypatch, setup):
 def test_filter(setup, change):
     db, send = setup
     db.put("情报库", "x", **article(**change))
+    db._translation_collected = [dict(db.require("情报库", "x"), _old=False)]
     rows = flash.candidates(db)
     db.save()
     flash.run(db, rows)
@@ -151,38 +153,55 @@ def test_off_by_default(monkeypatch, setup, env):
 def test_limits_and_dedup(setup, monkeypatch):
     db, send = setup
     rows = fresh(db, 12)
-    for i in range(6):
-        flash.run(db, rows)
-        assert send.call_count == min((i + 1) * 2, 8)
-    assert "0.200/0.20" in ledger(db)["今日安排"]
-    monkeypatch.setattr(intake, "now", lambda: "2026-12-19")
     flash.run(db, rows)
-    assert send.call_count == 10
+    assert send.call_count == 12
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    assert state["daily"] == state["monthly"] == 12 * 2800
+    flash.run(db, rows)
+    assert send.call_count == 12
     assert flash.DAILY == 200000 and flash.MONTHLY == 5000000 and flash.SLOT == 25000
-    assert (flash.MAX_BYTES + 4000) * 2 + flash.MAX_OUTPUT * 8 < flash.SLOT
+    assert 10000 * 2 + flash.MAX_OUTPUT * 8 <= flash.SLOT
 
 
 def test_month_rollover(setup, monkeypatch):
     db, send = setup
     monkeypatch.setattr(intake, "now", lambda: "2026-12-31")
-    flash._write(
-        db,
-        dict(
-            day="2026-12-30",
-            keys=[uid("F", i) for i in range(199)],
-            count=1,
-            halt=False,
-        ),
-    )
+    flash._write(db, dict(version=2, day="2026-12-30", keys=[], daily=2000,
+                          monthly=4_980_000, halt=False))
     db.save()
     rows = fresh(db, 3)
     flash.run(db, rows)
-    assert "5.000/5" in ledger(db)["今日安排"]
-    assert send.call_count == 1
+    assert send.call_count == 0
     monkeypatch.setattr(intake, "now", lambda: "2027-01-01")
     flash.run(db, rows)
     assert send.call_count == 3
-    assert "0.050/5" in ledger(db)["今日安排"]
+    state = flash._read(ledger(db), date(2027, 1, 1))
+    assert state["monthly"] == state["daily"] == 8400
+
+
+def test_legacy_migration_and_day_rollover():
+    keys = [uid("F", i) for i in range(3)]
+    old = dict(day="2026-12-18", keys=keys, count=2, halt=False)
+    row = {"预算账本": flash._pack(old)}
+    same = flash._read(row, date(2026, 12, 18))
+    assert (same["daily"], same["monthly"], same["keys"]) == (50000, 75000, keys)
+    next_day = flash._read(row, date(2026, 12, 19))
+    assert (next_day["daily"], next_day["monthly"]) == (0, 75000)
+    next_month = flash._read(row, date(2027, 1, 1))
+    assert (next_month["daily"], next_month["monthly"], next_month["keys"]) == (0, 0, keys)
+
+
+def test_rolling_dedup_does_not_erase_budget(setup):
+    db, send = setup
+    state = dict(version=2, day="2026-12-18", keys=[uid("F", i) for i in range(3000)],
+                 daily=1000, monthly=100000, halt=False)
+    flash._write(db, state)
+    db.save()
+    flash.run(db, fresh(db))
+    after = flash._read(ledger(db), date(2026, 12, 18))
+    assert len(after["keys"]) == 3000
+    assert after["daily"] == 3800 and after["monthly"] == 102800
+    assert len(ledger(db)["预算账本"]) < 95000
 
 
 def test_fail_closed(setup, monkeypatch):
@@ -237,3 +256,59 @@ def test_unknown_cost_or_bad_evidence_never_retried(setup, problem, capsys):
         flash.run(db, fresh(db, 1, 1))
         assert send.call_count == 1
     assert "secret-leak" not in capsys.readouterr().out
+
+
+def test_bad_result_does_not_block_next(setup):
+    db, send = setup
+    bad = response()
+    bad["choices"][0]["message"]["content"] = "{}"
+    send.side_effect = [bad, response()]
+    flash.run(db, fresh(db, 2))
+    assert send.call_count == 2
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    assert state["daily"] == flash.SLOT + 2800
+
+
+def test_service_failure_breaks_circuit(setup):
+    db, send = setup
+    send.side_effect = TimeoutError("private")
+    flash.run(db, fresh(db, 3))
+    assert send.call_count == 1
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    assert state["daily"] == flash.SLOT
+
+
+def test_cached_result_ignores_full_budget(setup):
+    db, send = setup
+    rows = fresh(db)
+    flash.run(db, rows)
+    db.put("情报库", "copy", **article())
+    copied = dict(db.require("情报库", "copy"), _old=False)
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    state.update(daily=flash.DAILY, monthly=flash.MONTHLY)
+    flash._write(db, state)
+    db.save()
+    flash.run(db, [copied])
+    assert send.call_count == 1
+    assert db.require("情报库", "copy")["摘要状态"] == "机器摘录，待核实"
+
+
+def test_complete_chinese_is_not_sent(setup):
+    db, send = setup
+    row = article(标题="智能体能力评估报告", 摘要="研究人员在开发任务中评估智能体的表现，并说明了实验条件和结果。")
+    db.put("情报库", "chinese", **row)
+    db.save()
+    flash.run(db, [dict(row, 编号="chinese")])
+    send.assert_not_called()
+    assert flash.payload(row) is None
+
+
+def test_soft_deadline_stops_new_requests(setup, monkeypatch):
+    db, send = setup
+    rows = fresh(db, 2)
+    clock = iter([0, 0, 0, 301])
+    monkeypatch.setattr(flash.time, "monotonic", lambda: next(clock))
+    flash.run(db, rows)
+    assert send.call_count == 1
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    assert state["daily"] == 2800

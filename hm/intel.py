@@ -61,6 +61,53 @@ def category(row, source):
     return source.get("category") or ("观点解读" if row.get("备注") else "待归类")
 
 
+# 标题中的对象需有明确线索；单独出现厂商名不能推出文章研究公司。
+OBJECTS = {
+    "模型": re.compile(r"模型|\b(?:models?|llms?)\b", re.I),
+    "产品": re.compile(r"产品|应用|助手|聊天机器人|\b(?:products?|apps?|chatbots?|chatgpt)\b", re.I),
+    "公司": re.compile(r"公司|企业|融资|收购|营收|\b(?:compan(?:y|ies)|startups?|funding|revenue|acquisition)\b", re.I),
+    "评测": re.compile(r"评测方法|评测框架|基准测试|评测集|数据集|\b(?:benchmarks?|datasets?|evaluation framework|methodology)\b", re.I),
+}
+OPINION = re.compile(r"观点|看法|评论|解读|认为|\b(?:opinion|commentary|perspective|i think|we believe)\b", re.I)
+DYNAMIC = re.compile(r"发布|上线|开源|推出|融资|收购|降价|更新|\b(?:launch(?:es|ed)?|releas(?:e|es|ed)|announc(?:e|es|ed)|introducing|rais(?:es|ed)|funding|acquisition|updates?)\b", re.I)
+CLAIM = re.compile(r"声称|宣称|据称|自称|号称|\b(?:claims?|claimed|according to|says?|said)\b", re.I)
+MEASURED = re.compile(r"(?:得分|成绩|准确率|解决率|排名)\s*[:：为达]?\s*\d|\b(?:score|accuracy|rank(?:ed)?)\s*(?:of|is|:)?\s*\d", re.I)
+
+
+def labels(row, source):
+    """给出两个独立标签；无法判断或线索冲突时留空。"""
+    title = row.get("标题") or ""
+    kind = source.get("kind", "")
+    role = source.get("role") or row.get("信源角色", "")
+    if not row.get("跑分编号") and (kind == "models" or str(source.get("url", "")).startswith(("https://github.com/", "https://api.github.com/"))):
+        if kind == "models":
+            return {"研究对象": "模型", "内容性质": "动态"}
+        if role in ("产品开发方", "评测组织方"):
+            return {"研究对象": "产品" if role == "产品开发方" else "评测", "内容性质": "动态"}
+    if kind == "models":
+        subject = "模型"
+    elif row.get("跑分编号"):
+        subject = "模型" if row.get("模型") or MODEL.search(title) else "评测"
+    else:
+        found = {name for name, pattern in OBJECTS.items() if pattern.search(title)}
+        # 已知模型名称仅在没有产品线索时使用，避免把产品误判成底层模型。
+        if not found and MODEL.search(title):
+            found.add("模型")
+        subject = next(iter(found)) if len(found) == 1 else ""
+
+    if row.get("跑分编号"):
+        nature = "数据"
+    elif OPINION.search(title) or kind == "rss_opinion":
+        nature = "观点"
+    elif DYNAMIC.search(title):
+        nature = "动态"
+    elif role != "厂商" and not CLAIM.search(title) and MEASURED.search(title):
+        nature = "数据"
+    else:
+        nature = ""
+    return {"研究对象": subject, "内容性质": nature}
+
+
 MODEL = re.compile(
     r"\b(?:gpt|claude(?:[ -](?:opus|sonnet|haiku))?|deepseek|qwen|gemini|llama|grok|kimi)[ -]?v?\d+(?:\.\d+)*(?:[ -](?:pro|flash|mini|opus|sonnet|haiku|lite|max))?\b",
     re.I,

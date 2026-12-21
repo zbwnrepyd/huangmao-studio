@@ -6,16 +6,30 @@ from tests.test_flash import article
 from tests.test_layout import migrated
 
 
-def test_formal_prefers_completed_chinese_and_preview_finds_new():
+def test_rolling_window_and_latest_representative(monkeypatch):
+    from datetime import datetime, timezone
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(reading, "datetime", Clock)
     _, db = migrated()
-    db.put('情报库', 'old', **article(事件编号='same', 证据角色='报道', 中文标题='中文标题', 中文摘要='团队发布了评测结果。'))
-    db.put('情报库', 'new', **article(事件编号='same', 证据角色='一手', 中文标题='新标题'))
-    assert reading.refresh(db, preview=True) == {'new'}
-    assert reading.refresh(db) == 1
-    assert db.get('情报库', 'old')['阅读中']
-    assert not db.get('情报库', 'new').get('阅读中')
-    db.put('情报库', 'old', 中文摘要='   ')
-    assert reading.refresh(db) == 0
+    db.put("情报库", "old", **article(事件编号="same", 采集时间="2026-12-18T18:00:00+08:00", 中文摘要="中文摘要。"))
+    db.put("情报库", "new", **article(事件编号="same", 采集时间="2026-12-18T19:00:00+08:00", 发布时间="2020-01-01"))
+    db.put("情报库", "boundary", **article(事件编号="boundary", 采集时间="2026-12-17T20:00:00+08:00"))
+    db.put("情报库", "expired", **article(事件编号="expired", 采集时间="2026-12-17T19:59:59+08:00"), 阅读中=True, 手机速读="保留")
+    db.put("情报库", "future", **article(事件编号="future", 采集时间="2026-12-18T20:00:01+08:00"))
+    db.save()
+    assert reading.refresh(db, preview=True) == {"new", "boundary"}
+    assert not db.changes
+    assert reading.refresh(db) == 2
+    assert db.get("情报库", "new")["阅读中"]
+    assert not db.get("情报库", "old")["阅读中"]
+    assert "采集时间" in db.get("情报库", "new")["手机速读"]
+    assert "发布时间" in db.get("情报库", "new")["手机速读"]
+    assert "old" in db.get("情报库", "new")["同题来源"]
+    assert db.get("情报库", "expired")["手机速读"] == "保留"
+    assert not db.get("情报库", "expired")["阅读中"]
 
 
 def test_collect_skips_bad_links_and_handles_bad_dates():
@@ -79,13 +93,78 @@ def test_filtered_feeds_accept_topics_and_skip_invalid_link():
     assert len(_index_news(json.dumps(hn).encode(), src)) == 1
 
 
-def test_topic_cards_reserve_space_with_chinese_summary():
+def test_all_recent_events_without_quota_and_private_manual_excluded(monkeypatch):
+    from datetime import datetime, timezone
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(reading, "datetime", Clock)
     _, db = migrated()
-    for i in range(15):
-        db.put('情报库', str(i), **article(标题=f'Ordinary AI release {i}', 事件编号=str(i), 中文摘要='这是中文摘要。', 发布时间='2026-01-10T00:00:00+00:00'))
-    for key, title in [('sheet', 'SpreadsheetBench evaluation'), ('video', 'Video generation model release'), ('audio', 'Speech synthesis model release')]:
-        db.put('情报库', key, **article(标题=title, 事件编号=key, 中文摘要='这是中文摘要。', 发布时间='2026-01-09T00:00:00+00:00'))
-    assert reading.refresh(db) == 12
-    for key, label in [('sheet', '办公表格'), ('video', '视频生成'), ('audio', '音频生成')]:
-        assert db.get('情报库', key)['阅读中']
-        assert label in db.get('情报库', key)['手机速读']
+    for i in range(20):
+        db.put("情报库", str(i), **article(标题=f"Topic {i}", 事件编号=str(i)))
+    db.put("情报库", "manual", **article(标题="公开材料", 事件编号="manual", 采集方式="人工", 收件编号="m", 备注="普通备注"))
+    db.put("情报库", "private", **article(事件编号="private", 备注="保密：私密资料"))
+    assert reading.refresh(db) == 21
+    assert db.get("情报库", "manual")["阅读中"]
+    assert "普通备注" not in db.get("情报库", "manual")["手机速读"]
+    assert not db.get("情报库", "private").get("阅读中")
+
+
+def test_old_rows_are_not_rewritten(monkeypatch):
+    from datetime import datetime, timezone
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(reading, "datetime", Clock)
+    _, db = migrated()
+    for i in range(1100):
+        db.put("情报库", str(i), **article(采集时间="2020-01-01", 手机速读="旧卡片"))
+    db.save()
+    assert reading.refresh(db) == 0
+    assert not db.changes
+
+
+def test_chinese_source_displays_locally_without_translation(monkeypatch):
+    from datetime import datetime, timezone
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(reading, "datetime", Clock)
+    _, db = migrated()
+    db.put("情报库", "zh", **article(标题="研究结果", 摘要="研究团队公布了新的评测结果。"))
+    assert reading.refresh(db) == 1
+    row = db.get("情报库", "zh")
+    assert "研究团队公布了新的评测结果。" in row["手机速读"]
+    assert "待译" not in row["手机速读"]
+    assert not row.get("摘要状态")
+
+
+def test_manual_placeholder_time_privacy_and_old_note(monkeypatch):
+    from datetime import datetime, timezone
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(reading, "datetime", Clock)
+    _, db = migrated()
+    db.put("情报库", "manual", 采集方式="人工", 收件编号="form", 标题="私人标题", 备注="保密：私人备注", 采集时间="2026-12-18T11:30:00Z")
+    db.data["情报库"]["manual"]["附件"] = "私人附件"
+    db.put("情报库", "public", **article(标题="Original English title", 中文标题="待译", 中文摘要="待补中文摘要", 采集时间="2026-12-18T11:00:00Z"))
+    db.put("情报库", "oldnote", **article(采集时间="2020-01-01"), 我的想法="记录的想法")
+    db.save()
+    assert reading.refresh(db, preview=True) == {"public"}
+    assert not db.changes
+    assert reading.refresh(db) == 2
+    card = db.require("情报库", "manual")["手机速读"]
+    assert "人工投稿" in card and "12-18 19:30" in card and "发布时间：未披露" in card
+    assert all(s not in card for s in ("私人标题", "私人备注", "私人附件"))
+    card = db.require("情报库", "public")["手机速读"]
+    assert "Original English title" in card and "待译 · 原文片段" in card
+    assert "12-18 19:00" in card
+    assert db.require("情报库", "oldnote")["笔记待聊"]
+    db.save()
+    reading.refresh(db)
+    assert not db.changes

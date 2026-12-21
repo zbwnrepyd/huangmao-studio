@@ -31,6 +31,9 @@ class CollectTest(unittest.TestCase):
                   {"id": "moonshotai/private", "private": True, "createdAt": "2026-01-01T00:00:00Z"}]
         news = collect._index_news(json.dumps(models).encode(), s)
         self.assertEqual([x["原始链接"] for x in news], ["https://huggingface.co/moonshotai/Kimi"])
+        openbmb = {**s, "url": "https://huggingface.co/api/models?author=openbmb"}
+        row = [{"id": "openbmb/MiniCPM", "createdAt": "2026-01-01T00:00:00Z"}]
+        self.assertEqual(len(collect._index_news(json.dumps(row).encode(), openbmb)), 1)
         for query in ("", "?author=one&author=two", "?author=a%2Fb"):
             with self.assertRaises(ValueError):
                 collect._index_news(b"[]", {**s, "url": "https://huggingface.co/api/models" + query})

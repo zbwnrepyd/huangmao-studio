@@ -25,7 +25,7 @@ def structured(row):
     if row.get("采集方式") != "自动":
         return {}
     raw = row.get("摘要", "")
-    if row.get("信源编号") in ("qwen-hf", "deepseek") and raw.startswith("公开模型仓库新建。") and raw.endswith("正式发布日。"):
+    if (row.get("信源编号") == "deepseek" or str(row.get("信源编号")).endswith("-hf")) and raw.startswith("公开模型仓库新建。") and raw.endswith("正式发布日。"):
         return dict(中文标题=row["标题"], 中文摘要=raw, 摘要状态="模型卡元数据，待核实")
     return score(row)
 
@@ -52,14 +52,22 @@ def score(row):
     return dict(中文标题=title, 中文摘要=summary, 摘要状态="榜单字段整理，待核实")
 
 
+def chinese(value):
+    text = str(value or "").strip()
+    return bool(re.search(r"[\u4e00-\u9fff]", text)) and text not in ("待译", "待翻译", "待补中文摘要", "待补中文摘要。", "待补中文标题", "待补中文标题。")
+
+
 def display(row):
     raw = row.get("摘要", "")
     summary = row.get("中文摘要") or ""
-    if summary:
-        return "\n".join(filter(None, [summary, caution(raw) if not row.get("跑分编号") else ""]))
+    if chinese(summary):
+        return "\n".join(filter(None, [summary.strip(), caution(raw) if not row.get("跑分编号") else ""]))
     if not raw.strip():
         return caution(raw)
-    return "待补中文摘要。原文片段请展开「原文摘要」或打开原始链接。"
+    excerpt = " ".join(raw.split())[:300]
+    if re.search(r"[\u4e00-\u9fff]", excerpt) and not re.search(r"[A-Za-z]{3,}", excerpt):
+        return excerpt
+    return f"待译 · 原文片段：{excerpt}"
 
 
 def pending(db):

@@ -1,0 +1,89 @@
+import pytest
+
+from hm import intake, translation
+from hm.store import Store, uid
+
+ARTICLE = {"标题": "A public benchmark study", "摘要": "Researchers evaluated several models on a public benchmark dataset.",
+           "原始链接": "https://metr.org/blog/study", "发布时间": "2026-12-17T12:00:00+08:00"}
+
+
+def collect(db, monkeypatch, article=ARTICLE, source="metr-blog"):
+    intake.seed(db)
+    monkeypatch.setattr("hm.collect.fetch", lambda _: ([article], []))
+    intake.collect(db, True, source)
+
+
+def test_fresh_must_be_from_public_fetch(monkeypatch):
+    monkeypatch.setattr(intake, "now", lambda: "2026-12-18T15:00:00+08:00")
+    db = Store()
+    db.put("情报库", "forged", **ARTICLE, 信源编号="metr-blog", 采集方式="自动")
+    assert translation.candidates(db) == []
+    collect(db, monkeypatch)
+    rows = translation.candidates(db)
+    assert len(rows) == 1 and rows[0]["标题"] == ARTICLE["标题"]
+
+
+@pytest.mark.parametrize("field", ["备注", "我的想法", "晚上聊", "附件", "收件编号", "跑分编号", "笔记待聊"])
+def test_old_private_markers_block(monkeypatch, field):
+    monkeypatch.setattr(intake, "now", lambda: "2026-12-19T20:00:00+08:00")
+    db = Store()
+    key = uid("I", intake.canonical(ARTICLE["原始链接"]))
+    # Store's attachment field is read-only, so emulate a remote row.
+    db.data["情报库"] = {key: {**ARTICLE, "编号": key, "信源编号": "metr-blog", "采集方式": "自动", "采集时间": "2026-12-18T12:00:00+08:00", field: "private"}}
+    collect(db, monkeypatch)
+    assert translation.candidates(db) == []
+
+
+def test_old_only_idle_recent_and_exact_match(monkeypatch):
+    clock = ["2026-12-18T15:00:00+08:00"]
+    monkeypatch.setattr(intake, "now", lambda: clock[0])
+    db = Store()
+    collect(db, monkeypatch)
+    db.save()
+    collect(db, monkeypatch)
+    assert not translation.candidates(db)
+    clock[0] = "2026-12-19T20:00:00+08:00"
+    collect(db, monkeypatch)
+    assert len(translation.candidates(db)) == 1
+    key = uid("I", intake.canonical(ARTICLE["原始链接"]))
+    db.data["情报库"][key]["摘要"] = "用户修改的摘要"
+    assert not translation.candidates(db)
+    clock[0] = "2026-12-27T20:00:00+08:00"
+    db.data["情报库"][key]["摘要"] = ARTICLE["摘要"]
+    assert not translation.candidates(db)
+
+
+def test_domains_are_exact_and_hn_external_not_allowed():
+    for url in ("https://evilmetr.org/x", "https://metr.org.evil.test/x", "https://user@metr.org/x"):
+        assert not translation._trusted({"信源编号": "metr-blog", "原始链接": url})
+    assert not translation._trusted({"信源编号": "hn", "原始链接": "https://example.com/story"})
+    assert translation._trusted({"信源编号": "hn", "原始链接": "https://news.ycombinator.com/item?id=1"})
+    assert not translation._trusted({"信源编号": "osworld", "原始链接": "https://github.com/other/project/releases/a"})
+
+
+def test_cache_reuses_only_verified_public_rows():
+    from hm import flash
+
+    db = Store()
+    text = "Researchers evaluated several models on a public benchmark dataset."
+    source = {**ARTICLE, "摘要": text, "信源编号": "metr-blog", "采集方式": "自动",
+              "中文标题": "公开基准评测", "中文摘要": "研究人员使用公开基准数据集评测多个模型。",
+              "事实摘录": text, "摘要状态": "机器摘录，待核实"}
+    db.put("情报库", "cached", **source)
+    _, article = flash.payload(source)
+    assert translation.cache_get(db, article)["中文标题"] == "公开基准评测"
+    db.put("情报库", "cached", 备注="作者笔记")
+    assert translation.cache_get(db, article) is None
+    assert not db.changes.get("工作台")
+    fields = {k: source[k] for k in ("中文标题", "中文摘要", "事实摘录", "摘要状态")}
+    translation.cache_put(db, article, fields)
+    assert translation.cache_get(db, article)["中文标题"] == "公开基准评测"
+    assert not db.changes.get("工作台")
+
+
+def test_all_configured_public_article_sources_have_restricted_destinations():
+    assert {s["id"] for s in intake.config() if s["kind"] in ("rss", "hn", "papers", "models")} <= translation.HOSTS.keys()
+    assert translation._trusted({"信源编号": "claude-code", "原始链接": "https://github.com/anthropics/claude-code/releases/tag/v1"})
+    assert not translation._trusted({"信源编号": "claude-code", "原始链接": "https://github.com/other/project/releases/tag/v1"})
+    assert translation._trusted({"信源编号": "zai-hf", "原始链接": "https://huggingface.co/zai-org/model"})
+    assert not translation._trusted({"信源编号": "zai-hf", "原始链接": "https://huggingface.co/other/model"})

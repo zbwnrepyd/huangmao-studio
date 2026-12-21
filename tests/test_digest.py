@@ -1,3 +1,15 @@
+from datetime import datetime, timezone
+import pytest
+
+@pytest.fixture(autouse=True)
+def reading_clock(monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr("hm.reading.datetime", Clock)
+    monkeypatch.setattr("hm.intake.now", lambda: "2026-12-18T20:00:00+08:00")
+
 import json
 
 import pytest
@@ -37,13 +49,13 @@ def test_exact_lines_and_reject_broken_output():
 
 def test_new_front_eligible_and_scores_are_local():
     _, db = migrated()
-    db.put("情报库", "f", **article(评测=""))
+    db.put("情报库", "f", **article(标题="A different study", 评测=""))
     db.put("情报库", "m", **article(跑分编号="s", 信源编号="metr-horizon", 摘要="abc · 50% 成功率任务时长 12分钟。test"))
-    assert [r["编号"] for r in flash.candidates(db, reading.refresh(db, preview=True))] == ["f"]
+    assert "f" in reading.refresh(db, preview=True)
     reading.refresh(db)
     assert "12 分钟" in db.require("情报库", "m")["中文摘要"]
     assert "原文片段" in db.require("情报库", "f")["手机速读"]
-    assert QUOTE not in db.require("情报库", "f")["手机速读"]
+    assert QUOTE in db.require("情报库", "f")["手机速读"]
     assert "仅据" in digest.display(dict(中文摘要="测试。", 摘要="x" * 4000))
 
 
@@ -61,7 +73,7 @@ def test_feishu_front_keeps_pending_available_for_flash():
     _, db = migrated()
     db.put("情报库", "fresh", **article())
     assert reading.refresh(db, preview=True) == {"fresh"}
-    assert reading.refresh(db) == 0
+    assert reading.refresh(db) == 1
     assert db.get("情报库", "fresh")["摘要"] == QUOTE
     db.put("情报库", "fresh", 中文标题="开发任务", 中文摘要="团队评测了开发任务。")
     assert reading.refresh(db) == 1

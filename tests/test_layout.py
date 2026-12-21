@@ -121,7 +121,7 @@ def test_compact_views():
         for k, v in layout.PHYSICAL[path[1:]].items()
     }
     result = views.setup(api, compact=True)
-    assert result["verified"] == result["created"] >= 20
+    assert result["verified"] == result["created"] == 17
     assert views.setup(api, compact=True)["created"] == 0
     assert len(layout.ARCHIVE) + len(layout.NAMES) == len(SCHEMA)
 

@@ -1,10 +1,9 @@
 """飞书阅读页和晚间接续。人工想法不进入摘要请求或自动评分。"""
 
 import re
-from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import editor, intake, events, intel, digest, screen
+from . import editor, intake, intel, digest
 from .store import uid
 
 
@@ -19,12 +18,12 @@ def flagged(row):
 
 
 def _card(row, names):
-    day = (row.get("发布时间") or row.get("采集时间") or "")[:10]
+    day = " · ".join(f"{label}：{_format_time(row.get(label))}" for label in ("采集时间", "发布时间"))
     role = "厂商自述" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
     source = names.get(row.get("信源编号"), row.get("信源编号", ""))
-    topic = screen.topic(" ".join(str(row.get(k) or "") for k in ("标题", "摘要", "中文标题", "中文摘要")))
-    origin = " · ".join(s for s in (row.get("情报分类"), topic, day, source, role) if s)
-    return "\n".join([row.get("中文标题") or row.get("标题", ""), origin, digest.display(row)])
+    origin = " · ".join(s for s in (source, role, day) if s)
+    title = row.get("中文标题") if digest.chinese(row.get("中文标题")) else row.get("标题", "")
+    return "\n".join([title, origin, digest.display(row)])
 
 
 def _stamp(row):
@@ -37,9 +36,9 @@ def _parallel(rows, names):
     for row in rows:
         source = names.get(row.get("信源编号"), "")
         role = "厂商自述" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
-        title = row.get("中文标题") or row["标题"]
+        title = row.get("中文标题") if digest.chinese(row.get("中文标题")) else row["标题"]
         excerpt = digest.display(row)
-        link = editor._public_items([row])[0]["原始链接"]
+        link = _public(row)["原始链接"]
         if re.fullmatch(
             r"https://news\.ycombinator\.com/item\?id=\d+", row.get("原始链接", "")
         ):
@@ -53,142 +52,94 @@ def _parallel(rows, names):
     return joined
 
 
+def _public(row):
+    # 人工收件处理后也可显示公开字段；备注和私密标记只用于排除，不复制。
+    if editor.PRIVATE.search(" ".join(str(row.get(k) or "") for k in ("中文标题", "中文摘要", "情报分类", "证据角色", "信源角色"))):
+        return None
+    candidate = {**row, "采集方式": "自动", "收件编号": ""}
+    items = editor._public_items([candidate])
+    return items[0] if items else None
+
+
+def _time(value):
+    try:
+        stamp = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone(timedelta(hours=8)))
+        return stamp.astimezone(timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _format_time(value):
+    stamp = _time(value)
+    return stamp.astimezone(timezone(timedelta(hours=8))).strftime("%m-%d %H:%M") if stamp else "未披露"
+
+
+def _collected(row):
+    return _time(row.get("采集时间"))
+
+
+def _manual_placeholder(row):
+    return bool(row.get("采集方式") == "人工" and row.get("收件编号")
+                and not row.get("原始链接") and (row.get("备注") or row.get("附件")))
+
+
 def refresh(db, *, preview=False):
-    """首页优先展示近期多来源事件及不同类型。分类页保留其他文章。"""
-    for r in db.rows("情报库"):
-        if not r.get("中文摘要") and not r.get("中文标题") and (fields := digest.structured(r)):
-            db.put("情报库", r["编号"], **fields)
+    """展示最近滚动 24 小时采集的公开事件，每个事件使用最新来源。"""
     rows = db.rows("情报库")
+    now = datetime.now(timezone.utc)
     names = {s["id"]: s["name"] for s in intake.config()}
-    public = [
-        r
-        for r in rows
-        if r.get("采集方式") == "自动"
-        and r.get("信源编号") in names
-        and r.get("标题")
-        and r.get("筛选反馈") != "不相关"
-        and editor._public_items([r])
-    ]
+    public = []
+    manual = []
+    for row in rows:
+        stamp = _collected(row)
+        if (stamp is None or not timedelta(0) <= now - stamp <= timedelta(hours=24)
+                or row.get("筛选反馈") == "不相关"
+                or row.get("状态") in ("合并", "忽略")):
+            continue
+        if _manual_placeholder(row):
+            manual.append(row)
+        elif row.get("标题") and _public(row):
+            public.append(row)
     groups = intel.clusters(public)
-
-    def has_summary(r):
-        text = str(r.get("中文摘要") or "").strip()
-        return bool(re.search(r"[\u4e00-\u9fff]", text)) and text not in ("待补中文摘要", "待补中文摘要。")
-
-    def rank(r):
-        return (
-            (not has_summary(r) and r["编号"] in db.changes.get("情报库", {})
-             and not r.get("_rid")) if preview else has_summary(r),
-            not has_summary(r) if preview else False,
-            r.get("证据角色") == "一手",
-            bool(r.get("摘要")),
-            _stamp(r),
-            r["编号"],
-        )
-
-    def latest(group):
-        return max(map(_stamp, group))
-
     for group in groups:
-        group.sort(key=rank, reverse=True)
-
-    def relevant(group):
-        r = group[0]
-        if not r.get("摘要"):
-            return False
-        if screen.topic(r.get("标题", "") + " " + r.get("摘要", "")):
-            return True
-        if r.get("信源编号") in ("simon-willison", "dwarkesh", "ail"):
-            return bool(
-                r.get("评测")
-                or re.search(
-                    r"\b(?:AI|LLMs?|agents?|inference|reasoning|GPT|OpenAI|Claude|Gemini|DeepSeek|Anthropic|machine learning)\b",
-                    r["标题"] + " " + r["摘要"].split("Tags:", 1)[0][:300],
-                    re.I,
-                )
-            )
-        return True
-
-    choices = [g for g in groups if relevant(g)]
-    # 请求前仍从全部新线索选候选。正式读报只展示已经完成的中文卡片。
-    if not preview and getattr(db.remote, "compact", False):
-        choices = [g for g in choices if has_summary(g[0])]
-    choices.sort(
-        key=lambda g: (latest(g)[:10], len(g) > 1, bool(g[0].get("评测")), latest(g)),
-        reverse=True,
-    )
-    selected = set()
-    used = Counter()
-
-    def add(group):
-        key = group[0]["编号"]
-        if key not in selected and len(selected) < 12:
-            selected.add(key)
-            used[group[0]["信源编号"]] += 1
-
-    if choices:
-        newest = events._day(max(choices[0], key=_stamp))
-
-        def within(g, days):
-            day = events._day(max(g, key=_stamp))
-            return newest and day and 0 <= (newest - day).days <= days
-
-        # 不让高频媒体占满首页。来源不足时放宽限制。
-        recent = [g for g in choices if within(g, 13)]
-        for topic in ("办公表格", "视频生成", "音频生成"):
-            first = next((g for g in recent if screen.topic(
-                g[0].get("标题", "") + " " + g[0].get("摘要", "")
-            ) == topic), None)
-            if first:
-                add(first)
-        for kind in intel.KINDS:
-            first = next((g for g in recent if g[0].get("情报分类") == kind), None)
-            if first:
-                add(first)
-        for g in recent:
-            if within(g, 3) and len(g) > 1 and used[g[0]["信源编号"]] < 2:
-                add(g)
-        for g in recent:
-            if within(g, 3) and g[0].get("评测") and used[g[0]["信源编号"]] < 2:
-                add(g)
-        for g in recent:
-            if used[g[0]["信源编号"]] < 2:
-                add(g)
-        for g in choices:
-            add(g)
+        group.sort(key=lambda r: (_collected(r), r["编号"]), reverse=True)
+    selected = {group[0]["编号"] for group in groups}
     if preview:
         return selected
-    fields = {}
+    selected.update(row["编号"] for row in manual)
+    for row in manual:
+        db.put("情报库", row["编号"], 阅读中=True, 同题来源="",
+               手机速读=f"人工投稿，点开原记录查看。\n采集时间：{_format_time(row.get('采集时间'))} · 发布时间：未披露")
     for group in groups:
-        for r in group:
-            key = r["编号"]
-            values = {"手机速读": _card(r, names)}
-            if not r.get("中文摘要") and not r.get("摘要状态"):
-                values["摘要状态"] = digest.caution(r.get("摘要", "")) or "待补中文摘要"
-            if len(group) > 1:
-                others = [v for v in group if v["编号"] != key]
-                values["同题来源"] = _parallel(others, names)
-                values["手机速读"] += (
-                    f"\n另有 {len(others)} 条相关记录，展开「同题来源」查看。"
-                )
-            fields[key] = values
-    for row in rows:
-        key = row["编号"]
-        values = fields.get(key, {})
-        for field in ("手机速读", "同题来源"):
-            if row.get(field) and field not in values:
-                values[field] = ""
-        for field, value in (
-            ("阅读中", key in selected),
-            (
-                "笔记待聊",
-                bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹"),
-            ),
-        ):
-            if value != bool(row.get(field)):
-                values[field] = value
-        if values:
+        for row in group:
+            key = row["编号"]
+            values = {}
+            if not row.get("中文摘要") and not row.get("中文标题"):
+                values.update(digest.structured(row))
+            display_row = {**row, **values}
+            values["手机速读"] = _card(display_row, names)
+            if (not display_row.get("中文摘要") and not row.get("摘要状态")
+                    and (not row.get("摘要", "").strip() or digest.display(display_row).startswith("待译"))):
+                values["摘要状态"] = digest.caution(row.get("摘要", "")) or "待补中文摘要"
+            others = [v for v in group if v["编号"] != key]
+            values["同题来源"] = _parallel(others, names) if others else ""
+            if others:
+                values["手机速读"] += f"\n另有 {len(others)} 条相关记录，展开「同题来源」查看。"
+            values["阅读中"] = key in selected
+            values["笔记待聊"] = bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹")
             db.put("情报库", key, **values)
+    current = {r["编号"] for r in public + manual}
+    for row in rows:
+        values = {}
+        if row["编号"] not in current and row.get("阅读中"):
+            values["阅读中"] = False
+        pending = bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹")
+        if pending != bool(row.get("笔记待聊")):
+            values["笔记待聊"] = pending
+        if values:
+            db.put("情报库", row["编号"], **values)
     return len(selected)
 
 

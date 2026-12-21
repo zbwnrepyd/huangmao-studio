@@ -36,7 +36,7 @@ def test_rollout_only_changes_old_reading_default():
     api = RolloutAPI()
     views.rollout(api, apply=True)
     path = next(p for p, v in api.saved.items() if v['view_name'] == '白天读报')
-    api.saved[path]['property']['hidden_fields'].append('筛选反馈')
+    api.saved[path]['property'] = views._properties(api._fields('/' + layout.NAMES['情报库']), *views._compact_specs(legacy=True)['情报库']['白天读报'])
     api.mutations.clear()
     report = views.rollout(api, apply=True)
     assert report['updated'] == 1 and report['verified'] == 7
@@ -86,3 +86,51 @@ def test_standard_compact_setup_does_not_rehide_feedback():
     path = next(p for p, v in api.saved.items() if v['view_name'] == '白天读报')
     views.setup(api, compact=True)
     assert '筛选反馈' not in api.saved[path]['property']['hidden_fields']
+
+
+def test_simplify_only_deletes_exact_legacy_views_after_entry_checks():
+    api = RolloutAPI()
+    views.rollout(api, apply=True)
+    base = '/' + layout.NAMES['情报库'] + '/views'
+    api.saved[base + '/form'] = {'view_id': 'form', 'view_name': '随手记', 'view_type': 'form'}
+    fields = api._fields('/' + layout.NAMES['情报库'])
+    legacy = views._compact_specs(legacy=True)['情报库']
+    for index, name in enumerate((*views.KINDS, '我的投稿')):
+        api.saved[base + '/old' + str(index)] = {'view_id': 'old' + str(index), 'view_name': name, 'view_type': 'grid',
+                                       'property': views._properties(fields, *legacy[name])}
+    custom = views.KINDS[0]
+    api.saved[base + '/old0']['property']['hidden_fields'].append('custom')
+    call = api._call
+    def deleting(method, path, body=None):
+        if method == 'DELETE':
+            api.mutations.append((method, path, body))
+            del api.saved[path]
+            return {}
+        return call(method, path, body)
+    api._call = deleting
+    api.mutations.clear()
+    preview = views.simplify(api)
+    assert preview['可删除'] == 6 and preview['保留'] == 1 and not api.mutations
+    del api.saved[base + '/form']
+    assert views.simplify(api, apply=True)['已删除'] == 0
+    api.saved[base + '/form'] = {'view_id': 'form', 'view_name': '随手记', 'view_type': 'form'}
+    result = views.simplify(api, apply=True)
+    assert result['已删除'] == 6 and result['保留'] == 1
+    assert all(method == 'DELETE' for method, _, _ in api.mutations)
+    assert views.simplify(api, apply=True)['缺失'] == 6
+
+
+def test_simplify_preserves_duplicates_and_unknown_view_settings():
+    api = RolloutAPI()
+    views.rollout(api, apply=True)
+    base = '/' + layout.NAMES['情报库'] + '/views'
+    api.saved[base + '/form'] = {'view_id': 'form', 'view_name': '随手记', 'view_type': 'form'}
+    name = views.KINDS[0]
+    prop = views._properties(api._fields('/' + layout.NAMES['情报库']), *views._compact_specs(legacy=True)['情报库'][name])
+    prop['sort_info'] = {'unexpected': True}
+    api.saved[base + '/custom'] = {'view_id': 'custom', 'view_name': name, 'view_type': 'grid', 'property': prop}
+    result = views.simplify(api, apply=True)
+    assert result['保留'] == 1 and result['已删除'] == 0
+    assert api.saved[base + '/custom']['property']['sort_info'] == {'unexpected': True}
+    api.saved[base + '/duplicate'] = {'view_id': 'duplicate', 'view_name': name, 'view_type': 'grid', 'property': prop}
+    assert views.simplify(api, apply=True)['各视图'][name] == '重名，保留'

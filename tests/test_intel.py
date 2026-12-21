@@ -12,6 +12,7 @@ def item(sid, title, key, **kwargs):
         原始链接=f"https://example.org/{key}",
         状态="待处理",
         发布时间="2026-12-17",
+        采集时间=intake.now(),
         摘要="Summary about the public release.",
         **kwargs,
     )
@@ -50,7 +51,7 @@ def test_distinct_versions_and_roles_remain_traceable():
     db.put("情报库", "b", 我的想法="作者私人笔记")
     intake.annotate(db)
     assert reading.refresh(db) == 2
-    assert db.require("情报库", "a")["阅读中"]
+    assert db.require("情报库", "d")["阅读中"]
     parallel = db.require("情报库", "a")["同题来源"]
     assert "Simon" in parallel and "Hacker News" in parallel
     assert "5.3" not in parallel and "私人笔记" not in parallel
@@ -63,8 +64,7 @@ def test_distinct_versions_and_roles_remain_traceable():
     assert not db.changes
     db.put("情报库", "b", 收件编号="private")
     reading.refresh(db)
-    assert "Simon" not in db.require("情报库", "a")["同题来源"]
-    assert not db.require("情报库", "b")["手机速读"]
+    assert "Simon" in db.require("情报库", "a")["同题来源"]
 
 
 def test_news_api_formats_and_provenance():
@@ -101,13 +101,12 @@ def test_news_api_formats_and_provenance():
 
 def test_mobile_filters_and_manual_record():
     api = FakeFeishu()
-    assert views.setup(api)["verified"] == 13
+    assert views.setup(api)["verified"] == 7
     filters = {
         x["view_name"]: x["property"].get("filter_info") for x in api.saved.values()
     }
     assert filters["晚上聊"]["conjunction"] == "or"
-    for kind in intel.KINDS:
-        assert json.loads(filters[kind]["conditions"][0]["value"]) == [kind]
+    assert set(filters).isdisjoint((*intel.KINDS, "我的投稿"))
     assert filters["全部情报"] is None
     db = Store()
     db.put("人工收件箱", "m", 备注="【商业信号】实测报告的采购启示")
@@ -115,7 +114,7 @@ def test_mobile_filters_and_manual_record():
     intake.annotate(db)
     assert db.rows("情报库")[0]["情报分类"] == "商业信号"
     assert not flash.candidates(db)
-    assert not reading.refresh(db)
+    assert reading.refresh(db) == 1
 
 
 def test_bounded_highlights_and_public_podcast_only():
@@ -129,8 +128,8 @@ def test_bounded_highlights_and_public_podcast_only():
         "情报库", "blocked", **{**public, "原始链接": "https://www.youtube.com/test"}
     )
     intake.annotate(db)
-    assert [r["编号"] for r in flash.candidates(db)] == ["ls"]
-    assert reading.refresh(db) == 12
+    assert not flash.candidates(db)
+    assert reading.refresh(db) == 16
     assert len(db.rows("情报库")) == 17
     assert any(
         r.get("阅读中") and r["信源编号"] == "latent-main" for r in db.rows("情报库")
@@ -149,10 +148,10 @@ def test_named_launch_and_no_unrelated_diary_on_front():
         db.put("情报库", k, **item(sid, title, k))
     db.put("情报库", "5", 发布时间="2026-12-01")
     intake.annotate(db)
-    assert reading.refresh(db) == 3
+    assert reading.refresh(db) == 4
     peer = db.require("情报库", "1")["同题来源"]
     assert "real world" in peer and "Meta" not in peer and "back" not in peer
-    assert not db.require("情报库", "4").get("阅读中")
+    assert db.require("情报库", "4")["阅读中"]
     assert len(db.rows("情报库")) == 5
 
 
@@ -184,4 +183,34 @@ def test_instructions_to_check_replication_are_not_evidence_of_replication():
     assert db.require("情报库", "ml")["证据角色"] == "一手"
     assert db.require("情报库", "ml")["情报分类"] == "评测研究"
     assert db.require("情报库", "ls")["评测"] == "Terminal-Bench"
-    assert not db.require("情报库", "comic").get("阅读中")
+    assert db.require("情报库", "comic")["阅读中"]
+
+
+def test_labels_are_independent_and_conservative():
+    cases = [
+        ({"标题": "GPT-5.2 results", "跑分编号": "score"}, {}, ("模型", "数据")),
+        ({"标题": "New benchmark methodology"}, {}, ("评测", "")),
+        ({"标题": "ChatGPT product launches"}, {}, ("产品", "动态")),
+        ({"标题": "AI startup raises funding"}, {}, ("公司", "动态")),
+        ({"标题": "模型发布"}, {}, ("模型", "动态")),
+        ({"标题": "关于模型的观点"}, {}, ("模型", "观点")),
+        ({"标题": "Model accuracy 95"}, {}, ("模型", "数据")),
+        ({"标题": "Model accuracy 95"}, {"role": "厂商"}, ("模型", "")),
+        ({"标题": "Company claims model accuracy 95"}, {}, ("", "")),
+        ({"标题": "Our opinion: model score 95"}, {}, ("模型", "观点")),
+        ({"标题": "ChatGPT model evaluation"}, {}, ("", "")),
+        ({"标题": "OpenAI and the future"}, {}, ("", "")),
+        ({"标题": "A product launch"}, {"kind": "models"}, ("模型", "动态")),
+    ]
+    for row, source, expected in cases:
+        result = intel.labels(row, source)
+        assert (result["研究对象"], result["内容性质"]) == expected
+
+
+def test_label_fields_are_text_and_existing_category_is_retained():
+    db = Store()
+    db.put("情报库", "one", 情报分类="评测研究", 研究对象="评测", 内容性质="观点")
+    row = db.require("情报库", "one")
+    assert (row["情报分类"], row["研究对象"], row["内容性质"]) == (
+        "评测研究", "评测", "观点"
+    )

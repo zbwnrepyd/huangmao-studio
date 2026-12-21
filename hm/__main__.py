@@ -287,10 +287,13 @@ def main():
             flash.candidates(db, reading.refresh(db, preview=True))
             if cmd == "cycle" and online else []
         )
-        db.save()
         if cmd == "cycle":
-            flash.run(db, fresh)
+            # 先发布读报，摘要服务失败或超时不影响新消息可见。
             print("手机阅读条数", reading.refresh(db))
+        db.save()
+        if cmd == "cycle" and fresh:
+            flash.run(db, fresh)
+            reading.refresh(db)
     elif cmd == "brief":
         dump(work.brief(db, a.topic, a.platform))
         return

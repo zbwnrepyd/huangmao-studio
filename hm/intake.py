@@ -30,10 +30,12 @@ def config():
     return json.loads((ROOT / "sources.json").read_text("utf8"))
 
 
-def seed(db):
+def seed_sources(db, *, additions_only=False):
     for item in config():
         sid = item["id"]
         existing = db.get("信源库", sid)
+        if additions_only and (existing or not item.get("first_hours")):
+            continue
         extra = (
             {} if existing else {"启用": item["enabled"], "间隔小时": item["interval"]}
         )
@@ -48,6 +50,10 @@ def seed(db):
             独立性=item.get("independence", "待核实"),
             **extra,
         )
+
+
+def seed(db):
+    seed_sources(db)
     db.put(
         "信源库",
         "manual",
@@ -272,6 +278,24 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
     return total, delta
 
 
+def label_missing(db, limit=80):
+    """优先补当天标签，历史分批补空值，保留人工修改。"""
+    catalog = {x["id"]: x for x in config()}
+    remaining = limit
+    for row in sorted(db.rows("情报库"), key=lambda x: x.get("采集时间") or "", reverse=True):
+        if not row.get("信源编号") or (row.get("研究对象") and row.get("内容性质")):
+            continue
+        labels = intel.labels(row, catalog.get(row["信源编号"], {}))
+        values = {k: v for k, v in labels.items() if v and not row.get(k)}
+        if not values:
+            continue
+        if row["编号"] not in db.changes.get("情报库", {}):
+            if remaining <= 0:
+                continue
+            remaining -= 1
+        db.put("情报库", row["编号"], **values)
+
+
 def annotate(db):
     catalog = {x["id"]: x for x in config()}
     data = [
@@ -311,6 +335,8 @@ def due(row, stamp):
 def collect(db, force=False, only=None):
     from .collect import fetch
 
+    # 仅保存本次公开抓取结果；不把账本行或人工备注放进翻译载荷。
+    db._translation_collected = []
     fail = []
     db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
     limit = int(os.getenv("HM_MAX_INTAKE", "500"))
@@ -359,6 +385,7 @@ def collect(db, force=False, only=None):
         }
         try:
             a, b = fetch(s)
+            public_articles = [dict(x) for x in a]
             if not a and not b and s["kind"] in ("swe_bench", "metr_horizon"):
                 raise ValueError("榜单返回空结果")
             def article_time(item):
@@ -368,7 +395,14 @@ def collect(db, force=False, only=None):
                 except (TypeError, ValueError, OverflowError):
                     return None
 
-            if a and not r.get("最近成功"):
+            if a and s.get("first_hours"):
+                # 首次只拿最近一天。后续保留相同的时间重叠，避免第二轮倒灌旧文。
+                start = datetime.fromisoformat(r.get("最近成功") or stamp)
+                if start.tzinfo is None:
+                    start = start.replace(tzinfo=timezone.utc)
+                floor = start - timedelta(hours=s["first_hours"])
+                a = [x for x in a if article_time(x) and floor <= article_time(x) <= datetime.fromisoformat(stamp)]
+            elif a and not r.get("最近成功"):
                 a = sorted(a, key=lambda item: article_time(item) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:10]
             elif a:
                 # 无法解析日期的条目仅在前十条中考虑，限制旧文回流。
@@ -391,6 +425,12 @@ def collect(db, force=False, only=None):
                 连续无更新=0 if ni + nb else int(r.get("连续无更新", 0)) + 1,
                 运行结果=summary,
             )
+            # 此记录仅存在于进程内，异常不能影响采集或泄露旧行内容。
+            try:
+                from . import translation
+                translation.capture(db, s, public_articles, snapshot["情报库"])
+            except Exception:
+                pass
         except Exception as ex:
             db.data.update(snapshot)
             db.changes.update(pending)
@@ -410,6 +450,7 @@ def collect(db, force=False, only=None):
         else:
             print(summary)
     annotate(db)
+    label_missing(db)
     return fail
 
 

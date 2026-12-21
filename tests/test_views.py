@@ -58,10 +58,10 @@ class FakeFeishu:
         return {}
 
 
-def test_setup_creates_and_verifies_thirteen_views_then_is_read_only():
+def test_setup_creates_and_verifies_seven_views_then_is_read_only():
     api = FakeFeishu()
     report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (13, 13, 0)
+    assert (report["created"], report["verified"], report["failed"]) == (7, 7, 0)
     properties = {view["view_name"]: view["property"] for view in api.saved.values()}
     assert (
         properties["今日待处理"]["filter_info"]["conditions"][0]["value"]
@@ -74,7 +74,7 @@ def test_setup_creates_and_verifies_thirteen_views_then_is_read_only():
 
     api.mutations.clear()
     report = views.setup(api)
-    assert (report["created"], report["verified"], report["conflicts"]) == (0, 13, 0)
+    assert (report["created"], report["verified"], report["conflicts"]) == (0, 7, 0)
     assert api.mutations == []
 
 
@@ -87,7 +87,7 @@ def test_same_name_user_views_are_preserved():
     }
     original = deepcopy(api.saved["/选题库/views/user"])
     report = views.setup(api)
-    assert (report["created"], report["verified"], report["conflicts"]) == (12, 12, 1)
+    assert (report["created"], report["verified"], report["conflicts"]) == (6, 6, 1)
     assert api.saved["/选题库/views/user"] == original
     assert all(path != "/选题库/views/user" for _, path, _ in api.mutations)
 
@@ -96,7 +96,7 @@ def test_failed_patch_is_sanitized_and_later_views_are_verified():
     api = FakeFeishu()
     api.fail_patch = True
     report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (13, 12, 1)
+    assert (report["created"], report["verified"], report["failed"]) == (7, 6, 1)
     assert "业务码 1254018" in str(report)
     assert "secret-" not in str(report)
 
@@ -110,7 +110,7 @@ def test_successful_patch_without_persisted_settings_is_reported():
     api = FakeFeishu()
     api.ignore_patch = True
     report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (13, 12, 1)
+    assert (report["created"], report["verified"], report["failed"]) == (7, 6, 1)
     assert "新视图回读设置有差异" in str(report)
 
 
@@ -120,7 +120,7 @@ def test_missing_filter_field_skips_creation():
     del fields["可发存稿"]
     api._fields = lambda path: fields
     report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (12, 12, 1)
+    assert (report["created"], report["verified"], report["failed"]) == (6, 6, 1)
     assert "缺少筛选字段「可发存稿」" in str(report)
 
 
@@ -134,6 +134,6 @@ def test_migrate_only_unchanged_legacy_views(monkeypatch):
         api, "_fields", lambda p: {**old(p), "总分": {"field_id": "total", "type": 2}}
     )
     result = views.setup(api)
-    assert result["verified"] == 12 and result["conflicts"] == 1
+    assert result["verified"] == 6 and result["conflicts"] == 1
     assert "total" in api.saved["/选题库/views/1"]["property"]["hidden_fields"]
     assert "total" not in api.saved["/选题库/views/2"]["property"]["hidden_fields"]

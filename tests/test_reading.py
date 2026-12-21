@@ -1,3 +1,14 @@
+from datetime import datetime, timezone
+import pytest
+
+@pytest.fixture(autouse=True)
+def reading_clock(monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr("hm.reading.datetime", Clock)
+
 import json
 from hm import reading, desk, work
 from hm.store import Store
@@ -19,9 +30,9 @@ def test_reading_projection_and_handoff_with_no_key():
     db.put("情报库", "13", 采集方式="自动+人工", 收件编号="m")
     db.put("情报库", "0", 晚上聊=True)
     db.put("情报库", "14", 我的想法="是否控制了工具变量？")
-    assert reading.refresh(db) == 12
+    assert reading.refresh(db) == 15
     assert not db.get("情报库", "14").get("阅读中")
-    assert not db.get("情报库", "13").get("阅读中")
+    assert db.get("情报库", "13")["阅读中"]
     assert "中文名" in db.get("情报库", "15")["手机速读"]
     assert "原文片段" in db.get("情报库", "12")["手机速读"]
     db.save()

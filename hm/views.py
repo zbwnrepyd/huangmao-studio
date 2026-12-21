@@ -108,6 +108,26 @@ def _matches(view, name, desired):
     )
 
 
+
+def _strict_matches(view, name, desired):
+    """Only accept explicit, complete filter and hidden-column state."""
+    prop = view.get("property")
+    if not isinstance(prop, dict) or not isinstance(prop.get("hidden_fields"), list):
+        return False
+    if any(value not in (None, [], {}) for key, value in prop.items()
+           if key not in {"hidden_fields", "filter_info"}):
+        return False
+    info = prop.get("filter_info")
+    if not isinstance(info, dict) or not isinstance(info.get("conditions"), list):
+        return False
+    if any(value not in (None, [], {}, False) for key, value in info.items()
+           if key not in {"conditions", "conjunction"}):
+        return False
+    try:
+        return _matches(view, name, desired)
+    except _RESPONSE_ERRORS:
+        return False
+
 def _api_error(exc):
     # FeishuError 可能含请求路径、业务标识或日志 ID。仅保留白名单状态格式。
     message = str(exc)
@@ -121,7 +141,7 @@ def _api_error(exc):
     return "飞书请求失败" + ("（" + "，".join(suffix) + "）" if suffix else "")
 
 
-def _compact_specs():
+def _compact_specs(legacy=False):
     from .layout import FIELDS
 
     specs = {k: v.copy() for k, v in _SPECS.items()}
@@ -199,6 +219,25 @@ def _compact_specs():
     grid("公司生死簿", "查公司", "公司 赛道 融资 日期 事件 来源 关联跑分")
     grid("工作台", "预算用量", "日期 今日安排", "编号", "flash-budget-v1")
     grid("信源库", "信源管理", "名称 启用 间隔小时 运行结果 最近检查 最近成功")
+    if legacy:
+        spec = specs["情报库"]["我的投稿"]
+        specs["情报库"]["我的投稿"] = (*spec[:3], " ".join(x for x in spec[3].split() if x not in {"研究对象", "内容性质"}))
+    if not legacy:
+        for name in (*KINDS, "我的投稿"):
+            specs["情报库"].pop(name, None)
+        spec = specs["情报库"]["白天读报"]
+        shown = {"采集时间", "发布时间", "手机速读", "我的想法", "晚上聊", "筛选反馈", "研究对象", "内容性质"}
+        specs["情报库"]["白天读报"] = (*spec[:3], " ".join(x for x in spec[3].split() if x not in shown) + " 情报分类")
+    return specs
+
+
+def _active_specs():
+    specs = {table: items.copy() for table, items in _SPECS.items()}
+    for name in KINDS:
+        specs["情报库"].pop(name, None)
+    spec = specs["情报库"]["白天读报"]
+    shown = {"采集时间", "发布时间", "手机速读", "我的想法", "晚上聊", "筛选反馈", "研究对象", "内容性质"}
+    specs["情报库"]["白天读报"] = (*spec[:3], " ".join(x for x in spec[3].split() if x not in shown) + " 情报分类")
     return specs
 
 
@@ -215,7 +254,7 @@ def setup(api, compact=False) -> dict:
 
     from .layout import NAMES
 
-    for table, specs in (_compact_specs() if compact else _SPECS).items():
+    for table, specs in (_compact_specs() if compact else _active_specs()).items():
         try:
             path = api._table_path(NAMES[table] if compact else table)
             fields = api._fields(path)
@@ -275,12 +314,17 @@ def setup(api, compact=False) -> dict:
                     old = {**desired, "hidden_fields": [
                         f for f in desired["hidden_fields"] if f != fields["原文摘要"]["field_id"]
                     ]}
-                    if _matches(read_back, name, old):
+                    if _strict_matches(read_back, name, old):
+                        api._call("PATCH", view_path, {"property": desired})
+                        read_back = api._call("GET", view_path)["view"]
+                if compact and same_name and table == "情报库" and name == "白天读报":
+                    previous_compact = _properties(fields, *_compact_specs(legacy=True)[table][name])
+                    if _strict_matches(read_back, name, previous_compact):
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
                 if same_name and name == "白天读报":
                     previous = _properties(fields, *_OLD_READING)
-                    if desired != previous and _matches(read_back, name, previous):
+                    if desired != previous and _strict_matches(read_back, name, previous):
                         phase = "隐藏阅读辅助列"
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
@@ -288,7 +332,7 @@ def setup(api, compact=False) -> dict:
                     previous = _properties(
                         fields, *spec[:3], spec[3].removeprefix("总分 ")
                     )
-                    if desired != previous and _matches(read_back, name, previous):
+                    if desired != previous and _strict_matches(read_back, name, previous):
                         phase = "隐藏旧版总分"
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
@@ -302,7 +346,7 @@ def setup(api, compact=False) -> dict:
                     previous = _properties(fields, *old_spec)
                     if name == "晚上聊":
                         previous["filter_info"] = desired["filter_info"]
-                    if _matches(read_back, name, previous):
+                    if _strict_matches(read_back, name, previous):
                         phase = "精简默认视图"
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
@@ -330,17 +374,19 @@ def setup(api, compact=False) -> dict:
     return {**totals, "details": details}
 
 
-def rollout(api, apply=False):
+def rollout(api, apply=False, *, reader_only=False):
     """仅核验或补建上线所需视图；保留所有已有自定义设置。"""
     from .layout import FIELDS, NAMES
 
     compact = _compact_specs()
     targets = {
-        "情报库": ("白天读报", "晚上聊", "我的投稿"),
+        "情报库": ("白天读报", "晚上聊", "全部情报"),
         "选题库": ("继续创作", "稿件历史"),
         "知识库": ("栏目管理",),
         "信源库": ("信源管理",),
     }
+    if reader_only:
+        targets = {"情报库": targets["情报库"]}
     show_sources = "名称 启用 间隔小时 运行结果 最近检查 最近成功".split()
     totals = Counter(verified=0, missing=0, conflicts=0, failed=0, created=0, updated=0)
     statuses = {}
@@ -384,8 +430,8 @@ def rollout(api, apply=False):
                         view_path = path + "/views/" + quote(same[0]["view_id"], safe="")
                     read = api._call("GET", view_path)["view"]
                     if same and name == "白天读报":
-                        old = {**desired, "hidden_fields": [*desired["hidden_fields"], fields["筛选反馈"]["field_id"]]}
-                        if _matches(read, name, old) and apply:
+                        old = _properties(fields, *_compact_specs(legacy=True)["情报库"]["白天读报"])
+                        if _strict_matches(read, name, old) and apply:
                             api._call("PATCH", view_path, {"property": desired})
                             totals["updated"] += 1
                             read = api._call("GET", view_path)["view"]
@@ -401,3 +447,87 @@ def rollout(api, apply=False):
             totals["failed"] += len(names)
             statuses.update({name: "读取失败" for name in names})
     return {**totals, "各视图": statuses}
+
+
+def simplify(api, apply=False):
+    """只处理未改动的旧情报视图；不读取或修改记录。"""
+    from .layout import NAMES
+
+    names = (*KINDS, "我的投稿")
+    result = {"可删除": 0, "已删除": 0, "缺失": 0, "保留": 0, "失败": 0,
+              "入口齐全": False, "各视图": {}}
+    statuses = result["各视图"]
+    try:
+        path = api._table_path(NAMES["情报库"])
+        fields = api._fields(path)
+        views_path = path + "/views"
+        existing = list(api._pages(views_path))
+        legacy = _compact_specs(legacy=True)["情报库"]
+    except (FeishuError, *_RESPONSE_ERRORS):
+        result["失败"] = len(names)
+        statuses.update({name: "读取失败" for name in names})
+        return result
+
+    def entrances(items):
+        for name, kind in (("白天读报", "grid"), ("晚上聊", "grid"),
+                           ("随手记", "form"), ("全部情报", "grid")):
+            found = [v for v in items if v.get("view_name") == name]
+            if len(found) != 1 or found[0].get("view_type") != kind or not found[0].get("view_id"):
+                return False
+        return True
+
+    result["入口齐全"] = entrances(existing)
+    for name in names:
+        try:
+            same = [v for v in existing if v.get("view_name") == name]
+            if not same:
+                result["缺失"] += 1
+                statuses[name] = "缺失"
+                continue
+            if len(same) != 1:
+                result["保留"] += 1
+                statuses[name] = "重名，保留"
+                continue
+            candidate = same[0]
+            # 第一项可能是默认入口；不依赖服务端是否公开默认标记。
+            if (candidate is existing[0] or candidate.get("is_default") is True
+                    or candidate.get("view_type") != "grid" or not candidate.get("view_id")):
+                result["保留"] += 1
+                statuses[name] = "默认或类型不确定，保留"
+                continue
+            spec = legacy[name]
+            desired = _properties(fields, *spec)
+            view_path = views_path + "/" + quote(candidate["view_id"], safe="")
+            read = api._call("GET", view_path)["view"]
+            if read.get("view_id") != candidate["view_id"] or read.get("is_default") is True or not _strict_matches(read, name, desired):
+                result["保留"] += 1
+                statuses[name] = "设置有差异，保留"
+                continue
+            if not result["入口齐全"]:
+                result["保留"] += 1
+                statuses[name] = "保留入口不完整"
+                continue
+            if not apply:
+                result["可删除"] += 1
+                statuses[name] = "符合旧默认"
+                continue
+            fresh = list(api._pages(views_path))
+            matches = [v for v in fresh if v.get("view_name") == name]
+            if (not entrances(fresh) or len(matches) != 1 or matches[0].get("view_id") != candidate["view_id"]
+                    or matches[0] is fresh[0] or matches[0].get("view_type") != "grid"
+                    or matches[0].get("is_default") is True):
+                result["保留"] += 1
+                statuses[name] = "复核变化，保留"
+                continue
+            read = api._call("GET", view_path)["view"]
+            if read.get("view_id") != candidate["view_id"] or read.get("is_default") is True or not _strict_matches(read, name, desired):
+                result["保留"] += 1
+                statuses[name] = "复核变化，保留"
+                continue
+            api._call("DELETE", view_path)
+            result["已删除"] += 1
+            statuses[name] = "已删除"
+        except (FeishuError, *_RESPONSE_ERRORS):
+            result["失败"] += 1
+            statuses[name] = "检查或删除失败"
+    return result
