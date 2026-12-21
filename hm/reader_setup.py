@@ -1,15 +1,16 @@
 """升级现有读报。默认只读，不改飞书原稿、个人标记、采集设置或预算。"""
 
 import argparse
+import copy
 import hashlib
 import json
 import re
 from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
-from . import digest, flash, intake, layout, reading, translation, views
+from . import digest, events, flash, intake, intel, layout, reading, screen, translation, views
 from .feishu import Feishu, FeishuError
-from .store import Store
+from .store import Store, uid
 
 
 def run(api, apply=False, *, probe=False):
@@ -180,23 +181,160 @@ def mobile(api, apply=False):
             "记录保留": preserved, "卡片回读通过": cards_ok, "读报链接通过": current_links_ok,
             "视图回读": checks["verified"], "通过": safe and checks["verified"] == 1}
 
+
+def source_rollout(api):
+    """登记新增公开源，采集近一天内容并刷新读报，不改个人标记或视图。"""
+    from .collect import fetch
+
+    table = layout.NAMES["情报库"]
+    if not {table, layout.NAMES["信源库"]}.issubset(api.tables()):
+        raise ValueError("缺少工作室数据表")
+    fields = api._fields(api._table_path(table))
+    if fields.get("手机速读", {}).get("type") != 1 or fields.get("阅读链接", {}).get("type") != 15:
+        raise ValueError("读报字段类型不符")
+    db = Store(remote=layout.Remote(api))
+    db.max_writes = 1000
+    original = db.rows("情报库")
+    before = {r["编号"] for r in original}
+    private_fields = ("晚上聊", "我的想法", "筛选反馈", "笔记待聊")
+    private_before = {r["编号"]: tuple(r.get(k) for k in private_fields) for r in original}
+    existing = {r["编号"]: r for r in db.rows("信源库")}
+    catalog = intake.config()
+    new = [s for s in catalog if s["id"] not in existing and s.get("first_hours")]
+    intake.seed_sources(db, additions_only=True)
+    candidates = [s for s in catalog if s.get("first_hours") and
+                  (row := db.get("信源库", s["id"])) and row.get("启用") is True and
+                  not row.get("最近成功")]
+    failed = []
+    failure_types = {}
+    success = 0
+    sources_with_additions = 0
+    stamp = intake.now()
+    now = datetime.fromisoformat(stamp).astimezone(timezone.utc)
+    for source in candidates:
+        sid = source["id"]
+        snapshot_data = copy.deepcopy(db.data.get("情报库", {}))
+        snapshot_changes = copy.deepcopy(db.changes.get("情报库", {}))
+        try:
+            articles, scores = fetch(source)
+            if scores:
+                raise ValueError("新增源不支持榜单回灌")
+            accepted = []
+            for article in articles:
+                try:
+                    dt = datetime.fromisoformat(article.get("发布时间") or "")
+                    dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+                    link = intake.canonical(article["原始链接"])
+                except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
+                    continue
+                if now - timedelta(hours=24) <= dt <= now and not db.get("情报库", uid("I", link)):
+                    accepted.append(article)
+            if len({r["编号"] for r in db.rows("情报库")} - before) + len(accepted) > 500:
+                raise OverflowError("单次入库超限")
+            count, _ = intake.batch(db, source, accepted, [], stamp)
+            sources_with_additions += int(count > 0)
+            db.put("信源库", sid, 最近检查=stamp, 最近成功=stamp, 连续失败=0,
+                   连续无更新=0 if accepted else 1, 运行结果=f"新增情报 {len(accepted)}，新增跑分 0")
+            success += 1
+        except Exception as exc:
+            db.data["情报库"] = snapshot_data
+            db.changes["情报库"] = snapshot_changes
+            failure_types[sid] = type(exc).__name__
+            row = db.require("信源库", sid)
+            db.put("信源库", sid, 最近检查=stamp,
+                   连续失败=int(row.get("连续失败") or 0) + 1,
+                   运行结果="采集失败 " + type(exc).__name__)
+            failed.append(sid)
+    # 基于完整上下文归组，只写本次新行，避免修改既有记录的分类。
+    catalog_by_id = {s["id"]: s for s in catalog}
+    context = [screen.enrich(row, catalog_by_id.get(row.get("信源编号"), {}))
+               for row in db.rows("情报库") if row.get("信源编号")]
+    for row in events.group(context):
+        if row["编号"] in before:
+            continue
+        source = catalog_by_id.get(row.get("信源编号"), {})
+        values = {k: row[k] for k in ("信源角色", "独立性", "证据角色", "事件编号", "关联事件") if row.get(k)}
+        values["情报分类"] = intel.category(row, source)
+        values.update({k: v for k, v in intel.labels(row, source).items() if v})
+        db.put("情报库", row["编号"], **values)
+    class ReaderStore:
+        def __getattr__(self, name):
+            return getattr(db, name)
+        def put(self, table, key, **values):
+            values.pop("笔记待聊", None)
+            if values:
+                return db.put(table, key, **values)
+    groups = reading.refresh(ReaderStore())
+    # 写入前仅允许新增情报和读报展示字段，避免覆盖旧的私人数据。
+    allowed = {"编号", "_rid", "阅读中", "同题来源", "手机速读", "中文摘要", "中文标题", "事实摘录", "摘要状态"}
+    for key, patch in db.changes.get("情报库", {}).items():
+        if key in before and set(patch) - allowed:
+            raise ValueError("旧记录包含非读报字段")
+    added = len({r["编号"] for r in db.rows("情报库")} - before)
+    db.save()
+    fresh = Store(remote=layout.Remote(api))
+    rows = fresh.rows("情报库")
+    ids = {r["编号"] for r in rows}
+    saved_source_rows = {r["编号"]: r for r in fresh.rows("信源库")}
+    saved_sources = set(saved_source_rows)
+    active = [r for r in rows if r.get("阅读中") is True]
+    links_ok = all((r.get("阅读链接") or None) == layout.public_link(r.get("原始链接"))
+                   for r in active if layout.public_link(r.get("原始链接")))
+    by_id = {r["编号"]: r for r in rows}
+    private_preserved = all(key in by_id and tuple(by_id[key].get(k) for k in private_fields) == values
+                            for key, values in private_before.items())
+    hints = ("待译", "摘要较长", "视频内容未译")
+    def card_hint(row):
+        return any(hint in str(row.get("手机速读") or "") for hint in hints)
+    class OneRow:
+        def __init__(self, row):
+            self.row = row
+        def rows(self, name):
+            return [self.row]
+    coverage = sum(reading.summary_coverage(OneRow(row))[0] and not card_hint(row)
+                   for row in active)
+    cards = sum(bool(str(r.get("手机速读") or "").strip()) for r in active)
+    card_ok = cards == len(active) == groups
+    host_ids = {s["id"] for s in catalog if "hosts" in s}
+    enabled_total = sum(saved_source_rows.get(s["id"], {}).get("启用") is True for s in catalog)
+    enabled_new = sum(saved_source_rows.get(sid, {}).get("启用") is True for sid in host_ids)
+    successful_new = sum(bool(saved_source_rows.get(sid, {}).get("最近成功")) for sid in host_ids)
+    public = [r for r in rows if reading._public(r) and r.get("标题") and
+              r.get("筛选反馈") != "不相关" and r.get("状态") not in ("合并", "忽略") and
+              (t := reading._collected(r)) and timedelta(0) <= datetime.now(timezone.utc) - t <= timedelta(hours=24)]
+    multi = sum(len({r.get("信源编号") for r in group if r.get("信源编号")}) >= 2
+                for group in intel.clusters(public))
+    verified = before <= ids and {s["id"] for s in new} <= saved_sources and links_ok and private_preserved and card_ok
+    return {"新增信源": len(new), "成功": success, "失败源": failed, "失败类别": failure_types,
+            "有新增的源": sources_with_additions, "有效中文": coverage, "多源事件": multi,
+            "启用信源": enabled_total, "新源总数": len(host_ids), "新源启用": enabled_new,
+            "新源曾成功": successful_new, "需查看原文提示": sum(card_hint(r) for r in active),
+            "同题来源组数": sum(bool(str(r.get("同题来源") or "").strip()) for r in active),
+            "有效卡片": cards, "卡片及数量通过": card_ok,
+            "私人标记保留": private_preserved,
+            "真实新增": len(ids - before), "预期新增": added, "读报": len(active), "组数": groups,
+            "记录保留": before <= ids, "链接通过": links_ok,
+            "通过": verified and len(ids - before) == added and not failed}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--mobile", action="store_true")
+    parser.add_argument("--source-rollout", action="store_true")
     args = parser.parse_args()
     try:
-        report = mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply)
+        report = (source_rollout(Feishu()) if args.source_rollout else
+                  mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply))
     except Exception as exc:
-        if args.mobile:
+        if args.mobile or args.source_rollout:
             error = {"通过": False, "错误": type(exc).__name__}
             if isinstance(exc, FeishuError) and (match := re.search(r"业务码 (\d+)", str(exc))):
                 error["业务码"] = int(match.group(1))
-            print("MOBILE", json.dumps(error, ensure_ascii=False))
+            print("SOURCE" if args.source_rollout else "MOBILE", json.dumps(error, ensure_ascii=False))
         else:
             print("读报升级中断 " + type(exc).__name__)
         return 1
-    print("MOBILE" if args.mobile else "READER", json.dumps(report, ensure_ascii=False))
+    print("SOURCE" if args.source_rollout else "MOBILE" if args.mobile else "READER", json.dumps(report, ensure_ascii=False))
     return int(not report["通过"])
 
 

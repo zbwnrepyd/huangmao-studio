@@ -1,7 +1,9 @@
 """内容类型、阅读时的事件归并。保留每条证据自己的编号和口径。"""
 
 import re
-from datetime import date
+from datetime import date, timedelta
+from difflib import SequenceMatcher
+from urllib.parse import urlsplit
 from collections import defaultdict
 
 from . import events
@@ -181,59 +183,207 @@ def _launch_links(entries):
     return results
 
 
+# 自动归并要求明确对象、动作和时间；保留原文各自的编号与观点。
+_VERSION = re.compile(
+    r"(?<![a-z0-9])(?:gpt|claude(?:[ -]?(?:opus|sonnet|haiku))?|deepseek|qwen|gemini|llama|grok|kimi)[ -]?v?\d+(?:\.\d+)*(?:[ -]?(?:pro|flash|mini|opus|sonnet|haiku|lite|max))?(?![a-z0-9])", re.I
+)
+_ACTIONS = {
+    "release": re.compile(r"发布|推出|上线|开源|(?:launch|releas|announc|unveil|introduc|open.sourc)", re.I),
+    "outage": re.compile(r"故障|宕机|中断|outage|down|incident", re.I),
+    "update": re.compile(r"更新|升级|修复|回应|后续|update|upgrad|fix|respond|follow.up", re.I),
+    "acquire": re.compile(r"收购|并购|acquir(?:e|es|ed|ing|sition)|buys?", re.I),
+    "price_up": re.compile(r"涨价|提价|上调.{0,12}价格|price (?:increase|rise|hike)|raises? prices?", re.I),
+    "price_down": re.compile(r"降价|下调.{0,12}价格|price (?:cut|decrease|drop)|cuts? prices?", re.I),
+    "test": re.compile(r"评测|测试|跑分|成绩|results?|evaluat|benchmark|scores?", re.I),
+}
+_PROGRESS = re.compile(r"复测|重测|复现|后续|回应|更正|新进展|retest|replicat|follow.up|correction|respond", re.I)
+_NUMBERS = re.compile(r"(?<![a-z0-9.])\d+(?:\.\d+)?%?(?![a-z0-9.])", re.I)
+_ISSUE = re.compile(r"(?:issue|incident|故障单|问题单)\s*#?\s*(\d+)|#(\d+)", re.I)
+
+
+def _versions(row):
+    return {re.sub(r"[ -]", "", x.casefold()) for x in _VERSION.findall(row.get("标题", ""))}
+
+
+def _numbers(title):
+    # 版本号已经单独比较；其他数字可能是成绩、指标或测试条件。
+    return set(_NUMBERS.findall(_VERSION.sub(" ", title).casefold()))
+
+
+_COMMON_WORDS = frozenset("the and for with from announces announced launches launch introduces introducing releases release new reports report company product benchmark acquisition acquires acquired pricing prices price increase raises".split())
+
+
+def _title_keys(title):
+    text = events._normal(title)
+    words = {w for w in re.findall(r"[a-z][a-z0-9-]{3,}", text) if w not in _COMMON_WORDS}
+    chinese = set()
+    for run in re.findall(r"[\u4e00-\u9fff]+", text):
+        chinese.update(run[i:i + 4] for i in range(len(run) - 3))
+    return words | chinese
+
+
+def _similar_titles(a, b, actions_a, actions_b):
+    # 同类动作、可识别专名/片段以及高度相近的标题缺一不可。
+    meaningful = {"acquire", "price_up", "price_down", "release"}
+    if not (actions_a & actions_b & meaningful):
+        return False
+    if {"price_up", "price_down"} <= (actions_a | actions_b):
+        return False
+    # 收购对象不能只凭公司名和相同模板判断。
+    if "acquire" in actions_a & actions_b:
+        def target(title):
+            match = re.search(r"(?:收购|并购)([\u4e00-\u9fffA-Za-z0-9]+?)(?:交易|正式|已经|完成|公司|$)", title)
+            return match.group(1).casefold() if match else ""
+        ta, tb = target(a), target(b)
+        if ta and tb and ta != tb:
+            return False
+    # 英文专名不同通常代表不同产品或被收购对象。
+    names_a = set(re.findall(r"\b[A-Z][A-Za-z0-9-]{2,}\b", a))
+    names_b = set(re.findall(r"\b[A-Z][A-Za-z0-9-]{2,}\b", b))
+    if names_a and names_b and names_a != names_b:
+        return False
+    common = _title_keys(a) & _title_keys(b)
+    if not common:
+        return False
+    norm = lambda value: re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", events._normal(value))
+    matcher = SequenceMatcher(None, norm(a), norm(b), autojunk=False)
+    return matcher.ratio() >= 0.8 and all(tag != "replace" for tag, *_ in matcher.get_opcodes())
+
+
+def _issue_url(row):
+    try:
+        url = urlsplit(row.get("原始链接") or "")
+    except ValueError:
+        return ""
+    if url.hostname and url.hostname.casefold() == "github.com":
+        match = re.match(r"^/([^/]+)/([^/]+)/issues/(\d+)(?:/|$)", url.path, re.I)
+        if match:
+            return "/".join(match.groups()).casefold()
+    return ""
+
+
+def _automatic_match(left, right, *, launch=False):
+    """仅在两篇报道有足够共同事实时推断为同一事件。"""
+    if left.get("跑分编号") or right.get("跑分编号"):
+        return False
+    a, b = (row.get("标题", "") for row in (left, right))
+    issue_a, issue_b = _issue_url(left), _issue_url(right)
+    if (issue_a or issue_b) and issue_a != issue_b:
+        return False
+    if _PROGRESS.search(a) or _PROGRESS.search(b):
+        return False
+    source_a, source_b = (row.get("信源编号") for row in (left, right))
+    if source_a and source_a == source_b and events._normal(a) != events._normal(b):
+        return False
+    days = [events._day(row) for row in (left, right)]
+    if not all(days) or abs((days[0] - days[1]).days) > 3:
+        return False
+    for field in events._FACT_FIELDS:
+        x, y = (events._normal(str(row.get(field) or "")) for row in (left, right))
+        if x and y and x != y:
+            return False
+    av, bv = _versions(left), _versions(right)
+    if av and bv and av != bv:
+        return False
+    if _numbers(a) != _numbers(b):
+        return False
+    issues_a = {x or y for x, y in _ISSUE.findall(a)}
+    issues_b = {x or y for x, y in _ISSUE.findall(b)}
+    if issues_a != issues_b:
+        return False
+    actions_a = {name for name, pattern in _ACTIONS.items() if pattern.search(a)}
+    actions_b = {name for name, pattern in _ACTIONS.items() if pattern.search(b)}
+    if {"price_up", "price_down"} <= (actions_a | actions_b):
+        return False
+    if {"outage", "update"} & (actions_a | actions_b):
+        return False
+    if actions_a and actions_b and actions_a.isdisjoint(actions_b):
+        return False
+    bench_a, bench_b = (events._normal(row.get("评测") or "") for row in (left, right))
+    if bench_a and bench_b and bench_a != bench_b:
+        return False
+    if _similar_titles(a, b, actions_a, actions_b):
+        return True
+    if set(_anchors(left)) & set(_anchors(right)) or launch:
+        return True
+    if av and av == bv:
+        if "release" in actions_a and "release" in actions_b:
+            return True
+        if bench_a and bench_a != "评测方法" and bench_a == bench_b and bench_a in events._normal(a) and bench_b in events._normal(b):
+            return actions_a == actions_b or actions_a <= {"test"} and actions_b <= {"test"}
+    return False
+
+
+def _candidate_keys(row):
+    for anchor in _anchors(row):
+        yield anchor
+    title = row.get("标题", "")
+    for action in ("acquire", "price_up", "price_down", "release"):
+        if _ACTIONS[action].search(title):
+            for token in _title_keys(title):
+                yield ("similar", action, token)
+    bench = events._normal(row.get("评测") or "")
+    for version in _versions(row):
+        if _ACTIONS["release"].search(title):
+            yield ("release", version)
+        if bench and bench != "评测方法" and bench in events._normal(title):
+            yield ("benchmark", version, bench)
+
+
 def clusters(rows):
-    """阅读层只并排展示，编号、成绩、复测记录均不合并。"""
+    """阅读层并排展示原记录；明确引用可关联，自动匹配须两两一致。"""
     by_id = {r.get("事件编号") or r["编号"]: r for r in rows}
     by_url = defaultdict(set)
-    for key, r in by_id.items():
-        link = events._url(r.get("原始链接", ""))
+    for key, row in by_id.items():
+        link = events._url(row.get("原始链接", ""))
         if link:
             by_url[link].add(key)
     launches = _launch_links(by_id)
-    parents = {k: k for k in by_id}
+    parents = {key: key for key in by_id}
+    members = {key: {key} for key in by_id}
 
-    def root(k):
-        while k != parents[k]:
-            k = parents[k]
-        return k
+    def root(key):
+        while key != parents[key]:
+            key = parents[key]
+        return key
 
-    # 已识别的复测、纠错和指向原文的讨论优先。共享榜单地址不作为对应依据。
-    anchors = defaultdict(list)
-    for key, r in sorted(
-        by_id.items(), key=lambda p: (events._day(p[1]) or date.max, p[0])
-    ):
-        parent = r.get("关联事件") or launches.get(key)
-        if parent in by_id:
-            left, right = (
-                set(MODEL.findall(x["标题"].lower())) for x in (r, by_id[parent])
-            )
-            if left and right and left.isdisjoint(right):
-                parent = None
-        urls = by_url.get(events._url(r.get("引用链接", "")), set()) - {key}
-        if len(urls) == 1:
-            parent = next(iter(urls))
-        if parent in by_id and parent != key and root(parent) != key:
-            parents[key] = root(parent)
-        if r.get("跑分编号"):
+    def merge(a, b):
+        a, b = root(a), root(b)
+        if a != b:
+            parents[a] = b
+            members[b].update(members.pop(a))
+
+    order = sorted(by_id, key=lambda k: (events._day(by_id[k]) or date.max, k))
+    index = defaultdict(list)
+    for key in order:
+        row = by_id[key]
+        day = events._day(row)
+        if not day:
             continue
-        for anchor in _anchors(r):
-            for other in anchors[anchor]:
-                a, b = root(key), root(other)
-                if a == b:
-                    break
-                first, second = by_id[a], by_id[b]
-                if (
-                    first.get("跑分编号")
-                    or second.get("跑分编号")
-                    or events._facts(first) != events._facts(second)
-                ):
-                    continue
-                if events._near(events._day(first), events._day(second)):
-                    parents[a] = b
-                    break
-            else:
-                anchors[anchor].append(key)
+        candidates = set()
+        keys = set(_candidate_keys(row))
+        for anchor in keys:
+            for offset in range(-3, 4):
+                candidates.update(index.get((anchor, day + timedelta(days=offset)), ()))
+        if launches.get(key) in by_id:
+            candidates.add(launches[key])
+        for other in sorted(candidates, key=lambda k: (events._day(by_id[k]) or date.max, k)):
+            if root(key) == root(other):
+                continue
+            if all(_automatic_match(by_id[x], by_id[y],
+                    launch=launches.get(x) == y or launches.get(y) == x)
+                   for x in members[root(key)] for y in members[root(other)]):
+                merge(key, other)
+        for anchor in keys:
+            index[anchor, day].append(key)
+    # 引用是明确关系，可包含独立评价或跑分；上游推断的关联不等同引用。
+    for key in order:
+        row = by_id[key]
+        urls = by_url.get(events._url(row.get("引用链接", "")), set()) - {key}
+        if len(urls) == 1:
+            merge(key, next(iter(urls)))
+
     result = defaultdict(list)
-    for r in rows:
-        result[root(r.get("事件编号") or r["编号"])].append(r)
+    for row in rows:
+        result[root(row.get("事件编号") or row["编号"])].append(row)
     return list(result.values())

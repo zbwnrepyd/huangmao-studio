@@ -41,9 +41,16 @@ def _summary(row):
     if not raw:
         return digest.caution(raw)
     if digest.chinese(raw) and len(re.findall(r"[\u4e00-\u9fff]", raw)) >= len(re.findall(r"[A-Za-z]", raw)):
+        # 长篇只摘完整句；条件过多或句子过长时提示查看原文，不切断句子。
         parts = [p.strip() for p in re.split(r"(?<=[。！？])", raw) if p.strip()]
-        return "".join(parts[:2] + [p for p in parts[2:] if re.search(
-            r"局限|限制|不能|不可|不代表|不等于|尚未|未能|待核实|受.{0,20}影响|仅|条件|比较前", p)])
+        if not parts or any(not re.search(r"[。！？]$", p) for p in parts):
+            return raw if len(raw) <= 180 else "摘要较长，请查看原文及完整条件。"
+        selected = parts[:2] + [p for p in parts[2:] if re.search(
+            r"局限|限制|不能|不可|不代表|不等于|尚未|未能|待核实|受.{0,20}影响|仅|条件|比较前", p)]
+        excerpt = "".join(selected)
+        if len(excerpt) > 180:
+            return "摘要较长，请查看原文及完整条件。"
+        return excerpt + ("更多内容及条件请查看原文。" if len(selected) < len(parts) else "")
     sentences = list(digest.sentences(" ".join(raw.split())))
     return "待译 · 原文片段：" + sentences[0] if sentences and len(sentences[0]) <= 180 else "待译 · 请查看原文。"
 
@@ -70,7 +77,7 @@ def _card_time(row):
     return f"{pub} · {col}（北京时间）"
 
 
-def _card(row, names):
+def _card(row, names, catalog=None):
     source = names.get(row.get("信源编号"), row.get("信源编号", ""))
     role = "厂商自报" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
     if role == "独立解读" and (row.get("信源角色") == "独立观点" or source.endswith(" 独立观点")):
@@ -83,6 +90,16 @@ def _card(row, names):
     note = _reading_note(row)
     if note:
         title, summary = note["标题"], note["正文"]
+    if catalog is None:
+        catalog = {s["id"]: s for s in intake.config()}
+    source_config = catalog.get(row.get("信源编号"), {})
+    is_discussion = (source_config.get("feedback_only") or source_config.get("kind") in ("hn", "issues")
+                     or "社区" in str(source_config.get("role", ""))
+                     or "社区" in str(row.get("类型", "")) or "社区" in str(row.get("信源角色", "")))
+    if is_discussion and "未经核实" not in summary:
+        summary = "社区反馈，未经核实。\n" + summary
+    if source_config.get("video") and not note and not digest.chinese(row.get("中文摘要")):
+        summary = "视频内容未译，请查看原视频。"
     return "\n\n".join(filter(None, (_spacing(title), _spacing(summary),
                                     "\n".join(filter(None, (_spacing(origin), _card_time(row)))))))
 
@@ -190,7 +207,8 @@ def refresh(db, *, preview=False):
     """展示最近滚动 24 小时采集的公开事件，每个事件使用最新来源。"""
     rows = db.rows("情报库")
     now = datetime.now(timezone.utc)
-    names = {s["id"]: s["name"] for s in intake.config()}
+    catalog = {s["id"]: s for s in intake.config()}
+    names = {sid: s["name"] for sid, s in catalog.items()}
     public = []
     manual = []
     for row in rows:
@@ -220,13 +238,33 @@ def refresh(db, *, preview=False):
             if not row.get("中文摘要") and not row.get("中文标题"):
                 values.update(digest.structured(row))
             display_row = {**row, **values}
-            values["手机速读"] = _card(display_row, names)
+            values["手机速读"] = _card(display_row, names, catalog)
             if (not display_row.get("中文摘要") and not row.get("摘要状态")
                     and (not row.get("摘要", "").strip() or digest.display(display_row).startswith("待译"))):
                 values["摘要状态"] = digest.caution(row.get("摘要", "")) or "待补中文摘要"
             others = [v for v in group if v["编号"] != key]
             values["同题来源"] = _parallel(others, names) if others else ""
             if others:
+                # 仅计不同信源及不同原文地址；计数不代表独立核实或共识。
+                sources, links = set(), set()
+                for v in group:
+                    sid, link = v.get("信源编号"), _public(v)["原始链接"]
+                    if sid and sid not in sources and link not in links:
+                        sources.add(sid)
+                        links.add(link)
+                if sources:
+                    values["手机速读"] += f"\n涉及 {len(sources)} 个来源（不代表独立核实）。"
+                for peer in others:
+                    name = names.get(peer.get("信源编号"), "")
+                    peer_note = _reading_note(peer)
+                    title = str((peer_note or {}).get("标题") or peer.get("中文标题") or peer.get("标题") or "").strip()
+                    current_title = str(display_row.get("中文标题") or display_row.get("标题") or "").strip()
+                    if (peer.get("信源编号") != row.get("信源编号") and name
+                            and _public(peer)["原始链接"] != _public(row)["原始链接"]
+                            and title != current_title and digest.chinese(title) and len(title) <= 45
+                            and not editor.PRIVATE.search(name + title)):
+                        values["手机速读"] += f"\n{name}：{_spacing(title)}"
+                        break
                 values["手机速读"] += f"\n另有 {len(others)} 条相关记录，展开「同题来源」查看。"
             values["阅读中"] = key in selected
             values["笔记待聊"] = bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹")
@@ -272,7 +310,15 @@ def evening(db):
     rows.sort(
         key=lambda r: (bool(r.get("晚上聊")), r.get("采集时间", "")), reverse=True
     )
+    if not rows:
+        return []
     result = []
+    # 重新从当前公开记录生成出处，避免旧展示字段在权限变化后泄露内容。
+    all_public = [r for r in db.rows("情报库") if r.get("标题") and _public(r)
+                  and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"]
+    names = {s["id"]: s["name"] for s in intake.config()}
+    peers = {r["编号"]: [v for v in group if v["编号"] != r["编号"]]
+             for group in intel.clusters(all_public) for r in group}
     for r in rows:
         item = {
             "情报编号": r["编号"],
@@ -286,7 +332,7 @@ def evening(db):
             item.update(
                 我的想法=_note(r),
                 情报分类=r.get("情报分类", ""),
-                同题来源=r.get("同题来源", ""),
+                同题来源=_parallel(peers.get(r["编号"], []), names),
                 中文摘要=r.get("中文摘要", ""),
                 事实摘录=r.get("事实摘录", ""),
                 原始链接=r.get("原始链接", ""),

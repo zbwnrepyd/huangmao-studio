@@ -138,3 +138,38 @@ def test_mobile_pending_reasons_match_coverage(monkeypatch):
     result = reader_setup.mobile(api)
     assert result["仍待译"] == {"无正文": 1, "未通过校验": 1, "其他待译": 1}
     assert sum(result["仍待译"].values()) == result["中文覆盖"]["总数"] - result["中文覆盖"]["有效"]
+
+
+def test_source_rollout_retries_and_preserves_private(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    api, db = migrated()
+    fake = RolloutAPI()
+    monkeypatch.setattr(api, '_fields', lambda path: {'手机速读': {'type': 1}, '阅读链接': {'type': 15}}, raising=False)
+    monkeypatch.setattr(api, '_table_path', fake._table_path, raising=False)
+    source = {'id': 'rollout-test', 'name': '测试', 'kind': 'rss', 'url': 'https://example.org/feed',
+              'benchmark': '', 'enabled': True, 'interval': 6, 'first_hours': 24, 'role': '社区讨论', 'hosts': []}
+    monkeypatch.setattr(intake, 'config', lambda: [source])
+    db.put('情报库', 'private', 标题='old', 采集方式='人工', 我的想法='secret', 晚上聊=True,
+           筛选反馈='不相关', 笔记待聊=True)
+    db.save()
+    def fail(_):
+        raise TimeoutError('secret')
+    monkeypatch.setattr('hm.collect.fetch', fail)
+    report = reader_setup.source_rollout(api)
+    assert report['失败类别'] == {'rollout-test': 'TimeoutError'} and report['私人标记保留']
+    assert 'secret' not in str(report)
+    after = Store(remote=layout.Remote(api))
+    assert after.require('信源库', 'rollout-test')['连续失败'] == 1
+    article = {'标题': 'New benchmark released', '原始链接': 'https://example.org/a',
+               '发布时间': (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(), '摘要': 'This benchmark was released today.', '类型': '社区讨论', '评测': ''}
+    monkeypatch.setattr('hm.collect.fetch', lambda _: ([article], []))
+    result = reader_setup.source_rollout(api)
+    assert result['通过'] and result['真实新增'] == 1 and result['有新增的源'] == 1
+    assert (result['启用信源'], result['新源总数'], result['新源启用'], result['新源曾成功']) == (1, 1, 1, 1)
+    assert result['卡片及数量通过'] and result['有效卡片'] == result['读报']
+    assert result['需查看原文提示'] == 1 and result['有效中文'] == 0
+    after = Store(remote=layout.Remote(api))
+    row = next(r for r in after.rows('情报库') if r['编号'] != 'private')
+    assert row['事件编号'] and row['证据角色'] and row['情报分类']
+    assert after.require('情报库', 'private')['我的想法'] == 'secret'
+    assert reader_setup.source_rollout(api)['真实新增'] == 0

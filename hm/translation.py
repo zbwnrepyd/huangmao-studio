@@ -1,9 +1,10 @@
 """本次公开采集载荷的翻译资格与旧条目核对。"""
 
 from datetime import datetime, timedelta
+import re
 from urllib.parse import urlsplit
 
-from . import digest, editor, intake
+from . import digest, editor, intake, intel
 from .store import uid
 
 # 明确列出输出站点；索引源和 GitHub 发布页还须限制路径。
@@ -76,19 +77,47 @@ def idle(stamp):
     return bool(t and (t.weekday() >= 5 or not (9 <= t.hour < 12 or 14 <= t.hour < 18)))
 
 
-def _trusted(row):
+def _configured_hosts(sid, catalog=None):
+    # 仅信任仓库内 RSS 配置，且不允许从社区、视频或代码托管站扩权。
+    if catalog is None:
+        catalog = {s["id"]: s for s in intake.config()}
+    for source in (catalog.get(sid, {}),):
+        if source.get("id") != sid or source.get("kind") != "rss":
+            continue
+        if source.get("video") or source.get("feedback_only"):
+            return ()
+        hosts = source.get("hosts")
+        if not isinstance(hosts, list):
+            return ()
+        blocked = ("github.com", "youtube.com", "youtu.be", "bilibili.com",
+                   "reddit.com", "news.ycombinator.com", "discord.com")
+        if any(word in str(source.get(k, "")).lower() for k in ("role", "category", "name")
+               for word in ("社区", "讨论", "视频", "community", "forum", "video")):
+            return ()
+        return tuple(h for h in hosts if isinstance(h, str) and h == h.lower()
+                     and h and all(c.isascii() and (c.isalnum() or c in ".-") for c in h)
+                     and not any(h == b or h.endswith("." + b) for b in blocked))
+    return ()
+
+
+def _trusted(row, catalog=None):
     sid = row.get("信源编号")
+    if catalog is None:
+        catalog = {s["id"]: s for s in intake.config()}
+    if catalog.get(sid, {}).get("video"):
+        return False
     domain = HOSTS.get(sid)
+    domains = (domain, "www." + domain) if domain else _configured_hosts(sid, catalog)
     try:
         u = urlsplit(row.get("原始链接", ""))
-        return bool(domain and u.scheme == "https" and not u.username and not u.password
-                    and u.hostname in (domain, "www." + domain)
+        return bool(domains and u.scheme == "https" and not u.username and not u.password
+                    and u.hostname in domains
                     and (sid not in PATHS or u.path.startswith(PATHS[sid])))
     except (TypeError, ValueError):
         return False
 
 
-def matches(current, row):
+def matches(current, row, catalog=None):
     """重新检查当前账本状态；只用新抓的 row 构造外发数据。"""
     if not current or any(current.get(k) != row.get(k) for k in FIELDS):
         return False
@@ -96,12 +125,12 @@ def matches(current, row):
             or any(current.get(k) for k in TRANSLATED if k != "摘要状态")
             or current.get("摘要状态") not in (None, "", "待补中文摘要", digest.caution(row.get("摘要") or ""))):
         return False
-    return bool(_trusted(row) and editor._public_items([current]))
+    return bool(_trusted(row, catalog) and editor._public_items([current]))
 
 
 def capture(db, source, articles, before, *, only_old=False):
     """只捕获本次 fetch 原始数据，白名单字段外的数据均丢弃。"""
-    if source.get("id") not in HOSTS:
+    if source.get("video") or (source.get("id") not in HOSTS and not _configured_hosts(source.get("id"))):
         return
     for article in articles:
         try:
@@ -129,7 +158,7 @@ def refresh_pending(db):
     for r in db.rows("情报库"):
         sid = r.get("信源编号")
         if (sid in seen or sid not in catalog or not r.get("阅读中")
-                or not matches(r, r) or len((r.get("摘要") or "").strip()) < 32
+                or not matches(r, r, catalog) or len((r.get("摘要") or "").strip()) < 32
                 or (db.get("信源库", sid) or {}).get("启用") is not True):
             continue
         pending.setdefault(sid, set()).add(r["编号"])
@@ -153,9 +182,10 @@ def candidates(db, featured=()):
     if not now:
         return []
     result = []
+    catalog = {s["id"]: s for s in intake.config()}
     for row in getattr(db, "_translation_collected", ()):
         current = db.get("情报库", row["编号"])
-        if not matches(current, row):
+        if not matches(current, row, catalog):
             continue
         if reading._reading_note(current) and reading._public(current):
             continue
@@ -171,7 +201,19 @@ def candidates(db, featured=()):
         result.append(row)
     result.sort(key=lambda r: (not r["_old"], r["编号"] in featured,
                                _time(r.get("发布时间")) or datetime.min.replace(tzinfo=intake.CN)), reverse=True)
-    return result
+    # 先按完整账本聚类，再选最近采集的代表；避免旧版本随后重复翻译。
+    public = [r for r in db.rows("情报库") if r.get("标题") and reading._public(r)
+              and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"]
+    def has_chinese(row):
+        summary = str(row.get("中文摘要") or "").strip()
+        raw = str(row.get("摘要") or "").strip()
+        return bool((digest.chinese(summary) and len(summary) >= 4)
+                    or (digest.chinese(raw) and len(raw) >= 4
+                        and len(re.findall(r"[\u4e00-\u9fff]", raw)) >= len(re.findall(r"[A-Za-z]", raw)))
+                    or reading._reading_note(row))
+    representatives = {max(group, key=lambda r: (reading._collected(r) or datetime.min.replace(tzinfo=intake.CN), r["编号"]))["编号"]
+                       for group in intel.clusters(public) if not any(has_chinese(r) for r in group)}
+    return [r for r in result if r["编号"] in representatives]
 
 
 def _cached_fields(fields, article):
@@ -192,10 +234,11 @@ def cache_get(db, article):
     cached = getattr(db, "_translation_cache", {}).get(marker)
     if cached:
         return _cached_fields(cached, article)
+    catalog = {s["id"]: s for s in intake.config()}
     for row in db.rows("情报库"):
         if (row.get("采集方式") != "自动" or any(row.get(k) for k in BLOCKED)
                 or row.get("摘要状态") != "机器摘录，待核实"
-                or not _trusted(row) or not editor._public_items([row])
+                or not _trusted(row, catalog) or not editor._public_items([row])
                 or any(editor.PRIVATE.search(str(row.get(k) or ""))
                        for k in ("中文标题", "中文摘要", "事实摘录"))):
             continue

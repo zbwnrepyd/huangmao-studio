@@ -82,7 +82,13 @@ def test_cache_reuses_only_verified_public_rows():
 
 
 def test_all_configured_public_article_sources_have_restricted_destinations():
-    assert {s["id"] for s in intake.config() if s["kind"] in ("rss", "hn", "papers", "models")} <= translation.HOSTS.keys()
+    for source in intake.config():
+        if source["kind"] not in ("rss", "hn", "papers", "models") or source["id"] in translation.HOSTS:
+            continue
+        assert source["kind"] == "rss" and isinstance(source.get("hosts"), list)
+        for host in translation._configured_hosts(source["id"]):
+            assert translation._trusted({"信源编号": source["id"], "原始链接": f"https://{host}/article"})
+            assert not translation._trusted({"信源编号": source["id"], "原始链接": f"https://sub.{host}/article"})
     assert translation._trusted({"信源编号": "claude-code", "原始链接": "https://github.com/anthropics/claude-code/releases/tag/v1"})
     assert not translation._trusted({"信源编号": "claude-code", "原始链接": "https://github.com/other/project/releases/tag/v1"})
     assert translation._trusted({"信源编号": "zai-hf", "原始链接": "https://huggingface.co/zai-org/model"})

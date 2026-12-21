@@ -27,7 +27,7 @@ def candidates():
     except (subprocess.CalledProcessError, OSError):
         raise ValueError('无法读取主分支信源') from None
     old_ids = {x['id'] for x in old}
-    return [x for x in config() if x.get('hosts') and x['id'] not in old_ids]
+    return [x for x in config() if 'hosts' in x and x['id'] not in old_ids]
 
 
 def hostname(link):
