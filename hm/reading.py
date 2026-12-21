@@ -143,6 +143,20 @@ def refresh(db, *, preview=False):
     return len(selected)
 
 
+def summary_coverage(db):
+    """只统计当前阅读中的自动情报；不返回原文或其他字段。"""
+    def valid(text, *, native=False):
+        text = str(text or "").strip()
+        if re.match(r"^(?:待译|待翻译|待补|无正文|无摘要|信源未提供正文|请查看原文|占位)", text):
+            return False
+        chinese = len(re.findall(r"[\u4e00-\u9fff]", text))
+        return chinese >= 4 and (not native or chinese >= len(re.findall(r"[A-Za-z]", text)))
+
+    rows = [r for r in db.rows("情报库") if r.get("阅读中") and r.get("采集方式") == "自动"]
+    count = sum(valid(r.get("中文摘要")) or valid(r.get("摘要"), native=True) for r in rows)
+    return count, len(rows)
+
+
 def evening(db):
     # 只交给本地开工命令，避免工作流日志、模型请求、工作台复述私人想法。
     rows = [r for r in db.rows("情报库") if flagged(r) and r.get("筛选反馈") != "不相关"]

@@ -223,6 +223,7 @@ def _run(db, rows, key):
     db.require("工作台", LEDGER + "-guard")
     state = _read(db.require("工作台", LEDGER), today)
     sent = 0
+    budget_skipped = set()
     for row in rows:
         if time.monotonic() >= deadline:
             print("Flash 本轮处理时间已到")
@@ -245,6 +246,7 @@ def _run(db, rows, key):
         if marker in state["keys"]:
             continue
         if state["daily"] + SLOT > DAILY or state["monthly"] + SLOT > MONTHLY:
+            budget_skipped.add(marker)
             continue
         # 一次成功需要预扣、结算和结果回写三次写入；缓存仅在内存中。
         if db.max_writes is not None and db.max_writes - db.written < 3:
@@ -294,7 +296,8 @@ def _run(db, rows, key):
         translation.cache_put(db, article, fields)
         db.save()
         print(f"Flash 摘录成功，按峰时用量估计 {cost / 1e6:.6f} 元")
-    print("Flash 本轮请求", sent, "本日微元", state["daily"], "本月微元", state["monthly"])
+    print("Flash 本轮请求", sent, "本日微元", state["daily"], "本月微元", state["monthly"],
+          "预算跳过", len(budget_skipped))
 
 
 def run(parent, rows):

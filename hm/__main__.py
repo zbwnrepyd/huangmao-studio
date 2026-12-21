@@ -145,6 +145,7 @@ def main():
     db = Store(remote=layout.Remote(api)) if online else Store(root / "data.json")
     day = ingest.now()[:10]
     failed = []
+    coverage = None
     if cmd == "digests":
         from . import digest
 
@@ -294,10 +295,12 @@ def main():
         if cmd == "cycle":
             # 先发布读报，摘要服务失败或超时不影响新消息可见。
             print("手机阅读条数", reading.refresh(db))
+            coverage = reading.summary_coverage(db)
         db.save()
         if cmd == "cycle" and fresh:
             flash.run(db, fresh)
             reading.refresh(db)
+            coverage = reading.summary_coverage(db)
     elif cmd == "brief":
         dump(work.brief(db, a.topic, a.platform))
         return
@@ -350,6 +353,8 @@ def main():
     if cmd in ("manual", "inbox"):
         ingest.annotate(db)
     db.save()
+    if coverage is not None:
+        print(f"中文摘要覆盖 {coverage[0]}/{coverage[1]}")
     if failed:
         raise RuntimeError("其余结果已保留，失败信源 " + ",".join(failed))
 

@@ -312,3 +312,16 @@ def test_soft_deadline_stops_new_requests(setup, monkeypatch):
     assert send.call_count == 1
     state = flash._read(ledger(db), date(2026, 12, 18))
     assert state["daily"] == 2800
+
+
+def test_budget_skips_unique_material_without_stopping(setup, capsys):
+    db, send = setup
+    rows = fresh(db, 2)
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    state.update(daily=flash.DAILY, monthly=flash.DAILY)
+    flash._write(db, state)
+    db.save()
+    flash.run(db, [rows[0], rows[0], rows[1]])
+    assert send.call_count == 0
+    assert "预算跳过 2" in capsys.readouterr().out
+    assert db.require("情报库", rows[1]["编号"])["标题"] == rows[1]["标题"]

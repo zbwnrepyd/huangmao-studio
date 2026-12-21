@@ -168,3 +168,66 @@ def test_manual_placeholder_time_privacy_and_old_note(monkeypatch):
     db.save()
     reading.refresh(db)
     assert not db.changes
+
+
+def test_summary_coverage_counts_only_visible_auto_and_valid_summaries():
+    db = Store()
+    for key, fields in {
+        "translated": {"中文摘要": "团队公布了评测结果。"},
+        "native": {"摘要": "研究团队发布了最新评测结果。"},
+        "placeholder": {"中文摘要": "待补中文摘要。", "摘要": "An English source."},
+        "empty": {"摘要": "信源未提供正文，请查看原文。"},
+    }.items():
+        db.put("情报库", key, 阅读中=True, 采集方式="自动", **fields)
+    db.put("情报库", "manual", 阅读中=True, 采集方式="人工", 中文摘要="这是一条私人投稿。")
+    db.put("情报库", "hidden", 阅读中=False, 采集方式="自动", 中文摘要="这是一条历史内容。")
+    db.save()
+    assert reading.summary_coverage(db) == (2, 4)
+    assert not db.changes
+    assert reading.summary_coverage(Store()) == (0, 0)
+
+
+def test_cycle_coverage_printed_only_after_final_save(monkeypatch, capsys):
+    import pytest
+    from types import SimpleNamespace
+    from hm import __main__
+
+    db = Store()
+    monkeypatch.setattr(__main__, "cli", lambda: SimpleNamespace(cmd="cycle", online=False))
+    monkeypatch.delenv("HM_MODE", raising=False)
+    monkeypatch.setattr(__main__, "Store", lambda *a, **kw: db)
+    monkeypatch.setattr(__main__.ingest, "collect", lambda *a: [])
+    monkeypatch.setattr(__main__.reading, "refresh", lambda *a, **kw: 0)
+    __main__.main()
+    assert capsys.readouterr().out.count("中文摘要覆盖 0/0") == 1
+
+    calls = []
+    def save():
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("save failed")
+    monkeypatch.setattr(db, "save", save)
+    with pytest.raises(RuntimeError):
+        __main__.main()
+    assert "中文摘要覆盖" not in capsys.readouterr().out
+
+
+def test_cycle_measures_before_first_save_without_extra_remote_read(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from hm import __main__
+    db = Store()
+    db.put("情报库", "one", 阅读中=True, 采集方式="自动", 中文摘要="团队公布了评测结果。")
+    saves = []
+    def save():
+        saves.append(True)
+        db.data.pop("情报库", None)
+    monkeypatch.setattr(db, "save", save)
+    monkeypatch.setattr(__main__, "cli", lambda: SimpleNamespace(cmd="cycle", online=False))
+    monkeypatch.delenv("HM_MODE", raising=False)
+    monkeypatch.setattr(__main__, "Store", lambda *a, **kw: db)
+    monkeypatch.setattr(__main__.ingest, "collect", lambda *a: [])
+    monkeypatch.setattr(__main__.reading, "refresh", lambda *a, **kw: 1)
+    __main__.main()
+    assert capsys.readouterr().out.count("中文摘要覆盖 1/1") == 1
+    assert len(saves) == 2
+    assert "情报库" not in db.data
