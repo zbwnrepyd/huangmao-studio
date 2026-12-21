@@ -1,8 +1,8 @@
 name: 公开信源试读
 on:
   push:
-    branches: [codex/mobile-brief]
-    paths: [sources.json, probe-candidates.json, 'hm/collect.py', 'hm/intake.py', 'hm/source_probe.py', .github/workflows/source-check.yml]
+    branches: [codex/check-public-groups]
+    paths: [sources.json, probe-candidates.json, 'hm/collect.py', 'hm/intake.py', 'hm/group_probe.py', .github/workflows/source-check.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,4 +20,4 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - name: 公开信源试读
-        run: python -m hm.source_probe
+        run: python -m hm.group_probe
