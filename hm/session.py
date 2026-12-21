@@ -67,6 +67,8 @@ def _read(key):
         data.update(identity)
         if "选题编号" in data:
             _fields({"选题编号": data["选题编号"]}, {"选题编号"})
+        if "研究编号" in data and (not isinstance(data["研究编号"], str) or not re.fullmatch(r"R-[0-9a-f]{20}", data["研究编号"])):
+            raise ValueError
         if (not isinstance(data, dict) or data["本地编号"] != key
                 or type(data["版本"]) is not int or data["版本"] < 1
                 or data["阶段"] not in ("方案", "预览", "已交接")
@@ -112,7 +114,7 @@ def listing():
             items.append({"本地编号": key, "阶段": "无法读取，请核对进度文件"})
             continue
         items.append({k: state[k] for k in (
-            "本地编号", "品牌", "栏目", "形式", "情报编号", "选题编号", "作者原问", "阶段", "版本", "更新时间"
+            "本地编号", "品牌", "栏目", "形式", "情报编号", "选题编号", "研究编号", "作者原问", "阶段", "版本", "更新时间"
         ) if k in state})
     return sorted(items, key=lambda x: x.get("更新时间", ""), reverse=True)
 
@@ -125,6 +127,32 @@ def _current(folder, state):
         if source.is_symlink() or path.is_symlink() or not path.is_file():
             raise ValueError("预览缺失或异常，请先核对本地文件")
     return source
+
+
+def _research(key):
+    from . import research
+    try:
+        return research.load(key)
+    except (ValueError, OSError, UnicodeError) as exc:
+        raise ValueError(f"研究档案 {key} 缺失或损坏，请核对；本地稿未更改") from exc
+
+
+def _asset_indices(data, action, form, research_id):
+    if action == "revise":
+        entries = [data]
+    elif isinstance(data, dict):
+        entries = data.get("章节" if form == "公众号长文" else "页面", [])
+    else:
+        entries = []
+    if not isinstance(entries, list):
+        return
+    for entry in entries:
+        if isinstance(entry, dict) and "素材序号" in entry:
+            index = entry["素材序号"]
+            if type(index) is not int or index < 1:
+                raise ValueError("素材序号必须是从 1 开始的整数")
+            if not research_id:
+                raise ValueError("使用素材须先关联研究档案")
 
 
 def resume(key=None):
@@ -142,6 +170,8 @@ def resume(key=None):
             state.update(页面=json.loads((src / "pages.json").read_text(encoding="utf8")),
                          配文=(src / "配文.md").read_text(encoding="utf8"))
         state["预览"] = str((src / "index.html").absolute())
+    if "研究编号" in state:
+        state["研究资料"] = _research(state["研究编号"])
     return state
 
 
@@ -150,11 +180,16 @@ def change(action, data, key=None, version=0, page=None):
     import fcntl
 
     if action == "save":
-        if not isinstance(data, dict) or not PLAN <= set(data) or set(data) - PLAN - set(DEFAULTS) - {"选题编号"}:
+        if not isinstance(data, dict) or not PLAN <= set(data) or set(data) - PLAN - set(DEFAULTS) - {"选题编号", "研究编号"}:
             raise ValueError("方案字段不完整或含有未知字段")
         _fields({k: data[k] for k in PLAN}, PLAN)
         if "选题编号" in data:
             _fields({"选题编号": data["选题编号"]}, {"选题编号"})
+        if "研究编号" in data:
+            key_value = data["研究编号"]
+            if not isinstance(key_value, str) or not re.fullmatch(r"R-[0-9a-f]{20}", key_value):
+                raise ValueError("研究编号格式无效")
+            _research(key_value)
         identity = {k: data.get(k, v) for k, v in DEFAULTS.items()}
         _identity(identity)
         data = {**data, **identity}
@@ -176,6 +211,9 @@ def change(action, data, key=None, version=0, page=None):
         if (action == "save" and "选题编号" in old and "选题编号" in data
                 and old["选题编号"] != data["选题编号"]):
             raise ValueError("已有选题编号，不能更换")
+        if (action == "save" and "研究编号" in data and old.get("研究编号") != data["研究编号"]
+                and old.get("阶段") == "预览"):
+            raise ValueError("已有预览，不能更换研究编号")
         state = {**old, "本地编号": key, "版本": version + 1}
         if action == "save":
             state.update(data)
@@ -189,32 +227,38 @@ def change(action, data, key=None, version=0, page=None):
                 raise ValueError("尚无本地预览，不能交接")
             state = dict(本地编号=key, 阶段="已交接", 云稿=data["云稿"], 版本=version + 1,
                          **{k: old[k] for k in DEFAULTS})
-            if "选题编号" in old:
-                state["选题编号"] = old["选题编号"]
+            for field in ("选题编号", "研究编号"):
+                if field in old:
+                    state[field] = old[field]
         elif action in ("preview", "revise"):
             from . import local_pages
 
+            research_id = old.get("研究编号")
+            if research_id:
+                _research(research_id)
+            _asset_indices(data, action, old["形式"], research_id)
+            research_kw = {"research_id": research_id} if research_id else {}
             with TemporaryDirectory(dir=folder) as stage:
                 target = Path(stage) / "output"
                 if old["形式"] == "公众号长文":
                     from . import local_article
                     if action == "preview":
-                        local_article.build(target, data)
+                        local_article.build(target, data, **research_kw)
                     else:
                         if old["阶段"] != "预览":
                             raise ValueError("仅有方案，还没有可修改的章节")
-                        local_article.revise(_current(folder, old), target, page, data)
+                        local_article.revise(_current(folder, old), target, page, data, **research_kw)
                 elif action == "preview":
                     if (not isinstance(data, dict) or set(data) != {"页面", "配文"}
                             or not isinstance(data["配文"], str) or not data["配文"].strip()):
                         raise ValueError("请提供页面和配文")
-                    local_pages.build(target, data["页面"], brand=old["品牌"], column=old["栏目"])
+                    local_pages.build(target, data["页面"], brand=old["品牌"], column=old["栏目"], **research_kw)
                     caption = data["配文"]
                 else:
                     if old["阶段"] != "预览":
                         raise ValueError("仅有方案，还没有可修改的图文页")
                     src = _current(folder, old)
-                    local_pages.revise(src, target, page, data, brand=old["品牌"], column=old["栏目"])
+                    local_pages.revise(src, target, page, data, brand=old["品牌"], column=old["栏目"], **research_kw)
                     caption = (src / "配文.md").read_text(encoding="utf8")
                 if old["形式"] == "小红书图文":
                     (target / "配文.md").write_text(caption, encoding="utf8")

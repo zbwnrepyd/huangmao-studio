@@ -6,7 +6,7 @@ import re
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from .cards import INK, W, H, fit, font, lines_at
 
@@ -15,12 +15,40 @@ def _validate(pages):
     if not isinstance(pages, list) or not pages:
         raise ValueError("请提供至少一页内容")
     for page in pages:
-        if not isinstance(page, dict) or set(page) != {"title", "body"}:
-            raise ValueError("每页必须且只能包含 title 和 body")
-        for value in page.values():
+        if not isinstance(page, dict) or not {"title", "body"} <= set(page) or set(page) - {"title", "body", "素材序号"}:
+            raise ValueError("每页必须包含 title 和 body，可选素材序号")
+        for value in (page["title"], page["body"]):
             if (not isinstance(value, str) or not value.strip()
                     or any(ord(c) < 32 and c != "\n" for c in value)):
                 raise ValueError("标题和正文必须是非空字符串，且不能包含控制字符")
+
+
+        if "素材序号" in page:
+            _asset_index(page["素材序号"])
+
+
+def _asset_index(index):
+    if isinstance(index, bool) or not isinstance(index, int) or index < 1:
+        raise ValueError("素材序号必须是从 1 开始的整数")
+
+
+def _asset_png(research_id, index):
+    _asset_index(index)
+    if not isinstance(research_id, str) or not research_id.strip():
+        raise ValueError("使用素材时必须提供研究编号")
+    from .research import asset_path
+    try:
+        path = asset_path(research_id, index)
+        with Image.open(path) as source:
+            source.load()
+            image = ImageOps.exif_transpose(source).convert("RGBA")
+            clean = Image.new("RGBA", image.size)
+            clean.paste(image)
+            output = io.BytesIO()
+            clean.save(output, format="PNG")
+            return output.getvalue()
+    except (OSError, ValueError, TypeError) as exc:
+        raise ValueError("素材不存在、未授权或无法读取") from None
 
 
 def _target(folder):
@@ -44,7 +72,7 @@ def _label_font(draw, text, size, width):
     raise ValueError("品牌或栏目名称过长，请缩短后重试")
 
 
-def _render(page, number, total, brand="黄毛 Benchmark", column="评测拆解"):
+def _render(page, number, total, brand="黄毛 Benchmark", column="评测拆解", image=None):
     im = Image.new("RGB", (W, H), "white")
     draw = ImageDraw.Draw(im)
     draw.rectangle((0, 0, W, 15), fill="#f9dc35")
@@ -60,6 +88,12 @@ def _render(page, number, total, brand="黄毛 Benchmark", column="评测拆解"
     title_height = 390 if cover else 275
     body_y = 735 if cover else 565
     body_height = 475 if cover else 630
+    if image is not None:
+        with Image.open(io.BytesIO(image)) as source:
+            source.thumbnail((928, 360), Image.Resampling.LANCZOS)
+            im.paste(source, (76 + (928 - source.width) // 2, body_y), source)
+        body_y += 390
+        body_height -= 390
     for text, y, height, maximum, minimum, bold in (
         (page["title"], title_y, title_height, 92 if cover else 68, 38, True),
         (page["body"], body_y, body_height, 50, 29, False),
@@ -131,15 +165,17 @@ def _write(folder, pages, images, brand, column):
     (folder / "index.html").write_text(_index(pages, brand, column), encoding="utf-8")
 
 
-def build(folder: Path, pages: list[dict], *, brand="黄毛 Benchmark", column="评测拆解") -> None:
+def build(folder: Path, pages: list[dict], *, brand="黄毛 Benchmark", column="评测拆解", research_id=None) -> None:
     _validate(pages)
     _validate_identity(brand, column)
     folder = _target(folder)
-    images = [_render(page, i, len(pages), brand, column) for i, page in enumerate(pages, 1)]
+    images = [_render(page, i, len(pages), brand, column,
+                      _asset_png(research_id, page["素材序号"]) if "素材序号" in page else None)
+              for i, page in enumerate(pages, 1)]
     _write(folder, pages, images, brand, column)
 
 
-def revise(source: Path, folder: Path, number: int, page: dict, *, brand="黄毛 Benchmark", column="评测拆解") -> None:
+def revise(source: Path, folder: Path, number: int, page: dict, *, brand="黄毛 Benchmark", column="评测拆解", research_id=None) -> None:
     _validate_identity(brand, column)
     source, folder = Path(source), _target(folder)
     if source.is_symlink() or not source.is_dir():
@@ -165,5 +201,6 @@ def revise(source: Path, folder: Path, number: int, page: dict, *, brand="黄毛
             raise ValueError("原预览图片不存在或无效")
         images.append(path.read_bytes())
     pages[number - 1] = page
-    images[number - 1] = _render(page, number, len(pages), brand, column)
+    images[number - 1] = _render(page, number, len(pages), brand, column,
+                                 _asset_png(research_id, page["素材序号"]) if "素材序号" in page else None)
     _write(folder, pages, images, brand, column)
