@@ -38,6 +38,7 @@ def draft(db, local_id, version, topic_id):
                 or state.get("版本") != version or type(state.get("预览版本")) is not int
                 or not 1 <= state["预览版本"] <= version):
             raise ValueError("请确认当前版本已有对应预览，版本不得过期")
+        session.require_current_preview(state)
         brand, form, column = (state.get(k) for k in ("品牌", "形式", "栏目"))
         if brand not in BRANDS or form not in FORMATS or not isinstance(column, str) or not column.strip():
             raise ValueError("本地品牌、形式或栏目无效")

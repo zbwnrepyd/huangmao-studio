@@ -1,4 +1,4 @@
-"""首周本地试稿。显式保存才落盘，读取与生成预览均不连接飞书。"""
+"""本地试稿与十步创作。只有明确启动的作品记录协作进度，全程离线。"""
 
 import argparse
 import json
@@ -79,6 +79,9 @@ def _read(key):
             _document_id(data["云稿"])
         else:
             _fields({k: data[k] for k in PLAN}, PLAN)
+            if "协作" in data:
+                from . import workflow
+                workflow.validate(data["协作"])
             version = data["预览版本"]
             if data["阶段"] == "方案" and version is not None:
                 raise ValueError
@@ -116,6 +119,8 @@ def listing():
         items.append({k: state[k] for k in (
             "本地编号", "品牌", "栏目", "形式", "情报编号", "选题编号", "研究编号", "作者原问", "阶段", "版本", "更新时间"
         ) if k in state})
+        if "协作" in state:
+            items[-1]["步骤"] = state["协作"]["步骤"]
     return sorted(items, key=lambda x: x.get("更新时间", ""), reverse=True)
 
 
@@ -170,15 +175,39 @@ def resume(key=None):
             state.update(页面=json.loads((src / "pages.json").read_text(encoding="utf8")),
                          配文=(src / "配文.md").read_text(encoding="utf8"))
         state["预览"] = str((src / "index.html").absolute())
+        if "协作" in state:
+            state["预览过期"] = not current_preview(state)
     if "研究编号" in state:
         state["研究资料"] = _research(state["研究编号"])
     return state
+
+
+def current_preview(state):
+    """改动观点、提纲或正文后，旧预览仍可浏览，但不能冒充新版。"""
+    if "协作" not in state:
+        return True
+    from .workflow import ready
+    flow = state["协作"]
+    versions = flow.get("成果版本", {})
+    return ready(flow) and all(versions.get(k, 0) <= (state.get("预览版本") or 0) for k in ("5", "6", "7"))
+
+
+def require_current_preview(state):
+    if not current_preview(state):
+        raise ValueError("观点、提纲或成文已变，请重新确认并生成当前稿件的预览")
 
 
 def change(action, data, key=None, version=0, page=None):
     # macOS / Linux 进程间串行更新。新预览和进度均准备好后才切换引用。
     import fcntl
 
+    starting = action == "start"
+    if starting:
+        if version != 0 or not isinstance(data, dict) or not {"情报编号", "作者原问", *DEFAULTS} <= data.keys():
+            raise ValueError("开始作品需要情报编号、作者原问、品牌、栏目和形式")
+        data = {"已确认": "未定", "建议": "无", "待定": "创作方向", "依据": "待核",
+                "下一步": "确认选题后讨论策划", **data}
+        action = "save"
     if action == "save":
         if not isinstance(data, dict) or not PLAN <= set(data) or set(data) - PLAN - set(DEFAULTS) - {"选题编号", "研究编号"}:
             raise ValueError("方案字段不完整或含有未知字段")
@@ -219,12 +248,21 @@ def change(action, data, key=None, version=0, page=None):
             state.update(data)
             if not old:
                 state.update(阶段="方案", 预览版本=None)
+            if starting:
+                from . import workflow
+                workflow.apply(state, "step", {"步骤": 1, "内容": data["作者原问"], "待决定": data["下一步"]})
+        elif action in ("step", "round"):
+            from . import workflow
+            workflow.apply(state, action, data)
+            workflow.validate(state["协作"])
+            state["下一步"] = state["协作"]["待决定"] or "等待作者决定"
         elif action == "seal":
             from .cloud import _document_id
             _fields(data, {"云稿"})
             _document_id(data["云稿"])
             if old["阶段"] != "预览":
                 raise ValueError("尚无本地预览，不能交接")
+            require_current_preview(old)
             state = dict(本地编号=key, 阶段="已交接", 云稿=data["云稿"], 版本=version + 1,
                          **{k: old[k] for k in DEFAULTS})
             for field in ("选题编号", "研究编号"):
@@ -233,6 +271,12 @@ def change(action, data, key=None, version=0, page=None):
         elif action in ("preview", "revise"):
             from . import local_pages
 
+            if "协作" in old:
+                from . import workflow
+                if not workflow.ready(old["协作"]):
+                    raise ValueError("请先确认作者观点和提纲，再请求制作预览")
+                if action == "revise" and old["阶段"] == "预览":
+                    require_current_preview(old)
             research_id = old.get("研究编号")
             if research_id:
                 _research(research_id)
@@ -267,11 +311,19 @@ def change(action, data, key=None, version=0, page=None):
                     raise ValueError("目标版本已存在，请核对未完成的本地保存")
                 target.rename(new)
                 state.update(阶段="预览", 预览版本=version + 1, 下一步="查看本地预览，等待作者决定")
+                if "协作" in state:
+                    state["协作"]["待决定"] = state["下一步"]
         else:
             raise ValueError("未知操作")
         _write(folder, state)
         result = dict(本地编号=key, 版本=state["版本"], 阶段=state["阶段"],
                       进度=str((folder / "STATE.md").absolute()))
+        if "协作" in state:
+            flow = state["协作"]
+            result.update(步骤=flow["步骤"], 待决定=flow["待决定"])
+            if action == "round":
+                research = flow["研究"]
+                result.update({k: research[k] for k in ("轮次", "上限", "状态")})
         if state.get("预览版本"):
             result["预览"] = str((_current(folder, state) / "index.html").absolute())
         return result
@@ -283,13 +335,14 @@ def main():
     actions.add_parser("list")
     actions.add_parser("resume").add_argument("key", nargs="?")
     actions.add_parser("save").add_argument("--version", type=int, default=0)
-    for name in ("preview", "revise", "seal"):
+    actions.add_parser("start")
+    for name in ("step", "round", "preview", "revise", "seal"):
         sub = actions.add_parser(name)
         sub.add_argument("key")
         sub.add_argument("--version", type=int, required=True)
         if name == "revise":
             sub.add_argument("--page", type=int, required=True)
-        else:
+        elif name in ("preview", "seal"):
             sub.add_argument("--confirmed", action="store_true", required=True)
     a = p.parse_args()
     if a.action == "list":
@@ -298,7 +351,7 @@ def main():
         return resume(a.key)
     os.umask(0o077)
     return change(a.action, json.load(sys.stdin), getattr(a, "key", None),
-                  a.version, getattr(a, "page", None))
+                  getattr(a, "version", 0), getattr(a, "page", None))
 
 
 if __name__ == "__main__":
