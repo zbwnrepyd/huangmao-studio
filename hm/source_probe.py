@@ -27,7 +27,9 @@ def candidates():
     except (subprocess.CalledProcessError, OSError):
         raise ValueError('无法读取主分支信源') from None
     old_ids = {x['id'] for x in old}
-    return [x for x in config() if 'hosts' in x and x['id'] not in old_ids]
+    # 对照新入口，并逐次验证精选默认名单。试读不连接飞书或外部模型。
+    return [x for x in config() if x.get('enabled') or
+            (x['id'] not in old_ids and ('hosts' in x or x.get('kind') == 'curated'))]
 
 
 def hostname(link):

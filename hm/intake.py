@@ -53,6 +53,34 @@ def seed_sources(db, *, additions_only=False):
         )
 
 
+def sync_sources(db, *, preview=False):
+    """一次性应用目录开关；已有记录只修改开关。"""
+    catalog = config()
+    ids = [item["id"] for item in catalog]
+    if len(ids) != len(set(ids)) or any(type(item["enabled"]) is not bool for item in catalog):
+        raise ValueError("信源目录编号重复或启用状态无效")
+    summary = {"新增": 0, "启用": 0, "停用": 0, "不变": 0}
+    for item in catalog:
+        sid = item["id"]
+        row = db.get("信源库", sid)
+        enabled = item["enabled"]
+        if row is None:
+            summary["新增"] += 1
+            if not preview:
+                db.put("信源库", sid, 名称=item["name"], 类别=item["kind"],
+                       地址=item["url"], 评测=item["benchmark"],
+                       信源角色=item.get("role", "待核实"),
+                       独立性=item.get("independence", "待核实"),
+                       启用=enabled, 间隔小时=item["interval"])
+        elif row.get("启用", False) is enabled:
+            summary["不变"] += 1
+        else:
+            summary["启用" if enabled else "停用"] += 1
+            if not preview:
+                db.put("信源库", sid, 启用=enabled)
+    return summary
+
+
 def seed(db):
     seed_sources(db)
     db.put(
@@ -180,8 +208,13 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
             link = canonical(a["原始链接"])
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
+        # 统一榜链接固定，同一空间版本只收一次，不覆盖历史笔记。
+        if sid in {"drb-unified", "arena-image"} and a.get("_revision"):
+            a = dict(a)
+            key = uid("I", link, a.pop("_revision"))
+        else:
+            key = uid("I", link)
         a = screen.enrich(a, source)
-        key = uid("I", link)
         old = db.get("情报库", key)
         # 这两个订阅会把同一篇文章分别写成带和不带尾斜线的链接。
         # 只查对应的另一个历史编号，保留首条记录的链接和编号。
@@ -343,6 +376,40 @@ def due(row, stamp):
     ).total_seconds() >= hours * 3600
 
 
+def directory_delta(articles, previous, stamp, hours=24):
+    """首次仅收近期有日期的条目。后续新增无日期链接保留空发布时间。"""
+    if not articles:
+        raise ValueError("空目录不能覆盖上次成功的记录")
+    known = set((previous.get("上次目录") or "").split())
+    current = []
+    accepted = []
+    end = datetime.fromisoformat(stamp)
+    start = datetime.fromisoformat(previous.get("最近成功") or stamp)
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    floor = start - timedelta(hours=hours)
+    for item in articles:
+        key = uid("D", canonical(item["原始链接"]), item.get("_revision", ""))
+        published = item.get("发布时间")
+        if published:
+            dt = datetime.fromisoformat(published)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            if dt > end:
+                continue
+            recent = floor <= dt
+        else:
+            recent = bool(known)
+        if recent and key not in known:
+            accepted.append(item)
+        current.append(key)
+    if not current:
+        raise ValueError("无有效目录条目")
+    # 仅保留公开链接指纹，短暂掉出目录后再次出现不算新增。
+    history = dict.fromkeys(current + (previous.get("上次目录") or "").split())
+    return accepted, " ".join(list(history)[:1500])
+
+
 def collect(db, force=False, only=None):
     from .collect import fetch
 
@@ -364,10 +431,13 @@ def collect(db, force=False, only=None):
         r = db.get("信源库", sid)
         # 配置错误只隔离当前来源，不输出用户填写的原始值。
         if not r:
+            if not only and (s["kind"] == "curated" or sid == "simon-evals"):
+                print(f"信源 {sid} 尚未登记，请运行 init 或 sync-sources")
+                continue
             fail.append(sid)
             print(f"信源 {sid} 配置缺失，已跳过")
             continue
-        enabled = r.get("启用")
+        enabled = r.get("启用", False)
         if not isinstance(enabled, bool):
             fail.append(sid)
             print(f"信源 {sid} 开关无效，已跳过")
@@ -406,12 +476,15 @@ def collect(db, force=False, only=None):
                 except (TypeError, ValueError, OverflowError):
                     return None
 
-            if a and s.get("first_hours"):
+            directory = None
+            if s["kind"] == "curated":
+                a, directory = directory_delta(a, r, stamp, s.get("first_hours", 24))
+            elif a and (s.get("first_hours") or (not only and s.get("enabled") and s["kind"] == "rss")):
                 # 首次只拿最近一天。后续保留相同的时间重叠，避免第二轮倒灌旧文。
                 start = datetime.fromisoformat(r.get("最近成功") or stamp)
                 if start.tzinfo is None:
                     start = start.replace(tzinfo=timezone.utc)
-                floor = start - timedelta(hours=s["first_hours"])
+                floor = start - timedelta(hours=s.get("first_hours", 24))
                 a = [x for x in a if article_time(x) and floor <= article_time(x) <= datetime.fromisoformat(stamp)]
             elif a and not r.get("最近成功"):
                 a = sorted(a, key=lambda item: article_time(item) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:10]
@@ -432,6 +505,7 @@ def collect(db, force=False, only=None):
                 sid,
                 最近检查=stamp,
                 最近成功=stamp,
+                上次目录=directory,
                 连续失败=0,
                 连续无更新=0 if ni + nb else int(r.get("连续无更新", 0)) + 1,
                 运行结果=summary,

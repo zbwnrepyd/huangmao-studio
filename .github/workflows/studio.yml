@@ -7,7 +7,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [bootstrap, upgrade, sync-columns, views, audit, check, check-write, init, form, cycle, board, review]
+        options: [bootstrap, upgrade, sync-columns, sync-sources, views, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
     - cron: '43 11 * * 0'
@@ -86,7 +86,7 @@ jobs:
               python -m hm --online views ;;
             views) python -m hm --online views ;;
             audit) audit ;;
-            check|check-write|init|form|cycle|sync-columns) python -m hm --online "$ACTION" ;;
+            check|check-write|init|form|cycle|sync-columns|sync-sources) python -m hm --online "$ACTION" ;;
             month) python -m hm --online review --window 30天 > /dev/null ;;
             board|review) python -m hm --online "$ACTION" > /dev/null ;;
             *) exit 2 ;;

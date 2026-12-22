@@ -1,8 +1,8 @@
 name: 公开信源试读
 on:
   push:
-    branches: [codex/mobile-brief]
-    paths: [sources.json, probe-candidates.json, 'hm/collect.py', 'hm/intake.py', 'hm/source_probe.py', .github/workflows/source-check.yml]
+    branches: [codex/mobile-brief, codex/benchmark-sources-v13]
+    paths: [sources.json, probe-candidates.json, 'hm/collect.py', 'hm/curated.py', 'hm/superclue.py', 'hm/intake.py', 'hm/source_probe.py', .github/workflows/source-check.yml]
   workflow_dispatch:
 permissions:
   contents: read

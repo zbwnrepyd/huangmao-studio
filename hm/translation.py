@@ -9,6 +9,8 @@ from .store import uid
 
 # 明确列出输出站点；索引源和 GitHub 发布页还须限制路径。
 HOSTS = {
+    "aa-articles": "artificialanalysis.ai", "andon-publications": "andonlabs.com",
+    "vals-benchmarks": "vals.ai", "epoch-reviews": "epoch.ai", "scale-leaderboards": "labs.scale.com",
     "latent-main": "latent.space", "latent-blog": "latent.space",
     "epochfeed": "epoch.ai", "openai": "openai.com", "arcp": "arcprize.org",
     "mlcommons": "mlcommons.org", "metr-blog": "metr.org",
@@ -23,6 +25,8 @@ HOSTS = {
     "opencompass": "github.com", "lm-eval": "github.com",
 }
 PATHS = {
+    "aa-articles": "/articles/", "epoch-reviews": "/benchmarks/",
+    "vals-benchmarks": "/benchmarks/", "scale-leaderboards": "/leaderboard/",
     "osworld": "/xlang-ai/OSWorld/releases/",
     "inspect": "/UKGovernmentBEIS/inspect_ai/releases/",
     "opencompass": "/open-compass/opencompass/releases/",

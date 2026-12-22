@@ -575,6 +575,12 @@ def _index_news(payload, source):
 def fetch(source: dict) -> tuple[list[dict], list[dict]]:
     """接收版本库内可信配置的信源，返回（新闻条目，跑分条目）。"""
     kind = source["kind"]
+    if kind == "curated":
+        if source["id"] == "superclue":
+            from . import superclue
+            return superclue.fetch(source, _download), []
+        from . import curated
+        return curated.parse(source, _download(source["url"])), []
     if kind == "issues":
         return _issues(_download(source["url"]), source), []
     if kind == "github_release":
