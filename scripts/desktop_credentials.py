@@ -88,6 +88,8 @@ def main():
     args = sys.argv[1:]
     if args and (len(args) != 2 or args[0] != "--offset" or not args[1].isascii() or not args[1].isdigit()):
         fail("用法：bash scripts/desktop.sh [--offset 非负整数]")
+    if not args:
+        args = ["--with-columns"]
     env = os.environ.copy()
     env.update(credentials(env))
     os.execvpe(sys.executable, [sys.executable, "-m", "hm", "--online", "today", *args], env)

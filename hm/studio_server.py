@@ -8,9 +8,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from threading import Lock
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
-from . import reader, research, session, workflow
+from . import editor, reader, research, rounds, session, workflow
 
 _KEY = r'L-[0-9a-f]{20}'
 _PREVIEW = re.compile(rf'/preview/({_KEY})/v([1-9][0-9]*)/(index\.html|[0-9]{{2,}}\.png)')
@@ -60,6 +60,61 @@ def _read_preview(key, version, name):
     finally:
         if fd != -1:
             os.close(fd)
+
+
+_SENSITIVE = re.compile(r"(?:^|\s|[（(：])(?:/(?:Users|home|tmp|var|workspace|mnt)/|~/|runtime/|[A-Z]:\\)|"
+                        r"FEISHU_APP_(?:SECRET|TOKEN)|(?:access_token|token|password|secret|signature)\s*[:=]", re.I)
+
+
+def _take(obj, fields):
+    """只投影页面所需标量，附件、规范、历史要求和文件路径不通过 API 返回。"""
+    view = {}
+    for k in fields.split():
+        v = obj.get(k)
+        if isinstance(v, str):
+            if editor.PRIVATE.search(v) or _SENSITIVE.search(v):
+                continue
+            if k in ('出处', '云稿') and '://' in v:
+                if not reader._safe_url(v):
+                    continue
+                url = urlsplit(v)
+                if '=' in url.fragment or any(key.lower() in rounds.SECRET_KEYS for key, _ in parse_qsl(url.query)):
+                    continue
+        elif type(v) not in (int, bool):
+            continue
+        view[k] = v
+    return view
+
+
+def _question(row):
+    return {**_take(row, '编号 问题 回答 反证 待核'),
+            '证据': [_take(e, '事实 位置 局限 出处') for e in row.get('证据', [])]}
+
+
+_CARD = '本地编号 版本 阶段 步骤 标题 作者原问 品牌 栏目 形式'
+
+
+def project(work):
+    view = _take(work, _CARD + ' 云稿 预览版本 预览过期 正文 配文 建议 已确认 待定 下一步 本篇要求 依据')
+    for k in ('章节', '页面'):
+        if k in work:
+            view[k] = [_take(p, 'title body') for p in work[k]]
+    view['规则快照'] = _take(work.get('规则快照', {}), '协作方式 版本')
+    view['恢复说明'] = _take(work.get('恢复说明', {}), '选题缘由 上次决定 本次变化 回来先看')
+    view['复核提示'] = [_take(f, '位置 原因 影响范围 阻止交付') for f in work.get('复核提示', [])]
+    if '研究资料' in work:
+        view['研究资料'] = _question(work['研究资料'])
+    if '协作' in work:
+        flow = work['协作']
+        study = flow['研究']
+        visible = _take(flow, '步骤 待决定')
+        for k in ('成果', '成果版本'):
+            visible[k] = _take(flow.get(k, {}), '1 2 3 4 5 6 7 8 9 10')
+        visible['确认'] = [_take(d, '步骤 版本 内容') for d in flow['确认']]
+        visible['研究'] = {**_take(study, '轮次 上限 状态 停止原因'),
+                         '问题': [_question(q) for q in study['问题']]}
+        view['协作'] = visible
+    return view
 
 
 def _server(port, tonight=None):
@@ -154,8 +209,9 @@ def _server(port, tonight=None):
                     result['tonight'] = tonight() if callable(tonight) else tonight
                     with lock:
                         works = session.listing()
-                        result['works'] = works
-                        selected = (works[0]['本地编号'] if key is None and len(works) == 1 else key)
+                        result['works'] = [_take(w, _CARD) for w in works]
+                        active = [w for w in works if w.get('阶段') not in ('已交接', '无法读取，请核对进度文件')]
+                        selected = (active[0]['本地编号'] if key is None and len(active) == 1 else key)
                         if selected not in (None, 'home'):
                             state = session._read(selected)
                             signature = _fingerprint(selected, state)
@@ -167,7 +223,7 @@ def _server(port, tonight=None):
                             else:
                                 work = cached[1]
                             # 预览用本机相对路由，绝对文件路径无需发给浏览器。
-                            result['work'] = {k: v for k, v in work.items() if k != '预览'}
+                            result['work'] = project(work)
                 except Exception:
                     result['error'] = '暂时无法读取本地进度，请核对文件'
                 self._json(200, result)

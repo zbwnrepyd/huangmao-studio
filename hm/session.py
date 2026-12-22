@@ -1,9 +1,11 @@
-"""本地试稿与十步创作。只有明确启动的作品记录协作进度，全程离线。"""
+"""本地试稿与十步创作。线上建稿和明确迁移核对启用版，续稿可离线。"""
 
 import argparse
+from copy import deepcopy
 import json
 import os
 import re
+import shutil
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,6 +19,26 @@ HEADING = "# 黄毛 Benchmark · 评测拆解 · 小红书图文\n\n"
 FENCE = chr(96) * 3
 DEFAULTS = {"品牌": "黄毛 Benchmark", "栏目": "评测拆解", "形式": "小红书图文"}
 CN = timezone(timedelta(hours=8))
+RECAP_FIELDS = {"选题缘由", "上次决定", "本次变化", "回来先看"}
+REVIEW_FIELDS = {"位置", "原因", "影响范围", "阻止交付"}
+
+
+def _context(data):
+    if "本篇要求" in data and not isinstance(data["本篇要求"], str):
+        raise ValueError("本篇要求必须是文本")
+    if "恢复说明" in data:
+        recap = data["恢复说明"]
+        if not isinstance(recap, dict) or set(recap) != RECAP_FIELDS or any(not isinstance(v, str) for v in recap.values()):
+            raise ValueError("恢复说明字段异常")
+    if "复核提示" in data:
+        flags = data["复核提示"]
+        if not isinstance(flags, list) or any(not isinstance(f, dict) or set(f) != REVIEW_FIELDS or any(not isinstance(f[k], str) or not f[k].strip() for k in REVIEW_FIELDS - {"阻止交付"}) or type(f["阻止交付"]) is not bool for f in flags):
+            raise ValueError("复核提示字段异常")
+
+
+def _platform(state):
+    return "小红书" if state["形式"] == "小红书图文" else "公众号"
+
 
 
 def _fields(data, fields):
@@ -34,6 +56,16 @@ def _identity(data):
         raise ValueError("形式须为小红书图文或公众号长文")
     if any("\n" in value or "\r" in value for value in data.values()):
         raise ValueError("品牌、栏目和形式不能包含换行")
+
+
+def _resolve_active(snapshot, state):
+    from . import columns, register
+    checked = columns.resolve_snapshot(snapshot, state["品牌"], state["栏目"], _platform(state))
+    active = register.main(["rules", "--brand", state["品牌"], "--column", state["栏目"],
+                            "--platform", _platform(state)])
+    if not isinstance(active, dict) or any(k not in active or checked[k] != active[k] for k in columns._SNAPSHOT_FIELDS):
+        raise ValueError("所选栏目规范已变化，请重新查看当前启用版")
+    return checked
 
 
 def _folder(key):
@@ -74,6 +106,10 @@ def _read(key):
                 or data["阶段"] not in ("方案", "预览", "已交接")
                 or not isinstance(data["更新时间"], str)):
             raise ValueError
+        _context(data)
+        if "规则快照" in data:
+            from . import columns
+            columns.validate_snapshot(data["规则快照"], data["品牌"], data["栏目"], _platform(data))
         if data["阶段"] == "已交接":
             from .cloud import _document_id
             _document_id(data["云稿"])
@@ -119,6 +155,16 @@ def listing():
         items.append({k: state[k] for k in (
             "本地编号", "品牌", "栏目", "形式", "情报编号", "选题编号", "研究编号", "作者原问", "阶段", "版本", "更新时间"
         ) if k in state})
+        if state["阶段"] == "预览" and current_preview(state):
+            try:
+                src = _current(path.parent, state)
+                article = state["形式"] == "公众号长文"
+                content = json.loads((src / ("article.json" if article else "pages.json")).read_text(encoding="utf8"))
+                title = content.get("标题") if article else content[0].get("title")
+                if isinstance(title, str) and title.strip():
+                    items[-1]["标题"] = title
+            except (ValueError, OSError, IndexError, KeyError, TypeError, AttributeError):
+                pass  # 预览损坏时仍可定位作品，打开时再报错。
         if "协作" in state:
             items[-1]["步骤"] = state["协作"]["步骤"]
     return sorted(items, key=lambda x: x.get("更新时间", ""), reverse=True)
@@ -189,7 +235,17 @@ def current_preview(state):
     from .workflow import ready
     flow = state["协作"]
     versions = flow.get("成果版本", {})
-    return ready(flow) and all(versions.get(k, 0) <= (state.get("预览版本") or 0) for k in ("5", "6", "7"))
+    return (ready(flow) and _body_current(flow, required="规则快照" in state)
+            and all(versions.get(k, 0) <= (state.get("预览版本") or 0) for k in ("5", "6", "7")))
+
+
+def _body_current(flow, required=False):
+    body = flow["成果"].get("7", "")
+    if not body.strip():
+        return not required
+    version = flow.get("成果版本", {}).get("7", 0)
+    confirmed = [next(x["版本"] for x in reversed(flow["确认"]) if x["步骤"] == n) for n in (5, 6)]
+    return version >= max(*confirmed, flow.get("证据更新版本", 0))
 
 
 def require_current_preview(state):
@@ -201,12 +257,23 @@ def change(action, data, key=None, version=0, page=None):
     # macOS / Linux 进程间串行更新。新预览和进度均准备好后才切换引用。
     import fcntl
 
-    starting = action == "start"
+    online_start = action == "start-online"
+    starting = action in ("start", "start-online")
     if starting:
         if version != 0 or not isinstance(data, dict) or not {"情报编号", "作者原问", *DEFAULTS} <= data.keys():
             raise ValueError("开始作品需要情报编号、作者原问、品牌、栏目和形式")
+        snapshot = data.get("规则快照")
+        if "规则快照" in data and snapshot is None:
+            raise ValueError("规则快照不能为空")
+        if online_start and snapshot is None:
+            raise ValueError("线上建稿须先查询并提供规则快照")
+        context = {k: data[k] for k in ("本篇要求", "恢复说明", "复核提示") if k in data}
+        _context(context)
         data = {"已确认": "未定", "建议": "无", "待定": "创作方向", "依据": "待核",
                 "下一步": "确认选题后讨论策划", **data}
+        data.pop("规则快照", None)
+        for field in context:
+            data.pop(field)
         action = "save"
     if action == "save":
         if not isinstance(data, dict) or not PLAN <= set(data) or set(data) - PLAN - set(DEFAULTS) - {"选题编号", "研究编号"}:
@@ -237,6 +304,8 @@ def change(action, data, key=None, version=0, page=None):
             raise ValueError("本地稿已封存，请从最新云稿另开修订版")
         if old.get("版本", 0) != version or (not exists and action != "save"):
             raise ValueError("进度已变化或不存在，请先 resume，禁止覆盖")
+        if starting and old:
+            raise ValueError("作品已存在，请先 resume，禁止重复开始覆盖")
         if (action == "save" and "选题编号" in old and "选题编号" in data
                 and old["选题编号"] != data["选题编号"]):
             raise ValueError("已有选题编号，不能更换")
@@ -246,9 +315,18 @@ def change(action, data, key=None, version=0, page=None):
         state = {**old, "本地编号": key, "版本": version + 1}
         if action == "save":
             state.update(data)
+            if (old and "规则快照" in old and "协作" in old and "5" in old["协作"]["成果"]
+                    and any(data[k] != old[k] for k in PLAN - {"下一步"})):
+                state["协作"] = deepcopy(old["协作"])
+                state["协作"]["证据更新版本"] = state["版本"]
+                state["协作"]["待决定"] = "方案已变，请复查核心说明和提纲"
+                state["下一步"] = state["协作"]["待决定"]
             if not old:
                 state.update(阶段="方案", 预览版本=None)
             if starting:
+                state.update(context)
+                if snapshot is not None:
+                    state["规则快照"] = _resolve_active(snapshot, state)
                 from . import workflow
                 workflow.apply(state, "step", {"步骤": 1, "内容": data["作者原问"], "待决定": data["下一步"]})
         elif action in ("step", "round"):
@@ -256,6 +334,39 @@ def change(action, data, key=None, version=0, page=None):
             workflow.apply(state, action, data)
             workflow.validate(state["协作"])
             state["下一步"] = state["协作"]["待决定"] or "等待作者决定"
+        elif action == "bind-snapshot":
+            if (not isinstance(data, dict) or set(data) != {"规则快照", "确认"}
+                    or data["确认"] is not True):
+                raise ValueError("迁移须明确确认并提供规则快照")
+            if "规则快照" in old:
+                raise ValueError("作品已有规则快照，不能覆盖")
+            checked = _resolve_active(data["规则快照"], old)
+            backup = folder / f"STATE.v{version}.md"
+            if backup.exists() or backup.is_symlink():
+                raise ValueError("迁移备份已存在，请人工核对")
+            original = (folder / "STATE.md").read_bytes()
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as output:
+                output.write(original)
+            state["规则快照"] = checked
+            from . import workflow
+            state["协作"] = deepcopy(old.get("协作", workflow.initial()))
+            state["协作"]["证据更新版本"] = state["版本"]
+            state["协作"]["待决定"] = "规则已迁移，请重新确认核心说明和提纲"
+            state["下一步"] = state["协作"]["待决定"]
+        elif action == "context":
+            if not isinstance(data, dict) or not data or set(data) - {"本篇要求", "恢复说明", "复核提示"}:
+                raise ValueError("上下文字段异常")
+            _context(data)
+            if "本篇要求" in data and "本篇要求" in old and data["本篇要求"] != old["本篇要求"]:
+                state.setdefault("本篇要求历史", []).append({"版本": version, "内容": old["本篇要求"]})
+            state.update(data)
+            if ("本篇要求" in data and data["本篇要求"] != old.get("本篇要求", "")
+                    and "协作" in old and "5" in old["协作"]["成果"]):
+                state["协作"] = deepcopy(old["协作"])
+                state["协作"]["证据更新版本"] = state["版本"]
+                state["协作"]["待决定"] = "本篇要求已变，请复查核心说明和提纲"
+                state["下一步"] = state["协作"]["待决定"]
         elif action == "seal":
             from .cloud import _document_id
             _fields(data, {"云稿"})
@@ -263,11 +374,34 @@ def change(action, data, key=None, version=0, page=None):
             if old["阶段"] != "预览":
                 raise ValueError("尚无本地预览，不能交接")
             require_current_preview(old)
+            if any(f["阻止交付"] for f in old.get("复核提示", [])):
+                raise ValueError("存在阻止交付的复核提示，请先处理")
             state = dict(本地编号=key, 阶段="已交接", 云稿=data["云稿"], 版本=version + 1,
                          **{k: old[k] for k in DEFAULTS})
-            for field in ("选题编号", "研究编号"):
+            for field in ("选题编号", "研究编号", "规则快照", "本篇要求", "本篇要求历史", "恢复说明", "复核提示"):
                 if field in old:
                     state[field] = old[field]
+        elif action == "revise-caption":
+            _fields(data, {"配文"})
+            if old["阶段"] != "预览" or old["形式"] != "小红书图文":
+                raise ValueError("仅可修改小红书有效预览的配文")
+            require_current_preview(old)
+            src = _current(folder, old)
+            new = folder / f"v{version+1}"
+            if new.exists() or new.is_symlink():
+                raise ValueError("目标版本已存在，请核对未完成的本地保存")
+            with TemporaryDirectory(dir=folder) as stage:
+                target = Path(stage) / "output"
+                if any(p.is_symlink() for p in src.rglob("*")):
+                    raise ValueError("预览包含符号链接，请先核对")
+                shutil.copytree(src, target)
+                (target / "配文.md").write_text(data["配文"], encoding="utf8")
+                for source in src.rglob("*"):
+                    if source.is_file() and source.relative_to(src) != Path("配文.md"):
+                        if source.read_bytes() != (target / source.relative_to(src)).read_bytes():
+                            raise ValueError("预览文件复制不一致")
+                target.rename(new)
+                state.update(预览版本=version + 1, 下一步="查看本地预览，等待作者决定")
         elif action in ("preview", "revise"):
             from . import local_pages
 
@@ -275,6 +409,8 @@ def change(action, data, key=None, version=0, page=None):
                 from . import workflow
                 if not workflow.ready(old["协作"]):
                     raise ValueError("请先确认作者观点和提纲，再请求制作预览")
+                if not _body_current(old["协作"], required="规则快照" in old):
+                    raise ValueError("正文不是依据当前确认的内容，请先更新正文")
                 if action == "revise" and old["阶段"] == "预览":
                     require_current_preview(old)
             research_id = old.get("研究编号")
@@ -336,13 +472,14 @@ def main():
     actions.add_parser("resume").add_argument("key", nargs="?")
     actions.add_parser("save").add_argument("--version", type=int, default=0)
     actions.add_parser("start")
-    for name in ("step", "round", "preview", "revise", "seal"):
+    actions.add_parser("start-online")
+    for name in ("step", "round", "context", "bind-snapshot", "preview", "revise", "revise-caption", "seal"):
         sub = actions.add_parser(name)
         sub.add_argument("key")
         sub.add_argument("--version", type=int, required=True)
         if name == "revise":
             sub.add_argument("--page", type=int, required=True)
-        elif name in ("preview", "seal"):
+        elif name in ("preview", "seal", "bind-snapshot"):
             sub.add_argument("--confirmed", action="store_true", required=True)
     a = p.parse_args()
     if a.action == "list":

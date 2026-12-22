@@ -91,7 +91,7 @@ def assert_read_only(fake):
     assert all(method == "GET" for method, _ in fake.requests[1:])
 
 
-def test_online_today_includes_note_without_checkbox(run_today):
+def test_online_today_keeps_note_without_checkbox_separate(run_today):
     fake = FakeFeishuHTTP(intel=[{
         "编号": "i-1", "标题": "测试文章", "采集方式": "自动", "信源编号": "source",
         "晚上聊": False, "我的想法": "测试条件公平吗？", "采集时间": "2026-01-01T00:00:00",
@@ -100,10 +100,10 @@ def test_online_today_includes_note_without_checkbox(run_today):
     assert code == 0 and not err
     result = json.loads(out)
     assert result["数据来源"] == "飞书"
-    assert result["标记总数"] == 1
-    assert result["晚上聊"][0]["我的想法"] == "测试条件公平吗？"
-    assert result["晚上聊"][0]["关联选题"] == ["t-1"]
-    assert result["候选"] == []
+    assert result["标记总数"] == 0
+    assert result["晚上聊"] == []
+    assert result["旧笔记回看"][0]["我的想法"] == "测试条件公平吗？"
+    assert result["候选"][0]["编号"] == "t-1"
     assert_read_only(fake)
 
 

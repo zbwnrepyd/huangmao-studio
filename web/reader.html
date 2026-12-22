@@ -328,6 +328,7 @@ svg { display: block; flex: none; }
         <div class="filter-strip" id="category-filters" role="group" aria-label="按主题筛选"></div>
       </div>
       <div class="export-actions" id="export-actions" hidden>
+        <button class="action-button" type="button" id="notes-view" aria-pressed="false">回看笔记</button>
         <button class="action-button primary" type="button" id="copy-export">复制给 Codex</button>
         <button class="action-button" type="button" id="download-export">下载 Markdown</button>
         <textarea class="export-preview" id="export-preview" aria-label="待讨论 Markdown" readonly hidden></textarea>
@@ -504,17 +505,23 @@ function researchItems() {
 }
 
 function isPending(item) {
-  return Boolean(item.evening || (item.notePending ?? item.pending ?? item.note?.trim()));
+  return Boolean(item.evening && !item.irrelevant);
 }
 
+let reviewingNotes = false;
+
 function discussion() {
-  return [...items.filter(isPending), ...researchItems()];
+  return items.filter(isPending);
+}
+
+function reviewRows() {
+  return reviewingNotes ? [...items.filter(i => !i.private && !i.irrelevant && i.note?.trim()), ...researchItems()] : discussion();
 }
 
 function selectRows() {
   const query = $("search-input").value.trim().toLocaleLowerCase();
   let source = items;
-  if (view === "evening") source = discussion();
+  if (view === "evening") source = reviewRows();
   if (view === "featured") source = items.filter(item => item.featured);
   return source.filter(item =>
     (view === "evening" || Boolean(item.irrelevant) === (view === "irrelevant")) &&
@@ -556,7 +563,9 @@ function drawStory(item, index) {
 function renderFeed() {
   const pending = discussion().length;
   const irrelevantCount = items.filter(item => item.irrelevant).length;
-  $("page-title").textContent = viewTitle[view];
+  $("page-title").textContent = reviewingNotes ? "笔记回看" : viewTitle[view];
+  $("notes-view").textContent = reviewingNotes ? "回到待讨论" : "回看笔记";
+  $("notes-view").setAttribute("aria-pressed", reviewingNotes);
   document.title = viewTitle[view] + " · 黄毛 Benchmark";
   $("evening-count").textContent = pending;
   $("evening-count").hidden = !pending;
@@ -571,20 +580,19 @@ function renderFeed() {
   for (const button of $("state-filters").children) button.setAttribute("aria-pressed", button.dataset.filter === filter);
   for (const button of $("category-filters").children) button.setAttribute("aria-pressed", button.dataset.category === category);
   $("export-actions").hidden = view !== "evening";
-  $("copy-export").disabled = !pending;
-  $("download-export").disabled = !pending;
+  $("copy-export").disabled = $("download-export").disabled = !reviewRows().length;
   if ($("export-preview").value) $("export-preview").value = exportMarkdown();
-  $("feed-count").textContent = visible.length + (view === "evening" ? " 条待讨论" : " 条情报");
+  $("feed-count").textContent = visible.length + (reviewingNotes ? " 条笔记" : view === "evening" ? " 条待讨论" : " 条情报");
   $("irrelevant-view").hidden = view === "evening";
   $("irrelevant-view").textContent = view === "irrelevant" ? "返回全部情报" : "不相关" + (irrelevantCount ? " (" + irrelevantCount + ")" : "");
   $("story-list").replaceChildren(...visible.map(drawStory));
   $("feed-empty").hidden = Boolean(visible.length);
   const filtered = Boolean(filter || category || $("search-input").value.trim());
   $("empty-title").textContent = filtered ? "没有匹配的情报" : {
-    featured: "今日暂无精选", all: "暂无情报", evening: "暂无待讨论", irrelevant: "暂无不相关情报"
+    featured: "今日暂无精选", all: "暂无情报", evening: reviewingNotes ? "暂无笔记" : "暂无待讨论", irrelevant: "暂无不相关情报"
   }[view];
   $("empty-message").textContent = filtered ? "调整搜索或筛选条件后再查看。" :
-    view === "evening" ? "标记「晚上聊」或保存想法后，可在这里查看和导出。" :
+    reviewingNotes ? "普通笔记不进入待讨论。" : view === "evening" ? "勾选「晚上聊」后，可在这里查看和导出。" :
     view === "featured" ? "可在「全部情报」查看已收录内容。" : "";
   $("clear-filters").hidden = !filtered;
 }
@@ -633,8 +641,8 @@ function drawNote(item) {
     input.value = draft ?? persisted;
     input.dataset.story = item.id;
   }
-  input.disabled = active;
-  $("save-note").disabled = active || (draft ?? persisted) === persisted;
+  input.disabled = active || Boolean(item.private);
+  $("save-note").disabled = active || Boolean(item.private) || (draft ?? persisted) === persisted;
   $("note-state").textContent = active ? "正在保存…" : draft !== undefined && draft !== persisted ? "有未保存的修改" : persisted ? "已保存" : "";
 }
 
@@ -679,7 +687,7 @@ function renderArticle() {
 
   drawNote(item);
   const evening = $("toggle-evening");
-  evening.hidden = Boolean(item.research);
+  evening.hidden = Boolean(item.research || item.private);
   evening.replaceChildren(icon(item.evening ? "check" : "moon"), item.evening ? "已标星 · 晚上聊" : "晚上聊 · 标星");
   evening.setAttribute("aria-pressed", Boolean(item.evening));
   evening.disabled = saving.has(item.id);
@@ -750,7 +758,8 @@ function openStory(item, focusDetail = true) {
   if (focusDetail) $("article-title").focus({preventScroll: true});
 }
 
-function changeView(next) {
+function changeView(next, notes = false) {
+  reviewingNotes = notes;
   view = next;
   category = initialCategory;
   filter = "";
@@ -821,7 +830,7 @@ async function saveMark(item, field, value) {
       drafts.delete(item.id);
       if (!item.research) item.notePending = Boolean(value.trim());
     }
-    if (field === "evening" && item.notePending === undefined) item.pending = Boolean(item.note?.trim());
+    if (field === "evening") item.pending = Boolean(value && !item.irrelevant);
     const message = field === "note" ? "已保存想法" :
       field === "evening" ? value ? "已标记晚上聊" : "已取消标星" :
       value ? "已标为不相关" : "已恢复相关";
@@ -841,9 +850,9 @@ function inline(value) {
 }
 
 function exportMarkdown() {
-  const header = ["# 待讨论", "", mode === "demo" ? "本机样本 · 演示情报与研究笔记" : "黄毛编辑部 · 私人情报与研究笔记"];
+  const header = [reviewingNotes ? "# 笔记回看" : "# 待讨论", "", mode === "demo" ? "本机样本 · 演示情报与研究笔记" : "黄毛编辑部 · 私人情报与研究笔记"];
   if (/^\d{4}-\d{2}-\d{2}$/.test(data.asOf)) header.push("情报截至 " + data.asOf);
-  const sections = discussion().map(item => {
+  const sections = reviewRows().map(item => {
     const lines = ["## " + inline(item.title), ""];
     if (item.research) {
       lines.push("- 本机研究笔记");
@@ -886,7 +895,7 @@ function downloadExport() {
   const url = URL.createObjectURL(blob);
   const link = element("a");
   link.href = url;
-  link.download = "huangmao-discussion.md";
+  link.download = reviewingNotes ? "huangmao-notes.md" : "huangmao-discussion.md";
   document.body.append(link);
   link.click();
   link.remove();
@@ -1001,6 +1010,7 @@ $("toast-undo").addEventListener("click", () => {
   $("toast").hidden = true;
   if (undo) undo();
 });
+$("notes-view").addEventListener("click", () => changeView("evening", !reviewingNotes));
 $("copy-export").addEventListener("click", copyExport);
 $("download-export").addEventListener("click", downloadExport);
 $("reset-demo").addEventListener("click", () => {

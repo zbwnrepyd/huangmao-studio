@@ -43,14 +43,16 @@ def test_reading_projection_and_handoff_with_no_key():
     db.save()
     result = desk.today(db)
     assert result["晚上聊"][0]["关联选题"] == ["t0"]
-    assert result["晚上聊"][1]["我的想法"] == "是否控制了工具变量？"
-    assert len(result["候选"]) == 3
+    assert result["旧笔记回看"][0]["我的想法"] == "是否控制了工具变量？"
+    assert len(result["候选"]) == 4
     assert not any(t["编号"] == "t0" for t in result["候选"])
     assert not db.changes
     reading.done(db, "14")
     assert len(desk.today(db)["晚上聊"]) == 1
     assert db.get("情报库", "14")["我的想法"] == "是否控制了工具变量？"
     db.put("情报库", "14", 我的想法="又有新想法")
+    assert len(desk.today(db)["晚上聊"]) == 1
+    db.put("情报库", "14", 晚上聊=True)
     assert len(desk.today(db)["晚上聊"]) == 2
     db.put("情报库", "0", 我的想法="保密：内部数据")
     assert "内部数据" not in json.dumps(desk.today(db), ensure_ascii=False)

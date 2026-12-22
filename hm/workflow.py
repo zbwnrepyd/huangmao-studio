@@ -114,13 +114,17 @@ def apply(state, action, data):
             if not data.get("跳过"):
                 raise ValueError("请先按计划研究，或由作者明确跳过")
             rounds.apply(flow["研究"], {"动作": "跳过"})
+        if step == 10 and any(flag["阻止交付"] for flag in state.get("复核提示", [])):
+            raise ValueError("存在阻止交付的复核提示，请先处理")
         if step >= 7 and not ready(flow):
             raise ValueError("请先确认观点和提纲")
         if data.get("确认", False) and not data["内容"].strip():
             raise ValueError("确认内容不能为空")
+        if step == 4 and "5" in flow["成果"] and flow["成果"].get("4") != data["内容"]:
+            flow["证据更新版本"] = state["版本"]
         flow["步骤"] = step
         flow["已到"] = max(reached, step)
-        if flow["成果"].get(str(step)) != data["内容"]:
+        if step == 7 or flow["成果"].get(str(step)) != data["内容"]:
             flow.setdefault("成果版本", {})[str(step)] = state["版本"]
         flow["成果"][str(step)] = data["内容"]
         flow["待决定"] = data["待决定"]

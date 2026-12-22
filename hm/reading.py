@@ -15,10 +15,13 @@ def _note(row):
     return str(row.get("我的想法") or "").strip()
 
 
+def note_updated(row):
+    """旧版笔记变化，仅供回看，不代表讨论意图。"""
+    return bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹")
+
+
 def flagged(row):
-    return row.get("晚上聊") is True or (
-        bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹")
-    )
+    return row.get("晚上聊") is True and row.get("筛选反馈") != "不相关"
 
 
 def _spacing(text):
@@ -291,14 +294,14 @@ def refresh(db, *, preview=False):
                         break
                 values["手机速读"] += f"\n另有 {len(others)} 条相关记录，展开「同题来源」查看。"
             values["阅读中"] = key in selected
-            values["笔记待聊"] = bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹")
+            values["笔记待聊"] = note_updated(row)
             db.put("情报库", key, **values)
     current = {r["编号"] for r in public + manual}
     for row in rows:
         values = {}
         if row["编号"] not in current and row.get("阅读中"):
             values["阅读中"] = False
-        pending = bool(_note(row)) and uid("N", _note(row)) != row.get("已聊指纹")
+        pending = note_updated(row)
         if pending != bool(row.get("笔记待聊")):
             values["笔记待聊"] = pending
         if values:
@@ -330,9 +333,9 @@ def summary_coverage(db):
 
 def evening(db):
     # 只交给本地开工命令，避免工作流日志、模型请求、工作台复述私人想法。
-    rows = [r for r in db.rows("情报库") if flagged(r) and r.get("筛选反馈") != "不相关"]
+    rows = [r for r in db.rows("情报库") if flagged(r)]
     rows.sort(
-        key=lambda r: (bool(r.get("晚上聊")), r.get("采集时间", "")), reverse=True
+        key=lambda r: (bool(_note(r)), r.get("采集时间") or "", r.get("编号") or ""), reverse=True
     )
     if not rows:
         return []
@@ -412,3 +415,18 @@ def recent_manual(db, exclude=(), limit=5):
         candidates.append((blank, r.get("采集时间") or "", item))
     candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
     return [item for _, _, item in candidates[:limit]]
+
+
+def prior_notes(db, exclude=()):
+    """只读回看旧版仅凭笔记进入待聊的记录。"""
+    rows = [r for r in db.rows("情报库") if r.get("编号") not in exclude
+            and not flagged(r) and note_updated(r) and r.get("筛选反馈") != "不相关"]
+    rows.sort(key=lambda r: (r.get("采集时间") or "", r.get("编号") or ""), reverse=True)
+    result = []
+    for row in rows:
+        title = str(row.get("中文标题") or row.get("标题") or "未命名情报")
+        if editor.PRIVATE.search(" ".join((_note(row), str(row.get("备注") or ""), title))):
+            result.append({"情报编号": row["编号"], "标题": "保密标记，请在飞书原记录查看"})
+        else:
+            result.append({"情报编号": row["编号"], "标题": title, "我的想法": _note(row)})
+    return result

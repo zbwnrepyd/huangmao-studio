@@ -548,11 +548,37 @@
           padding: 27px 0;
         }
       }
+      .intro h1 {font-size:clamp(23px, 3vw, 34px);overflow-wrap:anywhere}
+      .intro {padding-bottom:16px}
+      .block {padding:21px 0}
+      .hero > div {min-width:0;padding:15px 18px;overflow-wrap:anywhere}
+      .recap {display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-content:start}
+      .recap strong {color:#716744;font-size:13px}
+      .recap span {overflow-wrap:anywhere;white-space:pre-wrap}
+      .fold {border-bottom:1px solid var(--line)}
+      .fold > summary {font-weight:600;padding:14px 0;display:flex;justify-content:space-between}
+      .fold > summary::after {content:"＋"}
+      .fold[open] > summary::after {content:"－"}
+      .fold .block {border:none;padding:8px 0 14px}
+      .fold .section-head h2 {display:none}
+      .fold .section-head {margin-bottom:10px}
+      .hero .headline {font-size:19px}
+      .hero .copy {margin:4px 0}
+      .note .copy {overflow-wrap:anywhere}
+      .worklink h3 {overflow-wrap:anywhere}
+      @media (max-width:900px) {
+        .shell {padding-top:12px}
+        .side nav {margin-bottom:12px}
+        .hero {grid-template-columns:minmax(0,1fr)}
+        .intro h1 {margin:5px 0}
+        .hero > div {padding:10px 14px}
+        .block {padding:14px 0}
+      }
     </style>
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="?key=home"
+      <a class="brand" href="?key=home#works"
         ><span class="mark">黄</span
         ><span><strong>黄毛编辑部</strong><small>HUANGMAO EDITORIAL</small></span></a
       >
@@ -565,11 +591,12 @@
       <aside class="side">
         <div class="eyebrow">Workspace / 工作台</div>
         <nav>
-          <a href="#overview">当前工作</a><a href="#tonight">今晚聊什么</a><a href="#works">本地作品</a
-          ><a href="#steps">十步创作</a><a href="#outputs">工作成果</a><a href="#research">分题研究</a
-          ><a href="#draft">最新稿件</a>
+          <a href="#overview">当前工作</a>
+          <a href="?key=home#works">切换作品</a>
+          <a href="?key=home#tonight">白天标记</a>
+          <a href="#steps">操作目录</a>
         </nav>
-        <div class="side-note">一条指令，只做当前一步。<br />完成就停，下一步由作者决定。</div>
+        <div class="side-note">在对话里做决定。<br />这里只显示已保存的进度。</div>
       </aside>
       <main class="content">
         <div class="intro" id="overview">
@@ -641,56 +668,62 @@
           stale = work?.["预览过期"],
           hasPreview = Boolean(work?.["预览版本"]);
         const prompts = data.steps.map(({ name, prompt }, i) => [name, prompt, instructions[i]]);
-        document.querySelector(".issue").textContent = work
-          ? "V" + work["版本"]
-          : data.tonight?.["日期"] || "";
-        document.querySelector("h1").textContent = sealed
-          ? "已交接"
-          : step
-            ? prompts[step - 1][0]
-            : work
-              ? "继续本地作品"
-              : "今晚的工作";
+        const fold = (node, label) => {
+          const box = el("details", "fold");
+          box.dataset.id = "fold-" + node.id;
+          box.open = oldOpen.has(box.dataset.id);
+          const sum = el("summary", "", label);
+          sum.dataset.focus = box.dataset.id;
+          return add(box, sum, node);
+        };
+        const mode = work?.["规则快照"]?.["协作方式"];
+        if (mode === "解释型") {
+          prompts[4] = ["核心解释 · 这个指标说明什么？", "给我一个算例和一个误用", "核对定义、单位、比较条件与解释边界。"];
+          prompts[5] = ["提纲 · 难点怎么讲？", "写一版科普新闻提纲", "先交代新闻和材料取舍，再给导语、最难的一段、算例、过渡和结尾。"];
+        } else if (mode === "数据型") {
+          prompts[4] = ["比较范围 · 哪里变了？", "核对口径和主要变化", "列出时间、版本、可比条件和缺失项，不补零。"];
+          prompts[5] = ["提纲 · 先看哪一项？", "给我排名表草案和图示顺序", "保留异常项和不能比较的原因。"];
+        }
+        const recap = work?.["恢复说明"] || {};
+        const title = (!stale && (work?.["页面"]?.[0]?.title || work?.["标题"])) || work?.["作者原问"];
+        const bound = work?.["规则快照"]?.["版本"];
+        const live = data.tonight?.["启用栏目"]?.find(r => r["品牌"] === work?.["品牌"] &&
+          r["栏目"] === work?.["栏目"] && work?.["形式"]?.startsWith(r["平台"]))?.["版本"];
+        const activeWorks = data.works.filter(w => !["已交接", "无法读取，请核对进度文件"].includes(w["阶段"]));
+        const preferWork = activeWorks.length && location.hash !== "#tonight";
+        document.querySelector(".issue").textContent = work ? "" : data.tonight?.["日期"] || "";
+        document.querySelector("h1").textContent = work ? val(title, "未命名作品") :
+          preferWork ? "继续哪一篇？" : "今晚聊什么？";
         document.querySelector(".intro p").textContent = work
-          ? work["本地编号"]
-          : "在这里看进度，回到对话里决定下一步。";
-        let overview = el("section", "block");
-        let hero = el("div", "hero");
-        let left = el("div", "highlight");
-        add(
-          left,
-          el("div", "section-label", "CURRENT FOCUS / 当前工作"),
-          el(
-            "div",
-            "headline",
-            work ? val(work["作者原问"], work["标题"] || "未命名作品") : "从一个问题开始",
-          ),
-        );
-        txt(
-          left,
-          "copy",
-          work
-            ? `${work["品牌"] || ""} · ${work["栏目"] || ""} · ${work["形式"] || ""}`
-            : "选择一份本地作品，或从今晚的想法开始。",
-        );
-        if (work)
-          add(
-            left,
-            el("span", "pill", step ? `第 ${String(step).padStart(2, "0")} / 10 步` : work["阶段"]),
-          );
-        let right = el("div");
-        add(right, el("div", "section-label", "NEXT / 等待决定"));
-        let pending = sealed
-          ? "请从最新云稿继续"
-          : step
-            ? coll["待决定"] || "等待作者决定"
-            : work?.["待定"];
-        add(right, el("div", "headline", val(pending, "先选定今晚要做的事")));
-        if (sealed) txt(right, "copy tiny", work["云稿"]);
-        else if (work?.["下一步"] !== pending)
-          txt(right, "tiny", work?.["下一步"], "在聊天中告诉助手你的决定。");
-        add(hero, left, right);
-        add(overview, hero);
+          ? [work["栏目"], mode, work["形式"], "进度 V" + work["版本"],
+              hasPreview && ("预览 V" + work["预览版本"] + (stale ? " 已过期" : "")),
+              bound ? "绑定 V" + bound : "未绑定规则",
+              live ? "开工时启用 V" + live : "启用版未核对"].filter(Boolean).join("  ·  ")
+          : preferWork ? "选择要接着做的作品。白天的标记保留在下方。" : "只读白天的标记。没有合适的题目，可以到这里结束。";
+        const overview = el("section", "block");
+        const left = el("div", "recap");
+        const last = coll["确认"]?.at(-1)?.["内容"];
+        const decision = recap["上次决定"] || last || (!["无", "未定"].includes(work?.["已确认"]) && work?.["已确认"]);
+        for (const [k, value] of [["选题缘由", recap["选题缘由"]], ["上次决定", decision], ["本次变化", recap["本次变化"]]]) {
+          const line = val(value, "未记录");
+          add(left, el("strong", "", k), el("span", "", line.length > 80 ? line.slice(0, 79) + "…" : line));
+        }
+        const right = el("div", "highlight");
+        const flags = work?.["复核提示"] || [];
+        const stop = flags.find(x => x["阻止交付"]);
+        const pending = sealed ? "已交接，请从最新云稿继续" :
+          stop ? [stop["位置"], stop["原因"] || "请在本机核对"].filter(Boolean).join(" · ") :
+          coll["待决定"] || work?.["待定"] || recap["回来先看"] || work?.["下一步"];
+        add(right, el("div", "section-label", stop ? "交付前必须处理" : "当前只看"),
+          el("div", "headline", val(pending, "待决定事项未记录")));
+        if (sealed) txt(right, "tiny", work["云稿"]);
+        if (bound && live && bound !== live) txt(right, "tiny", "栏目已切版，本稿仍使用原规范。");
+        if (work?.["标题"] && work?.["页面"]?.[0]?.title && work["标题"] !== title && !stale)
+          txt(right, "tiny", "工作标题与首图不同，已保留原文。");
+        if (stale) txt(right, "tiny", "旧预览仅供对照，请按最新决定复核。");
+        if (!sealed && recap["回来先看"] && pending !== recap["回来先看"])
+          txt(right, "tiny", "回来先看 · " + recap["回来先看"]);
+        add(overview, add(el("div", "hero"), left, right));
 
         let tonight = data.tonight;
         let ts = section("tonight", "今晚聊什么", "保留白天原话 · 最多五条");
@@ -700,12 +733,12 @@
             add(ts, el("div", "error copy", "今晚记录读取失败：" + fmt(tonight["错误"])));
           if (tonight["推荐"])
             add(ts, el("div", "recommend copy", "优先讨论  /  " + fmt(tonight["推荐"])));
-          let notes = [
-            ...(Array.isArray(tonight["晚上聊"]) ? tonight["晚上聊"] : []),
-            ...(Array.isArray(tonight["近期随手记"]) ? tonight["近期随手记"] : []),
-          ].slice(0, 5);
+          const notes = tonight["晚上聊"] || [];
+          const recommended = (tonight["推荐序号"] || 1) - 1;
           if (notes.length) {
-            let list = el("div", "tonight-list");
+            const list = el("div", "tonight-list");
+            const others = el("div", "tonight-list");
+            others.id = "other-notes";
             notes.forEach((n, i) => {
               let row = el("div", "note"),
                 body = el("div");
@@ -713,6 +746,7 @@
               if (typeof n === "string") add(body, el("h3", "copy", n));
               else {
                 add(body, el("h3", "copy", n["标题"] || n["题目"] || "随手记"));
+                if (n["中文摘要"]) txt(body, "tiny copy", n["中文摘要"]);
                 let thought = n["我的想法"] || n["备注"] || n["原话"] || n["内容"] || n["正文"];
                 if (thought) txt(body, "copy", thought);
                 let question = n["追问"] || n["问题"];
@@ -732,9 +766,10 @@
                   }
                 }
               }
-              add(list, row);
+              add(i === recommended ? list : others, row);
             });
             add(ts, list);
+            if (notes.length > 1) add(ts, fold(others, "其他标记 · " + (notes.length - 1)));
             if (tonight["其余标记数"])
               add(ts, el("p", "tiny", `另有 ${tonight["其余标记数"]} 条标记，可在对话中翻页查看。`));
           } else if (!tonight["错误"] && !tonight["提示"])
@@ -742,8 +777,15 @@
         } else
           add(ts, el("p", "empty", "尚未载入今晚的记录。可在对话中说「开工」，或继续查看本地作品。"));
 
+        for (const label of ["近期随手记", "旧笔记回看"]) {
+          const rows = tonight?.[label] || [];
+          const extra = el("div");
+          extra.id = label;
+          for (const r of rows) txt(extra, "copy", [r["标题"], r["我的想法"] || r["备注"]].filter(Boolean).join(" · "));
+          if (rows.length) add(ts, fold(extra, label + " · 不计入待聊"));
+        }
         let ws = section("works", "本地作品", "选择一份作品继续查看");
-        let works = Array.isArray(data.works) ? data.works : [];
+        let works = [...activeWorks, ...data.works.filter(w => !activeWorks.includes(w))];
         if (works.length) {
           let cards = el("div", "cards");
           works.forEach((w) => {
@@ -755,7 +797,7 @@
               a,
               el("span", "arrow", "↗"),
               el("div", "tiny", `${w["品牌"] || "本地作品"}  /  ${w["栏目"] || ""}`),
-              el("h3", "", w["作者原问"] || w["本地编号"] || "未命名作品"),
+              el("h3", "", w["标题"] || w["作者原问"] || "未命名作品"),
               el(
                 "p",
                 "tiny",
@@ -768,7 +810,7 @@
           add(ws, cards);
         } else add(ws, el("p", "empty", "还没有已保存的本地作品。"));
 
-        let ss = section("steps", "十步创作", "展开查看完整提示词 · 点击复制后在聊天中使用");
+        let ss = section("steps", "操作目录", "复制单步提示词，或直接说你想做到哪里");
         let steps = el("div", "steps");
         prompts.forEach((p, i) => {
           let d = el("details", "step" + (work && step === i + 1 ? " current" : ""));
@@ -843,6 +885,15 @@
           if (!populated) txt(c, "empty", "尚无成果");
           add(grid, c);
         });
+        if (work) {
+          const info = el("div", "output wide");
+          add(info, el("h3", "", "原问与本篇要求"));
+          for (const v of [work["作者原问"], work["依据"], work["本篇要求"], ...Object.values(recap)]) {
+            if (v) txt(info, "copy", v);
+          }
+          for (const f of flags) txt(info, "copy", [f["位置"], f["原因"], f["影响范围"]].filter(Boolean).join(" · "));
+          add(grid, info);
+        }
         add(os, grid);
         let decisions = Array.isArray(coll["确认"]) ? coll["确认"] : [];
         let dc = el("div", "output wide");
@@ -868,10 +919,12 @@
           el(
             "div",
             "tiny",
+            !coll["研究"] ? (qs.length ? "已关联研究档案" : "未关联研究") :
             `研究 ${research["轮次"] || 0} / ${research["上限"] || 3} 轮 · ${research["状态"] || "未开始"}`,
           ),
         );
         if (results[3]) txt(rs, "copy", results[3]);
+        if (results[4]) txt(rs, "copy", results[4]);
         if (research["停止原因"]) txt(rs, "copy", research["停止原因"]);
         if (qs.length)
           qs.forEach((q) => {
@@ -935,14 +988,21 @@
             draft.open = oldOpen.has("expired");
             add(draft, el("summary", "", "仅供对照 · 旧预览 v" + work["预览版本"]));
           }
-          if (work["标题"]) add(draft, el("h3", "copy", work["标题"]));
+          if (work["页面"]?.length && work["配文"] && !stale) {
+            const comparison = el("div", "hero");
+            const cover = el("div"), caption = el("div");
+            add(cover, el("strong", "", "首图标题"), el("p", "copy", work["页面"][0].title));
+            add(caption, el("strong", "", "配文"), el("p", "copy", work["配文"]));
+            add(draft, add(comparison, cover, caption));
+          }
+          if (work["标题"] && !work["页面"]) add(draft, el("h3", "copy", work["标题"]));
           let parts = work["章节"] || work["页面"] || [];
           if (Array.isArray(parts))
             parts.forEach((p, i) => {
               add(draft, el("h4", "copy", p.title || `第 ${i + 1} 页`), el("p", "copy", p.body || ""));
             });
           if (work["正文"]) add(draft, el("p", "copy", fmt(work["正文"])));
-          if (work["配文"]) add(draft, el("h4", "", "配文"), el("p", "copy", fmt(work["配文"])));
+          if (work["配文"] && (stale || !work["页面"]?.length)) add(draft, el("h4", "", "配文"), el("p", "copy", fmt(work["配文"])));
           if (/^L-[0-9a-f]{20}$/.test(work["本地编号"]) && Number.isInteger(work["预览版本"])) {
             let a = el("a", "preview-link", "打开完整本地预览 ↗");
             a.href = `/preview/${work["本地编号"]}/v${work["预览版本"]}/index.html`;
@@ -952,18 +1012,38 @@
         } else if (!results[7])
           add(ds, el("p", "empty", "还没有本地稿件预览。确认提纲并要求制作后，最新稿件会显示在这里。"));
 
-        if (!work) root.replaceChildren(ts, ws, ss);
-        else if (sealed) root.replaceChildren(overview, ws, ts);
+        const menu = fold(ss, "操作目录 · 十步与单步提示词");
+        if (!work) {
+          if (preferWork) root.replaceChildren(ws, fold(ts, "今晚的标记"), menu);
+          else root.replaceChildren(ts, fold(ws, "本地作品 · " + works.length), menu);
+        } else if (sealed) root.replaceChildren(overview, fold(os, "历史决定"));
         else {
-          const first = [3, 4].includes(step) ? rs : step >= 7 || (!step && hasPreview) ? ds : os;
-          root.replaceChildren(overview, first, ss, ...[os, rs, ds].filter((x) => x !== first), ws, ts);
+          const focus = section("focus", step ? prompts[step - 1][0] : "已存方案", "本地记录");
+          if (step === 6 && results[5]) txt(focus, "copy", results[5]);
+          txt(focus, "copy", results[step] || work["依据"] || work["作者原问"], "未记录");
+          const first = [3, 4].includes(step) ? rs : step >= 7 || (!step && hasPreview) ? ds : focus;
+          if (first === ds && step > 7 && results[step]) {
+            ds.children[0].after(el("p", "copy", results[step]));
+          }
+          root.replaceChildren(overview, first);
+          for (const [node, label] of [[os, "已有成果与作者决定"], [rs, !coll["研究"] && !qs.length ?
+            "未关联研究" : "分题研究与证据"], [ds, stale ? "旧预览 · 仅供对照" : "稿件与预览"]]) {
+            if (node !== first) add(root, fold(node, label));
+          }
+          add(root, menu);
         }
-        document.querySelectorAll(".side nav a").forEach((a) => {
-          a.hidden = !$(a.hash.slice(1));
-        });
+        document.querySelector('.side a[href="#steps"]').hidden = sealed;
         window.scrollTo(0, y);
         if (active) document.querySelector(`[data-focus="${active}"]`)?.focus({ preventScroll: true });
       }
+      function reveal() {
+        const node = $(location.hash.slice(1));
+        if (!node) return;
+        const box = node.closest("details");
+        if (box) box.open = true;
+        node.scrollIntoView();
+      }
+      window.addEventListener("hashchange", reveal);
       async function refresh() {
         if (document.hidden) return;
         try {
@@ -974,8 +1054,11 @@
           const keys = data.works.map((w) => w["本地编号"]);
           const created = knownKeys ? keys.filter((k) => !knownKeys.has(k)) : [];
           knownKeys = new Set(keys);
-          if (!data.work && created.length === 1 && /^L-[0-9a-f]{20}$/.test(created[0]) && !data.error) {
-            location.assign("?key=" + created[0]);
+          const active = data.works.filter(w => !["已交接", "无法读取，请核对进度文件"].includes(w["阶段"]));
+          const only = active.length === 1 && active[0]["本地编号"];
+          if (!data.work && !location.hash && only && /^L-[0-9a-f]{20}$/.test(only) && !data.error &&
+              (!previous || created.includes(only))) {
+            location.replace("?key=" + only);
             return;
           }
           $("connection").textContent = "本地已连接";
@@ -984,6 +1067,7 @@
           let next = JSON.stringify(data);
           if (next !== previous) {
             render(data);
+            if (!previous && location.hash) reveal();
             previous = next;
           }
         } catch (e) {

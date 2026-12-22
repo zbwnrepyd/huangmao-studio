@@ -34,7 +34,7 @@ BUDGETS = {
 }
 
 
-def today(db, offset=0):
+def today(db, offset=0, *, with_columns=False):
     if offset < 0:
         raise ValueError("偏移量不能为负数")
     rows = db.rows("选题库")
@@ -112,6 +112,7 @@ def today(db, offset=0):
         "待处理数": len(pending),
         "晚上聊": notes[offset:offset + 5],
         "近期随手记": reading.recent_manual(db, pinned) if offset == 0 else [],
+        "旧笔记回看": reading.prior_notes(db, pinned) if offset == 0 else [],
         "标记总数": len(notes),
         "其余标记数": max(0, len(notes) - offset - 5),
         "下一页": f"today --offset {offset + 5}" if len(notes) > offset + 5 else "",
@@ -125,6 +126,12 @@ def today(db, offset=0):
         "进行中总数": len(ongoing),
         "可发存稿数": sum(t.get("可发存稿") is True for t in rows),
     }
+    if with_columns:
+        try:
+            result["启用栏目"] = columns.active_versions(db)
+        except (ValueError, KeyError, RuntimeError, OSError):
+            # 栏目配置异常不应阻断读报；建稿时仍须单独重新校验。
+            pass
     if not db.remote or not notes:
         intel_rows = db.rows("情报库")
         dates = [str(r.get("采集时间") or "")[:10] for r in intel_rows

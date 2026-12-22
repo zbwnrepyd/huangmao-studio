@@ -16,15 +16,15 @@ def test_source_value_windows_clusters_privacy_and_latest_failure():
         ],
     }
     week = report(data, "2026-06-30")
-    assert "| 甲 | 2 | 1 | 2 | 是 |" in week
+    assert "| 甲 | 2 | 1 | 2 | 1 | 是 |" in week
     assert "| 乙 |" not in week
     assert "秘密标题" not in week and "私人想法" not in week
     assert "只保存最近结果" in week
     month = report(data, "2026-06-30", "30天")
-    assert "| 乙 | 1 | 0 | 0 | — |" in month
+    assert "| 乙 | 1 | 0 | 0 | 0 | — |" in month
     assert "2026-06-01 至 2026-06-30，按采集时间" in month
 
 
 def test_empty_source_value():
     result = report({}, "2026-06-30")
-    assert "| 暂无记录 | 0 | 0 | 0 | — |" in result
+    assert "| 暂无记录 | 0 | 0 | 0 | 0 | — |" in result

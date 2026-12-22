@@ -15,18 +15,28 @@ def brief(data):
     """只传递开工所需字段。不要把飞书响应、附件或凭据送进浏览器。"""
     if not isinstance(data, dict):
         raise ValueError("开工摘要须为 JSON 对象")
-    result = {"日期": str(data.get("日期", "")), "晚上聊": [], "近期随手记": []}
+    result = {"日期": str(data.get("日期", "")), "晚上聊": [], "近期随手记": [], "旧笔记回看": []}
     shown = []
-    for section in ("晚上聊", "近期随手记"):
+    if isinstance(data.get("启用栏目"), list):
+        fields = ("品牌", "栏目", "平台", "版本")
+        result["启用栏目"] = [{k: r[k] for k in fields} for r in data["启用栏目"]
+                            if isinstance(r, dict) and all(isinstance(r.get(k), str) for k in fields)]
+    for section in ("晚上聊", "近期随手记", "旧笔记回看"):
+        if section == "旧笔记回看":
+            shown = []
         rows = data.get(section, [])
         if not isinstance(rows, list):
             raise ValueError("开工线索须为列表")
         for row in rows:
+            if len(shown) >= 5:
+                break
             if not isinstance(row, dict):
                 raise ValueError("开工线索格式无效")
-            note = {k: row[k] for k in ("情报编号", "标题", "我的想法", "出处", "发布日期", "追问", "备注")
+            note = {k: row[k] for k in ("情报编号", "标题", "我的想法", "出处", "中文摘要", "发布日期", "追问", "备注")
                     if isinstance(row.get(k), str) and row[k].strip()}
-            if (editor.PRIVATE.search(" ".join(note.values()))
+            if "中文摘要" in note:
+                note["中文摘要"] = note["中文摘要"][:180]
+            if (editor.PRIVATE.search(" ".join(note.values())) or studio_server._SENSITIVE.search(" ".join(note.values()))
                     or not any(k in note for k in ("标题", "我的想法", "备注"))):
                 continue
             url = reader._safe_url(row.get("原始链接")) if isinstance(row.get("原始链接"), str) else ""
@@ -36,18 +46,19 @@ def brief(data):
                             else "哪条原始证据值得核对？")
             result[section].append(note)
             shown.append(note)
-            if len(shown) == 5:
-                break
-        if len(shown) == 5:
-            break
+    shown = result["晚上聊"]
     more = data.get("其余标记数", 0)
     result["其余标记数"] = more if type(more) is int and more > 0 else 0
     if shown:
         recommendation = data.get("推荐")
-        if isinstance(recommendation, str) and recommendation.strip() and not editor.PRIVATE.search(recommendation):
+        if (isinstance(recommendation, str) and recommendation.strip() and not editor.PRIVATE.search(recommendation)
+                and not studio_server._SENSITIVE.search(recommendation) and len(shown) == len(data.get("晚上聊", []))):
             result["推荐"] = recommendation
+            number = data.get("推荐序号", 1)
+            result["推荐序号"] = number if type(number) is int and 1 <= number <= len(shown) else 1
         else:
             note = max(shown, key=lambda x: (bool(x.get("我的想法")), bool(x.get("原始链接"))))
+            result["推荐序号"] = shown.index(note) + 1
             reason = "有你的原话" if note.get("我的想法") else "按标记顺序"
             if note.get("原始链接"):
                 reason += "，有原文可核"

@@ -252,12 +252,14 @@ def _source_value(data, start, end):
             continue
         rows.append({**row, "标题": row.get("标题") or ""})
     recent = [r for r in rows if (t := _beijing(r.get("采集时间"))) and start <= t < end]
-    counts = defaultdict(lambda: [0, 0, 0])
+    counts = defaultdict(lambda: [0, 0, 0, 0])
     for row in recent:
         sid = row.get("信源编号") or "未标注信源"
         counts[sid][0] += 1
         if row.get("晚上聊") is True or str(row.get("我的想法") or "").strip():
             counts[sid][2] += 1
+        if row.get("晚上聊") is True and row.get("筛选反馈") != "不相关":
+            counts[sid][3] += 1
     recent_ids = {r["编号"] for r in recent}
     for group in intel.clusters(rows):
         origins = {intel.origin(r) for r in group}
@@ -275,17 +277,18 @@ def _source_value(data, start, end):
     lines = [
         "## 信源效果", "",
         f"北京时间 {start.date()} 至 {(end - timedelta(days=1)).date()}，按采集时间统计新增情报；标记为当前仍勾选晚上聊或填写了想法的条数。",
+        "主动待聊只计勾选「晚上聊」的记录，排除「不相关」。按实际切换日区分新旧口径，队列缩短不代表关注度下降。",
         "独有事件按现有情报的同题分组估算，含观察期外及日期不明的已有记录；仅在组内只出现一个已知信源时计数，不代表绝对独家。同一信源的不同入口合并计一次，优先记在规范入口，否则记在有新增的入口；新增情报、标记及失败仍按实际采集入口统计。", "",
-        "| 信源 | 新增情报 | 独有事件（近似） | 当前有标记或想法 | 最近一次检查失败 |",
-        "| --- | ---: | ---: | ---: | --- |",
+        "| 信源 | 新增情报 | 独有事件（近似） | 当前有标记或想法 | 主动待聊 | 最近一次检查失败 |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
     ordered = sorted(counts, key=lambda sid: (-counts[sid][0], str(sid)))
     for sid in ordered[:10]:
         name = sources.get(sid, {}).get("名称") or sid
-        added, unique, marked = counts[sid]
-        lines.append(f"| {_cell(name)} | {added} | {unique} | {marked} | {'是' if sid in failures else '—'} |")
+        added, unique, marked, active = counts[sid]
+        lines.append(f"| {_cell(name)} | {added} | {unique} | {marked} | {active} | {'是' if sid in failures else '—'} |")
     if not ordered:
-        lines.append("| 暂无记录 | 0 | 0 | 0 | — |")
+        lines.append("| 暂无记录 | 0 | 0 | 0 | 0 | — |")
     if len(ordered) > 10:
         lines.append(f"\n仅列新增情报最多的 10 个信源，共 {len(ordered)} 个有新增或最近检查失败的信源。")
     lines.append(f"\n观察期内最近一次检查记录为失败的信源共 {len(failures)} 个；只保存最近结果，无法统计全部历史异常。采集时间缺失的情报不计新增。")

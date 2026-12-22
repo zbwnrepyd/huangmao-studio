@@ -48,7 +48,7 @@ def test_distinct_versions_and_roles_remain_traceable():
     ]:
         db.put("情报库", k, **item(sid, title, k))
     db.put("情报库", "d", 引用链接="https://example.org/a?utm_medium=foo")
-    db.put("情报库", "b", 我的想法="作者私人笔记")
+    db.put("情报库", "b", 我的想法="作者私人笔记", 晚上聊=True)
     intake.annotate(db)
     assert reading.refresh(db) == 2
     assert db.require("情报库", "d")["阅读中"]
@@ -105,7 +105,8 @@ def test_mobile_filters_and_manual_record():
     filters = {
         x["view_name"]: x["property"].get("filter_info") for x in api.saved.values()
     }
-    assert filters["晚上聊"]["conjunction"] == "or"
+    assert filters["晚上聊"]["conjunction"] == "and"
+    assert [c["operator"] for c in filters["晚上聊"]["conditions"]] == ["is", "isNot"]
     assert set(filters).isdisjoint((*intel.KINDS, "我的投稿"))
     assert filters["全部情报"] is None
     db = Store()
