@@ -31,7 +31,7 @@ def test_day_to_night_offline():
     note = next(n for n in result["晚上聊"] if n["情报编号"] == key)
     assert note["我的想法"] == "测试条件是否公平？"
     assert note["出处"] and note["采集日期"] and note["发布日期"] and note["证据缺口"] and note["下一步"]
-    assert any(n["情报编号"] == manual["编号"] for n in result["晚上聊"])
+    assert any(n["情报编号"] == manual["编号"] for n in result["旧笔记回看"])
     db.put("情报库", key, 事件编号="same-event")
     db.put("情报库", "sibling", **article(1, 事件编号="same-event"))
     topic = work.confirm_topic(db, key, "测试条件是否公平？")
@@ -61,7 +61,7 @@ def test_reuse_and_filter():
 def test_more_marks_and_unstable_manual():
     db = Store()
     for i in range(7):
-        db.put("情报库", str(i), 标题="线索", 采集方式="人工", 我的想法="想讨论")
+        db.put("情报库", str(i), 标题="线索", 采集方式="人工", 我的想法="想讨论", 晚上聊=True)
     first = desk.today(db)
     second = desk.today(db, 5)
     assert len(first["晚上聊"]) == 5 and len(second["晚上聊"]) == 2

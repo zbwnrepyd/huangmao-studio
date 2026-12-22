@@ -36,6 +36,7 @@ def cli():
     ):
         cmds.add_parser(cmd)
     c = cmds.add_parser("today")
+    c.add_argument("--with-columns", action="store_true", help="附上开工时的栏目启用版本")
     c.add_argument("--offset", type=int, default=0, help="从第几条标记开始，默认 0")
     c = cmds.add_parser("digests")
     c.add_argument("--file", type=Path)
@@ -210,7 +211,7 @@ def main():
         dump(list(days.values()))
         return
     if cmd == "today":
-        dump(desk.today(db, a.offset))
+        dump(desk.today(db, a.offset, with_columns=a.with_columns))
         return
     if cmd == "columns":
         dump({p: columns.active(db, p) for p in ("小红书", "公众号")})

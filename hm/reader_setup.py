@@ -54,7 +54,7 @@ def run(api, apply=False, *, probe=False):
     path = api._table_path(table) + "/views"
     remaining = list(api._pages(path))
     count = len(remaining)
-    extra = [v for v in remaining if v.get("view_name") not in ("随手记", "白天读报", "晚上聊", "全部情报")]
+    extra = [v for v in remaining if v.get("view_name") not in ("随手记", "白天读报", "晚上聊", "全部情报", "接着看")]
     reevaluation = {}
     if probe:
         reevaluation = translation.refresh_pending(db)
@@ -197,7 +197,7 @@ def source_rollout(api):
     db.max_writes = 1000
     original = db.rows("情报库")
     before = {r["编号"] for r in original}
-    private_fields = ("晚上聊", "我的想法", "筛选反馈", "笔记待聊")
+    private_fields = ("晚上聊", "我的想法", "筛选反馈", "笔记待聊", "学习内容", "接着看")
     private_before = {r["编号"]: tuple(r.get(k) for k in private_fields) for r in original}
     api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
     existing = {r["编号"]: r for r in db.rows("信源库")}
@@ -328,10 +328,16 @@ def source_rollout(api):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--mobile", action="store_true")
-    parser.add_argument("--source-rollout", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--mobile", action="store_true")
+    mode.add_argument("--source-rollout", action="store_true")
+    mode.add_argument("--evening", action="store_true", help="只核对或迁移晚上聊视图")
     args = parser.parse_args()
     try:
+        if args.evening:
+            checks = views.rollout(Feishu(), apply=args.apply, evening_only=True)
+            print(json.dumps(checks, ensure_ascii=False))
+            return int(checks["verified"] != 1)
         report = (source_rollout(Feishu()) if args.source_rollout else
                   mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply))
     except Exception as exc:

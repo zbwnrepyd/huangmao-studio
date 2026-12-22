@@ -186,6 +186,6 @@ def test_source_value_combines_origins_but_keeps_entry_counts():
         ],
     }
     result = '\n'.join(_source_value(data, start, end))
-    assert '| 主入口 | 1 | 1 | 0 | — |' in result
-    assert '| 博客入口 | 2 | 1 | 0 | 是 |' in result
+    assert '| 主入口 | 1 | 1 | 0 | 0 | — |' in result
+    assert '| 博客入口 | 2 | 1 | 0 | 0 | 是 |' in result
     assert '不同入口合并计一次' in result

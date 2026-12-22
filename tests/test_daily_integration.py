@@ -3,7 +3,7 @@ import copy
 import json
 
 from hm import columns, layout, register, session
-from hm.store import Store
+from hm.store import Store, uid
 
 
 class FakeAPI:
@@ -39,6 +39,12 @@ def test_two_previews_register_in_creation_center_without_private_content(tmp_pa
     long = session.change('save', {**plan, '形式': '公众号长文'})
     session.change('preview', {'标题': 'secret-title', '章节': [{'title': 'A', 'body': 'secret-body'}]},
                    long['本地编号'], 1)
+    # 模拟可核对的旧稿：保留创建时旧版规范的版本和指纹。
+    for item, platform, account in ((short, '小红书', 'xhs'), (long, '公众号', 'wx')):
+        state = session.resume(item['本地编号'])
+        old = columns.load(db, '评测拆解', platform, account, brand='黄毛 Benchmark')
+        state.update({'栏目版本': old['版本'], '栏目指纹': uid('C', old['规范'])})
+        session._write(session._folder(item['本地编号']), state)
     first = register.draft(db, short['本地编号'], 2, 'T-1')
     second = register.draft(db, long['本地编号'], 2, 'T-1')
     assert first['作品编号'] != second['作品编号']

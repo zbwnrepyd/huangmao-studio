@@ -39,6 +39,8 @@ def draft(db, local_id, version, topic_id):
                 or not 1 <= state["预览版本"] <= version):
             raise ValueError("请确认当前版本已有对应预览，版本不得过期")
         session.require_current_preview(state)
+        if any(flag["阻止交付"] for flag in state.get("复核提示", [])):
+            raise ValueError("存在阻止交付的复核提示，请先处理")
         brand, form, column = (state.get(k) for k in ("品牌", "形式", "栏目"))
         if brand not in BRANDS or form not in FORMATS or not isinstance(column, str) or not column.strip():
             raise ValueError("本地品牌、形式或栏目无效")
@@ -55,19 +57,39 @@ def draft(db, local_id, version, topic_id):
         if t.get("状态") not in ("已选", "写作中", "已核实"):
             raise ValueError("选题状态不允许登记预览")
         platform = FORMATS[form]
-        selected = columns.load(db, column, platform, desk.account_for(platform), brand=brand)
         preview_version = state["预览版本"]
         key = uid("W", "本地预览索引", local_id, preview_version, topic_id, brand, form)
         marker = json.dumps({"类型": "本地预览索引", "本地编号": local_id, "版本": preview_version,
                              "品牌": brand, "形式": form}, ensure_ascii=False, sort_keys=True)
-        fields = {"选题编号": topic_id, "平台": platform, "标题": f"{brand} · {column} · {form} · {local_id} · v{preview_version}",
-                  "栏目": column, "栏目版本": selected["版本"],
-                  "栏目指纹": uid("C", selected["规范"]), "制作模式": marker, "状态": "本地预览"}
+        base = {"选题编号": topic_id, "平台": platform, "标题": f"{brand} · {column} · {form} · {local_id} · v{preview_version}",
+                "栏目": column, "制作模式": marker, "状态": "本地预览"}
+        snapshot = state.get("规则快照")
+        checked = None
+        if snapshot is not None:
+            checked = columns.validate_snapshot(snapshot, brand, column, platform)
         old = db.get("作品库", key)
         if old:
-            if any(old.get(k) != value for k, value in fields.items()):
+            if (any(old.get(k) != value for k, value in base.items())
+                    or not isinstance(old.get("栏目版本"), str) or not old["栏目版本"]
+                    or not isinstance(old.get("栏目指纹"), str) or not old["栏目指纹"]
+                    or (checked is not None and (old["栏目版本"] != checked["版本"]
+                        or old["栏目指纹"] != uid("C", checked["规范"])) )):
                 raise ValueError("已有同编号记录与本次登记不一致，请人工核对")
             return {"作品编号": key, "状态": "本地预览", "结果": "已登记"}
+        if checked is not None:
+            selected = columns.load_desktop(db, column, platform, desk.account_for(platform), brand=brand)
+            if any(checked[k] != selected[k] for k in columns._SNAPSHOT_FIELDS):
+                raise ValueError("作品绑定的栏目规范与当前启用版不一致，请核对原规范或明确迁移")
+        else:
+            # 旧稿只有可核对的原版本和指纹才可登记，不能推测其当时规则。
+            proof = state if state.get("栏目版本") and state.get("栏目指纹") else t
+            if (proof is t and (t.get("栏目") != column or t.get("平台") != platform)):
+                raise ValueError("旧稿缺少可核对的栏目版本和指纹，请人工核对")
+            selected = columns.load(db, column, platform, desk.account_for(platform), brand=brand)
+            if (proof.get("栏目版本") != selected["版本"]
+                    or proof.get("栏目指纹") != uid("C", selected["规范"])):
+                raise ValueError("旧稿栏目版本或指纹无法证明与当前规范一致，请人工核对")
+        fields = {**base, "栏目版本": selected["版本"], "栏目指纹": uid("C", selected["规范"])}
         db.put("作品库", key, **fields)
         db.save()
         return {"作品编号": key, "状态": "本地预览", "结果": "已登记"}
@@ -77,6 +99,10 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="action", required=True)
     sub.add_parser("columns")
+    rules = sub.add_parser("rules")
+    rules.add_argument("--brand", required=True)
+    rules.add_argument("--column", required=True)
+    rules.add_argument("--platform", required=True)
     sub.add_parser("reports")
     discussed = sub.add_parser("discussed")
     discussed.add_argument("intel_id")
@@ -98,6 +124,8 @@ def main(argv=None):
     db = Store(remote=layout.Remote(Feishu()))
     if args.action == "columns":
         return available(db)
+    if args.action == "rules":
+        return columns.load_desktop(db, args.column, args.platform, desk.account_for(args.platform), brand=args.brand)
     if args.action == "reports":
         rows = sorted(db.rows("复盘"), key=lambda r: r.get("日期", ""), reverse=True)[:4]
         return [{k: row.get(k, "") for k in ("日期", "观察期", "报告", "下周调整")} for row in rows]

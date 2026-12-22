@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from hm import register
-from hm.store import Store
+from hm.store import Store, uid
 
 
 @pytest.fixture
@@ -17,7 +17,7 @@ def context(tmp_path, monkeypatch):
     state = {'阶段': '预览', '版本': 3, '预览版本': 2, '品牌': '黄毛 Benchmark',
              '栏目': '评测拆解', '形式': '小红书图文', '情报编号': 'I-1',
              '页面': [{'title': 'PRIVATE', 'body': 'PRIVATE'}], '配文': 'PRIVATE',
-             '作者原问': 'PRIVATE'}
+             '作者原问': 'PRIVATE', '栏目版本': '1', '栏目指纹': uid('C', '规范')}
     monkeypatch.setattr(register.session, '_folder', lambda _: folder)
     monkeypatch.setattr(register.session, 'resume', lambda _: copy.deepcopy(state))
     load = Mock(return_value={'版本': '1', '规范': '规范'})

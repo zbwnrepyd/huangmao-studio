@@ -44,12 +44,13 @@ _SPECS = {
     },
 }
 _OLD_READING = _SPECS["情报库"]["白天读报"]
-_COMPACT = _OLD_READING[3] + " 引用链接 笔记待聊"
+_COMPACT = _OLD_READING[3] + " 引用链接 笔记待聊 学习内容 接着看"
 _SPECS["情报库"]["白天读报"] = (*_OLD_READING[:3], " ".join(x for x in _COMPACT.split() if x != "筛选反馈"))
 for kind in KINDS:
     _SPECS["情报库"][kind] = ("情报分类", 1, kind, _COMPACT.replace("标题 ", "", 1))
 _SPECS["情报库"]["晚上聊"] = ("晚上聊", 7, True, _COMPACT.replace("标题 ", "", 1))
-_SPECS["情报库"]["全部情报"] = (None, None, None, "已聊指纹 阅读中 笔记待聊")
+_SPECS["情报库"]["接着看"] = ("接着看", 7, True, _COMPACT.replace(" 学习内容 接着看", "") + " 备注 附件 原文摘要")
+_SPECS["情报库"]["全部情报"] = (None, None, None, "已聊指纹 阅读中 笔记待聊 学习内容 接着看")
 _RESPONSE_ERRORS = (KeyError, TypeError, ValueError, AttributeError)
 
 
@@ -82,6 +83,25 @@ def _properties(fields, field_name, field_type, value, hidden):
         }
     return prop
 
+
+
+def _evening_properties(fields, desired):
+    field = fields.get("筛选反馈")
+    if not field or field.get("type") != 1 or not field.get("field_id"):
+        raise _FieldError("缺少筛选字段「筛选反馈」或类型不符")
+    desired["filter_info"]["conditions"].append({
+        "field_id": field["field_id"], "operator": "isNot",
+        "value": json.dumps(["不相关"], ensure_ascii=False),
+    })
+    return desired
+
+
+def _legacy_evening(fields, desired):
+    old = {**desired, "filter_info": {"conjunction": "or", "conditions": [
+        _properties(fields, "晚上聊", 7, True, "")["filter_info"]["conditions"][0],
+        _properties(fields, "笔记待聊", 7, True, "")["filter_info"]["conditions"][0],
+    ]}}
+    return old
 
 def _matches(view, name, desired):
     if view.get("view_name") != name or view.get("view_type") != _TYPE:
@@ -145,6 +165,7 @@ def _compact_specs(legacy=False):
     from .layout import FIELDS
 
     specs = {k: v.copy() for k, v in _SPECS.items()}
+    specs["情报库"].pop("接着看", None)
 
     def grid(table, title, show, field=None, value=None):
         hidden = " ".join(
@@ -233,6 +254,9 @@ def _compact_specs(legacy=False):
 
 def _active_specs():
     specs = {table: items.copy() for table, items in _SPECS.items()}
+    specs["情报库"].pop("接着看", None)
+    # 两个入口使用完全相同的晚间视图定义。
+    specs["情报库"]["晚上聊"] = _compact_specs()["情报库"]["晚上聊"]
     for name in KINDS:
         specs["情报库"].pop(name, None)
     spec = specs["情报库"]["白天读报"]
@@ -309,11 +333,7 @@ def setup(api, compact=False) -> dict:
                     shown = {"名称", "启用", "间隔小时", "运行结果", "最近检查", "最近成功"}
                     desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in shown and not f.get("is_primary")]
                 if name == "晚上聊":
-                    note = _properties(fields, "笔记待聊", 7, True, "")
-                    desired["filter_info"]["conditions"].extend(
-                        note["filter_info"]["conditions"]
-                    )
-                    desired["filter_info"]["conjunction"] = "or"
+                    desired = _evening_properties(fields, desired)
                 if same_name:
                     view = same_name[0]
                 else:
@@ -361,7 +381,7 @@ def setup(api, compact=False) -> dict:
                 ):
                     previous = _properties(fields, *old_spec)
                     if name == "晚上聊":
-                        previous["filter_info"] = desired["filter_info"]
+                        previous = _evening_properties(fields, previous)
                     if _strict_matches(read_back, name, previous):
                         phase = "精简默认视图"
                         api._call("PATCH", view_path, {"property": desired})
@@ -390,7 +410,7 @@ def setup(api, compact=False) -> dict:
     return {**totals, "details": details}
 
 
-def rollout(api, apply=False, *, reader_only=False, mobile_only=False):
+def rollout(api, apply=False, *, reader_only=False, mobile_only=False, evening_only=False):
     """仅核验或补建上线所需视图；保留所有已有自定义设置。"""
     from .layout import FIELDS, NAMES
 
@@ -401,7 +421,9 @@ def rollout(api, apply=False, *, reader_only=False, mobile_only=False):
         "知识库": ("栏目管理",),
         "信源库": ("信源管理",),
     }
-    if mobile_only:
+    if evening_only:
+        targets = {"情报库": ("晚上聊",)}
+    elif mobile_only:
         targets = {"情报库": ("白天读报",)}
     elif reader_only:
         targets = {"情报库": targets["情报库"]}
@@ -432,10 +454,7 @@ def rollout(api, apply=False, *, reader_only=False, mobile_only=False):
                     if table == "信源库":
                         desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in show_sources and not f.get("is_primary")]
                     if name == "晚上聊":
-                        desired["filter_info"]["conditions"].extend(
-                            _properties(fields, "笔记待聊", 7, True, "")["filter_info"]["conditions"]
-                        )
-                        desired["filter_info"]["conjunction"] = "or"
+                        desired = _evening_properties(fields, desired)
                     if not same:
                         if not apply or mobile_only:
                             totals["missing"] += 1
@@ -453,6 +472,16 @@ def rollout(api, apply=False, *, reader_only=False, mobile_only=False):
                             api._call("PATCH", view_path, {"property": desired})
                             totals["updated"] += 1
                             read = api._call("GET", view_path)["view"]
+                    legacy = _legacy_evening(fields, desired) if name == "晚上聊" else None
+                    old_hidden = {fields[n]["field_id"] for n in ("学习内容", "接着看") if n in fields}
+                    legacy_without_new = ({**legacy, "hidden_fields": [x for x in legacy["hidden_fields"] if x not in old_hidden]}
+                                          if legacy else None)
+                    if same and name == "晚上聊" and apply and any(
+                        _strict_matches(read, name, candidate) for candidate in (legacy, legacy_without_new)
+                    ):
+                        api._call("PATCH", view_path, {"property": desired})
+                        totals["updated"] += 1
+                        read = api._call("GET", view_path)["view"]
                     if _matches(read, name, desired):
                         totals["verified"] += 1
                         statuses[name] = "回读通过"
@@ -549,3 +578,26 @@ def simplify(api, apply=False):
             result["失败"] += 1
             statuses[name] = "检查或删除失败"
     return result
+
+
+def learning_view(api, apply=False):
+    """独立上线接着看；只建缺失视图，不覆盖已有视图。"""
+    from .layout import NAMES
+    path = api._table_path(NAMES["情报库"])
+    fields = api._fields(path)
+    if fields.get("学习内容", {}).get("type") != 1:
+        raise ValueError("缺少学习内容文本字段")
+    desired = _properties(fields, *_SPECS["情报库"]["接着看"])
+    same = [v for v in api._pages(path + "/views") if v.get("view_name") == "接着看"]
+    if len(same) > 1:
+        return {"状态": "同名冲突"}
+    if not same:
+        if not apply:
+            return {"状态": "缺失，待授权创建"}
+        view = api._call("POST", path + "/views", {"view_name": "接着看", "view_type": _TYPE})["view"]
+        view_path = path + "/views/" + quote(view["view_id"], safe="")
+        api._call("PATCH", view_path, {"property": desired})
+    else:
+        view_path = path + "/views/" + quote(same[0]["view_id"], safe="")
+    read = api._call("GET", view_path)["view"]
+    return {"状态": "回读通过" if _matches(read, "接着看", desired) else "设置有差异，保留"}

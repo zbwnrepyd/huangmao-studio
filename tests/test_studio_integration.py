@@ -97,3 +97,71 @@ def test_brief_limits_notes_and_strips_private_data():
     assert brief["晚上聊"][0]["我的想法"] == "作者原话"
     assert "推荐" in brief and all("追问" in n for n in brief["晚上聊"] + brief["近期随手记"])
     assert not any(v in json.dumps(brief, ensure_ascii=False) for v in ("不传", "保密记录", "secret"))
+
+
+def test_brief_notes_never_become_recommendations():
+    notes = {"近期随手记": [{"备注": "想法"}], "旧笔记回看": [{"我的想法": "只读"}]}
+    result = studio.brief({**notes, "推荐": "别推笔记"})
+    assert "推荐" not in result and not result["晚上聊"]
+    assert result["旧笔记回看"][0]["我的想法"] == "只读"
+    result = studio.brief({**notes, "晚上聊": [{"标题": "第一条"}, {"标题": "第二条", "我的想法": "单位？"}]})
+    assert result["推荐序号"] == 2 and "第 2 条" in result["推荐"]
+
+
+def test_glossary_actual_template_and_delivery_controls(tmp_path, monkeypatch):
+    from hm import columns, studio_server
+    from hm.store import Store
+
+    monkeypatch.chdir(tmp_path)
+    db = Store()
+    columns.seed(db)
+    for e in columns._catalog():
+        if e.slug == "04-benchmark-glossary":
+            db.put(columns.TABLE, e.key, 启用=e.version == "2")
+    active = columns.load_desktop(db, "Benchmark词典", "小红书", "xhs")
+    monkeypatch.setattr(register, "main", lambda argv: active)
+    start = {**session.DEFAULTS, "情报编号": "test", "作者原问": "低困惑度代表回答可信吗？",
+             "栏目": "Benchmark词典", "规则快照": active, "本篇要求": "科普新闻，保留一个算例"}
+    saved = session.change("start-online", start)
+    key = saved["本地编号"]
+
+    def send(action, data):
+        saved.update(session.change(action, data, key, saved["版本"]))
+
+    def step(n, content, yes=False):
+        send("step", {"步骤": n, "内容": content, "待决定": "复核单位", "确认": yes})
+
+    for n, text in enumerate(["读者想读懂指标", "只看定义和误用", "简化示例，假设单独计分"], 2):
+        step(n, text)
+    step(5, "衡量预测文字，不直接判断事实", True)
+    step(6, "新闻、算例、误用", True)
+    step(7, "概率为一半时，单次困惑度为 2。")
+    send("preview", {"页面": [{"title": "读懂困惑度", "body": "假设单独计分"}], "配文": "单次算例"})
+    assert session.listing()[0]["标题"] == "读懂困惑度"
+    send("context", {"复核提示": [{"位置": "配文", "原因": "核对单位", "影响范围": "标题", "阻止交付": True}]})
+    state = session.resume(key)
+    view = studio_server.project(state)
+    assert view["规则快照"] == {"版本": "2", "协作方式": "解释型"}
+    assert view["协作"]["研究"]["轮次"] == 0
+    assert "预览" not in view and "规范路径" not in str(view)
+    with pytest.raises(ValueError, match="阻止交付"):
+        register.draft(db, key, saved["版本"], "topic")
+    with pytest.raises(ValueError, match="阻止交付"):
+        send("step", {"步骤": 10, "内容": "交付", "待决定": "", "跳过": True})
+    send("context", {"复核提示": []})
+    step(4, "新材料改变结论")
+    assert session.resume(key)["预览过期"]
+    with pytest.raises(ValueError, match="确认"):
+        step(7, "不可使用原确认")
+    assert "标题" not in session.listing()[0]
+
+
+def test_project_nested_material_is_allowlisted():
+    from hm.studio_server import project
+    result = project({"预览": "/tmp/hidden", "建议": "保密资料", "本篇要求": "笔记 /Users/a/s",
+                      "研究资料": {"问题": "问题", "证据": [{"事实": "可查", "附件": "不返回",
+                                                     "出处": "https://example.org/?token=a"}]},
+                      "页面": [{"title": "首图", "素材序号": 2}], "本篇要求历史": ["历史"]})
+    assert result["研究资料"]["证据"] == [{"事实": "可查"}]
+    assert result["页面"] == [{"title": "首图"}]
+    assert not {"预览", "建议", "本篇要求", "本篇要求历史"} & result.keys()

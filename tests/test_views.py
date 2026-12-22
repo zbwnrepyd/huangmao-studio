@@ -19,6 +19,7 @@ class FakeFeishu:
             "编号": {"field_id": "primary", "type": 1, "is_primary": True},
             "情报分类": {"field_id": "ctype", "type": 1},
             "晚上聊": {"field_id": "star", "type": 7},
+            "筛选反馈": {"field_id": "feedback", "type": 1},
             "笔记待聊": {"field_id": "note", "type": 7},
             "阅读中": {"field_id": "reading", "type": 7},
             "状态": {"field_id": "status", "type": 1},

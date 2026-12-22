@@ -11,7 +11,7 @@ from ipaddress import ip_address
 from threading import Lock
 from urllib.parse import urlsplit
 
-from . import intake, intel, reading, digest
+from . import intake, intel, reading, digest, editor
 
 
 _TABLE = "情报库"
@@ -142,6 +142,13 @@ def payload(db, mode):
             "评测": _text(row, "评测"),
             "备注": _text(row, "备注"),
         }
+        if editor.PRIVATE.search(" ".join(_text(row, k) for k in ("标题", "中文标题", "备注", "我的想法", "情报分类"))):
+            items[key] = {"id": key, "title": "保密标记，请在飞书原记录查看", "category": "", "source": "",
+                          "date": "", "dateKind": "", "benchmark": "", "background": "", "summary": "",
+                          "quote": "", "url": "", "related": [], "evening": row.get("晚上聊") is True,
+                          "note": "", "pending": reading.flagged(row), "notePending": False,
+                          "irrelevant": feedback == _IRRELEVANT, "canMarkIrrelevant": False, "featured": False, "private": True}
+            continue
         if original_title or url:
             rows.append(row)
         day, date_kind = _date(row)
@@ -161,7 +168,7 @@ def payload(db, mode):
             "evening": row.get("晚上聊") is True,
             "note": str(row.get("我的想法") or ""),
             "pending": reading.flagged(row),
-            "notePending": reading.flagged({**row, "晚上聊": False}),
+            "notePending": reading.note_updated(row),
             "irrelevant": feedback == _IRRELEVANT,
             "canMarkIrrelevant": feedback in ("", _IRRELEVANT),
             "featured": row.get("阅读中") is True,
