@@ -3,6 +3,8 @@
 import argparse
 import json
 import re
+import os
+from pathlib import Path
 import sys
 
 from . import columns, desk, layout, views
@@ -54,11 +56,24 @@ def run(api, apply=False):
     return result
 
 
+def v14_push():
+    """复用有写入锁的桌面上线任务，普通接入与定时任务不切栏目。"""
+    if os.getenv("GITHUB_EVENT_NAME") != "push" or os.getenv("GITHUB_REF") != "refs/heads/main":
+        return False
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    message = (event.get("head_commit") or {}).get("message", "")
+    return message.startswith("[studio-setup] [activate-v14] ")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--activate-v14", action="store_true", help="和 --apply 一起使用，明确切换首批三个栏目与学习入口")
     args = parser.parse_args()
     try:
+        if args.apply and (args.activate_v14 or v14_push()):
+            from .activate_v14 import launch
+            return launch(Feishu())
         report = run(Feishu(), args.apply)
     except Exception:
         # 异常可能包含敏感记录、表标识或凭证，不输出原文。
