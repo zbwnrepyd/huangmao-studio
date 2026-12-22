@@ -24,7 +24,8 @@ def run(api, apply=False, *, probe=False):
     catalog = {s["id"] for s in intake.config()}
     added = 0
     if apply:
-        api.setup({table: {"编号": 1, "研究对象": 1, "内容性质": 1}})
+        api.setup({table: {"编号": 1, "研究对象": 1, "内容性质": 1},
+                   layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
         intake.seed_sources(db, additions_only=True)
         added = len(db.changes.get("信源库", {}))
         intake.label_missing(db, limit=200)
@@ -198,6 +199,7 @@ def source_rollout(api):
     before = {r["编号"] for r in original}
     private_fields = ("晚上聊", "我的想法", "筛选反馈", "笔记待聊")
     private_before = {r["编号"]: tuple(r.get(k) for k in private_fields) for r in original}
+    api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
     existing = {r["编号"]: r for r in db.rows("信源库")}
     catalog = intake.config()
     new = [s for s in catalog if s["id"] not in existing and s.get("first_hours")]
@@ -219,6 +221,9 @@ def source_rollout(api):
             articles, scores = fetch(source)
             if scores:
                 raise ValueError("新增源不支持榜单回灌")
+            directory = None
+            if source["kind"] == "curated":
+                articles, directory = intake.directory_delta(articles, {}, stamp)
             accepted = []
             for article in articles:
                 try:
@@ -233,7 +238,7 @@ def source_rollout(api):
                 raise OverflowError("单次入库超限")
             count, _ = intake.batch(db, source, accepted, [], stamp)
             sources_with_additions += int(count > 0)
-            db.put("信源库", sid, 最近检查=stamp, 最近成功=stamp, 连续失败=0,
+            db.put("信源库", sid, 最近检查=stamp, 最近成功=stamp, 连续失败=0, 上次目录=directory,
                    连续无更新=0 if accepted else 1, 运行结果=f"新增情报 {len(accepted)}，新增跑分 0")
             success += 1
         except Exception as exc:

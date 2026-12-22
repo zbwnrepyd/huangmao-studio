@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -39,3 +40,39 @@ def test_new_catalog_sources_have_safe_destinations_and_collection_settings():
         for host in row["hosts"]:
             assert re.fullmatch(r"[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)+", host)
             assert host not in {"share.transistor.fm", "podpage.com", "www.podpage.com"}
+
+
+def test_default_selection_and_legacy_addresses_are_preserved():
+    rows = sources()
+    legacy = {row["id"]: row["url"] for row in rows[:100]}
+    assert len(legacy) == 100 and len(rows) == 109
+    snapshot = json.dumps(legacy, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    assert hashlib.sha256(snapshot.encode()).hexdigest() == "c9b82de5facde97c120ae7f1bf561ebc151712ea8f4ab6342f87a239a5223559"
+    assert {row["id"] for row in rows if row["enabled"]} == {
+        "metr-blog", "arcp", "hamel", "simon-evals", "aa-articles",
+        "vals-benchmarks", "epoch-reviews", "andon-publications", "superclue",
+        "scale-leaderboards", "arena-image", "drb-unified",
+    }
+
+
+def test_curated_sources_and_simon_evals_configuration():
+    rows = {row["id"]: row for row in sources()}
+    expected = {
+        "aa-articles": "https://artificialanalysis.ai/articles",
+        "vals-benchmarks": "https://www.vals.ai/benchmarks",
+        "epoch-reviews": "https://epoch.ai/benchmarks/reviews",
+        "andon-publications": "https://andonlabs.com/publications",
+        "superclue": "https://www.superclueai.com/",
+        "scale-leaderboards": "https://labs.scale.com/leaderboard",
+        "arena-image": "https://huggingface.co/api/datasets/lmarena-ai/leaderboard-dataset/tree/main/text_to_image?expand=true",
+        "drb-unified": "https://huggingface.co/api/spaces/muset-ai/DeepResearch-Bench-Leaderboard",
+    }
+    for key, url in expected.items():
+        row = rows[key]
+        assert row["url"] == url and row["kind"] == "curated"
+        assert "hosts" not in row
+    assert rows["simon-evals"]["url"] == "https://simonwillison.net/tags/evals.atom"
+    assert rows["simon-evals"]["kind"] == "rss"
+    for key in (*expected, "simon-evals"):
+        assert rows[key]["first_hours"] == 24
+        assert rows[key]["read_articles"] is False

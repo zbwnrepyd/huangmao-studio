@@ -70,6 +70,8 @@ def cli():
     c = cmds.add_parser("collect")
     c.add_argument("--only")
     c.add_argument("--force", action="store_true")
+    c = cmds.add_parser("sync-sources", help="一次性按目录切换信源开关")
+    c.add_argument("--dry-run", action="store_true", help="只预览，不写入")
     c = cmds.add_parser("inbox")
     for k in ("url", "note", "benchmark"):
         c.add_argument("--" + k, default="")
@@ -269,6 +271,20 @@ def main():
     elif cmd == "sync-columns":
         columns.seed(db)
         print("登记栏目版本，保留飞书启用设置")
+    elif cmd == "sync-sources":
+        if api and not a.dry_run:
+            if layout.NAMES["信源库"] not in api.tables():
+                raise ValueError("信源库不存在，请先初始化")
+            api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
+        summary = ingest.sync_sources(db, preview=a.dry_run)
+        if a.dry_run:
+            print("预览信源切换")
+            dump(summary)
+            return
+        db.save()
+        print("已按目录切换信源")
+        dump(summary)
+        return
     elif cmd == "form":
         print("表单已就绪", api.form(layout.NAMES["情报库"], "随手记"))
         return

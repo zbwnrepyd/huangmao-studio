@@ -131,12 +131,15 @@ def test_remote_duplicate_and_errors():
 def test_partial_feed_failure():
     db = Store()
     intake.seed(db)
+    # This test needs two structured sources and one RSS source regardless of defaults.
+    for source in intake.config():
+        db.put("信源库", source["id"], 启用=source["id"] in {"swe-verified", "metr-horizon", "metr-blog"})
     with patch(
         "hm.collect.fetch",
         side_effect=[
             TimeoutError(),
             ([], []),
-            ([dict(标题="文章", 原始链接="https://e.org")], []),
+            ([dict(标题="文章", 原始链接="https://e.org", 发布时间=intake.now())], []),
             *[([], []) for _ in intake.config()[3:]],
         ],
     ):

@@ -33,3 +33,14 @@ def test_empty_hosts_is_included_without_candidates(monkeypatch, tmp_path):
     monkeypatch.setattr(source_probe.subprocess, 'check_output', lambda *a, **k: b'[]')
     monkeypatch.setattr(source_probe, 'config', lambda: [{'id': 'forum', 'hosts': []}])
     assert source_probe.candidates() == [{'id': 'forum', 'hosts': []}]
+
+
+def test_probe_includes_selection_and_new_sources(monkeypatch, tmp_path):
+    monkeypatch.setattr(source_probe, 'ROOT', tmp_path)
+    monkeypatch.setattr(source_probe.subprocess, 'check_output', lambda *a, **k: b'[{"id":"old"}]')
+    monkeypatch.setattr(source_probe, 'config', lambda: [
+        {'id': 'old', 'enabled': False, 'hosts': []},
+        {'id': 'selected', 'enabled': True},
+        {'id': 'new', 'kind': 'curated', 'enabled': False},
+    ])
+    assert [s['id'] for s in source_probe.candidates()] == ['selected', 'new']
