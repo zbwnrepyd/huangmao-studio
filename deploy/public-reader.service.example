@@ -1,0 +1,18 @@
+[Unit]
+Description=Public daily reading and benchmark summaries
+After=network.target
+
+[Service]
+User=readnews
+WorkingDirectory=/opt/studio
+ExecStart=/opt/studio/.venv/bin/python -m hm.public_reader serve --snapshot /var/lib/readnews/public.json --port 8765
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+InaccessiblePaths=-/var/lib/readnews/snapshot.json
+
+[Install]
+WantedBy=multi-user.target

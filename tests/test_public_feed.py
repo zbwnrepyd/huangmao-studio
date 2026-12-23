@@ -1,0 +1,61 @@
+from datetime import datetime, timedelta, timezone
+
+from hm.public_feed import public_feed
+
+NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def source(**changes):
+    return {'title': '公开研究', 'summary': '研究报告了测试结果。', 'source': 'METR 研究动态',
+            'published': NOW.isoformat(), 'collected': NOW.isoformat(),
+            'url': 'https://metr.org/blog/test?token=secret', 'original': 'Original text',
+            'status': '机器摘录，待核实', 'rid': 'recSECRET', **changes}
+
+
+def feed(*sources):
+    return {'generated': 'secret', 'record_links': True, 'events': [
+        {'title': '内部资料', 'category': '评测研究', 'collected': 'secret',
+         'sources': list(sources), 'extra': 'secret'}]}
+
+
+def test_whitelist_and_sanitization():
+    result = public_feed(feed(source()), NOW)
+    event = result['events'][0]
+    assert set(result) == {'generated', 'events'}
+    assert set(event) == {'title', 'category', 'collected', 'sources'}
+    item = event['sources'][0]
+    assert set(item) == {'title', 'summary', 'source', 'published', 'collected', 'url'}
+    assert item['url'] == 'https://metr.org/blog/test'
+    assert item['summary'] == '研究报告了测试结果。'
+    assert 'secret' not in str(result).lower()
+    assert event['title'] == item['title']
+
+
+def test_raw_and_private_text_never_shown():
+    result = public_feed(feed(source(summary='原始材料', original='原始材料'),
+                              source(summary='原始片段', status='中文原文片段'),
+                              source(summary='私人资料'),
+                              source(title='recABC123')), NOW)
+    assert len(result['events'][0]['sources']) == 3
+    assert all(not s['summary'] for s in result['events'][0]['sources'])
+
+
+def test_reject_bad_urls_expiry_and_malformed_entries():
+    bad = ['https://127.0.0.1/', 'https://metr.org.evil.test/', 'https://user@metr.org/',
+           'https://metr.org:444/', 'https://metr.org/token/abc', 'https://foo.feishu.cn/']
+    rows = [source(url=u) for u in bad]
+    rows += [source(collected=(NOW - timedelta(hours=25)).isoformat()),
+             source(collected=(NOW + timedelta(seconds=1)).isoformat()), source(source='未知')]
+    assert public_feed(feed(*rows, None), NOW)['events'] == []
+    assert public_feed({'events': [None, {'sources': 'bad'}]}, NOW)['events'] == []
+
+
+def test_public_fallbacks_and_no_raw_text():
+    url = 'https://metr.org/blog/2026-12-22-amazon-ergo/'
+    event = public_feed(feed(source(url=url, summary='英文内容', original='英文内容',
+                                    status='中文原文片段')), NOW)['events'][0]
+    assert 'Amazon Ergo' in event['title']
+    assert '问卷' in event['sources'][0]['summary']
+    assert '英文内容' not in str(event)
+    assert public_feed(feed(source(title='推荐推荐 Recommendation')), NOW)['events']
+    assert not public_feed(feed(source(url='https://metr.org/blog/recTEST123')), NOW)['events']

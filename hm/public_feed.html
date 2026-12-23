@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>今日读报 · 黄毛 Benchmark / AI Startups</title>
+  <style>
+    :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #24312b; background: #f6f5ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow-wrap: anywhere; }
+    .top { border-bottom: 1px solid #e2e5db; background: #fbfbf7; }
+    .top-inner { max-width: 760px; margin: auto; padding: 17px 22px 0; }
+    .brand { margin: 0 0 16px; color: #41634e; font-size: 11px; font-weight: 750; letter-spacing: .06em; }
+    nav { display: flex; gap: 27px; }
+    nav a { padding: 0 0 12px; color: #69756c; font-size: 14px; text-decoration: none; }
+    nav a[aria-current] { color: #244c36; font-weight: 700; border-bottom: 2px solid #315c41; }
+    .shell { max-width: 760px; margin: auto; padding: 34px 22px 80px; }
+    .eyebrow { margin: 0 0 9px; color: #63806a; font-size: 11px; font-weight: 700; letter-spacing: .15em; }
+    h1 { margin: 0; color: #1e3326; font-size: clamp(30px, 7vw, 38px); letter-spacing: -.04em; }
+    .intro { margin: 9px 0 24px; color: #53665b; font-size: 14px; line-height: 1.7; }
+    .controls { display: flex; gap: 8px; }
+    input, select, button { font: inherit; }
+    input, select { min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #dce2d9; border-radius: 9px; color: #34483b; background: #fff; font-size: 16px; }
+    input { flex: 1; } select { width: 125px; }
+    #state { margin: 20px 0 12px; color: #52665a; font-size: 12px; line-height: 1.6; }
+    article { margin-bottom: 12px; padding: 21px; border: 1px solid #e4e9df; border-radius: 14px; background: #fff; box-shadow: 0 3px 14px #273b2a08; }
+    .meta { display: block; margin-bottom: 10px; color: #75877a; font-size: 12px; line-height: 1.5; }
+    h2 { margin: 0; color: #23392b; font-size: 19px; line-height: 1.5; letter-spacing: -.02em; }
+    h3 { margin: 12px 0 0; font-size: 15px; line-height: 1.6; }
+    .source { margin-top: 16px; padding-top: 15px; border-top: 1px solid #edf0ea; }
+    summary { cursor: pointer; color: #476b52; font-size: 13px; font-weight: 650; line-height: 1.6; }
+    .source p { margin: 10px 0 0; color: #4c5a50; font-size: 16px; line-height: 1.8; white-space: pre-wrap; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 8px; }
+    .actions a, .actions button, .retry { padding: 9px 0; border: 0; background: none; color: #35694b; font-size: 14px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .notice { margin-top: 10px; color: #6e796f; font-size: 12px; line-height: 1.6; }
+    .select-title { display: block; margin-top: 5px; padding: 8px; border: 1px solid #dce2d9; border-radius: 6px; user-select: all; -webkit-user-select: all; }
+    :focus-visible { outline: 3px solid #d7a34c; outline-offset: 3px; }
+    @media (max-width: 380px) { .top-inner { padding-inline: 16px; } .shell { padding: 28px 16px 65px; } article { padding: 18px; } select { width: 110px; } }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="top-inner">
+    <p class="brand">黄毛 Benchmark / AI Startups</p>
+    <nav aria-label="主导航"><a href="/" aria-current="page">读报</a><a href="/models">模型榜</a><a href="/products">产品榜</a></nav>
+  </div></header>
+  <main class="shell">
+    <h1>今日读报</h1>
+    <p class="intro">过去 24 小时收录的 AI 评测与创业动态。部分摘要由 AI 整理，具体条件请查阅原文。</p>
+    <div class="controls"><input id="search" type="search" placeholder="搜索标题、来源或摘要" aria-label="搜索标题、来源或摘要"><select id="category" aria-label="分类"><option value="">全部分类</option></select></div>
+    <div id="state" role="status">正在加载…</div><div id="list"></div>
+  </main>
+  <script>
+    const list = document.querySelector('#list'), state = document.querySelector('#state');
+    const search = document.querySelector('#search'), category = document.querySelector('#category');
+    const savedKey = 'hm-public-feed-view-v1';
+    let events = [], generated = '', ready = false;
+    function el(tag, text, cls) { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; }
+    function date(value) {
+      if (!value || value === '发布时间未披露') return '时间未披露';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.replaceAll('-', '/');
+      const parsed = new Date(value); if (Number.isNaN(parsed.getTime())) return '时间未披露';
+      return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(parsed);
+    }
+    function save() { if (!ready) return; try { sessionStorage.setItem(savedKey, JSON.stringify({ q: search.value, category: category.value, y: scrollY })); } catch (_) {} }
+    function safeUrl(value) { try { const url = new URL(value); return url.protocol === 'https:' ? url.href : ''; } catch (_) { return ''; } }
+    function render() {
+      list.replaceChildren();
+      const query = search.value.trim().toLocaleLowerCase(); let count = 0;
+      for (const event of events) {
+        const sources = Array.isArray(event.sources) ? event.sources : [];
+        if (category.value && event.category !== category.value) continue;
+        const searchable = [event.title, event.category, ...sources.flatMap(s => [s.title, s.summary, s.source])].join(' ').toLocaleLowerCase();
+        if (query && !searchable.includes(query)) continue;
+        count++;
+        const card = el('article');
+        card.append(el('span', [event.category || '未分类', '收录 ' + date(event.collected)].join(' · '), 'meta'), el('h2', event.title || '未命名事件'));
+        sources.forEach((source, index) => {
+          const details = el('details', null, 'source'); details.open = index === 0;
+          details.append(el('summary', (source.source || '来源未披露') + ' · 发布 ' + date(source.published)));
+          if (source.title && source.title !== event.title) details.append(el('h3', source.title));
+          details.append(el('p', source.summary || '暂无中文摘要，可直接查看原文。'));
+          const actions = el('div', null, 'actions');
+          const copy = el('button', '复制标题'); copy.type = 'button';
+          const title = source.title || event.title || '';
+          copy.addEventListener('click', async () => {
+            try { if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error(); await navigator.clipboard.writeText(title); copy.textContent = '已复制标题'; }
+            catch (_) { let notice = details.querySelector('.notice'); if (!notice) { notice = el('div', '请长按或选择下方标题进行复制。', 'notice'); notice.append(el('span', title, 'select-title')); actions.after(notice); } }
+          });
+          actions.append(copy);
+          if (navigator.share) { const share = el('button', '分享'); share.type = 'button'; share.addEventListener('click', () => { const url = safeUrl(source.url); navigator.share({ title, ...(url ? { url } : {}) }).catch(() => {}); }); actions.append(share); }
+          const url = safeUrl(source.url); if (url) { const link = el('a', '查看出处 ↗'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
+          details.append(actions); card.append(details);
+        });
+        if (!sources.length) card.append(el('p', '暂无来源信息。', 'notice'));
+        list.append(card);
+      }
+      state.textContent = (count ? count + ' 个事件' : (events.length ? '没有符合条件的事件。' : '暂无读报内容。')) + ' · 更新 ' + date(generated) + '（北京时间）';
+    }
+    async function load() {
+      state.textContent = '正在加载…';
+      try {
+        const response = await fetch('/api/data', { cache: 'no-store' }); if (!response.ok) throw new Error();
+        const data = await response.json(); if (!Array.isArray(data.events)) throw new Error();
+        events = data.events.filter(event => event && typeof event === 'object'); generated = data.generated;
+        category.replaceChildren(el('option', '全部分类')); category.firstChild.value = '';
+        for (const item of [...new Set(events.map(event => event.category).filter(Boolean))].sort()) category.append(el('option', item));
+        let view = {}; try { view = JSON.parse(sessionStorage.getItem(savedKey) || '{}') || {}; } catch (_) {}
+        if (!ready) { search.value = typeof view.q === 'string' ? view.q : ''; category.value = typeof view.category === 'string' ? view.category : ''; }
+        render();
+        if (!ready && Number.isFinite(view.y)) requestAnimationFrame(() => scrollTo(0, view.y));
+        ready = true;
+      } catch (_) { state.textContent = '加载失败，请检查连接后'; const retry = el('button', '重试', 'retry'); retry.type = 'button'; retry.onclick = load; state.append(' ', retry, '。'); }
+    }
+    search.addEventListener('input', () => { render(); save(); }); category.addEventListener('change', () => { render(); save(); });
+    addEventListener('pagehide', save); load();
+  </script>
+</body>
+</html>
