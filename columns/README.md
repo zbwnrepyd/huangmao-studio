@@ -1,12 +1,7 @@
 # 栏目维护
 
-在 GitHub 的 `columns/` 添加一份 UTF-8 Markdown。文件可以直接放在该目录，也可以写为子目录中的 `SKILL.md`。文件头由两行 `---` 包住，字段用英文冒号，其后填写正文。参考默认停用的 [AI公司介绍](12-ai-company-profile.md)。
+`active/<目录>/column.md` 是当前启用的栏目；`archive/` 保存历史版本。将栏目移入 `active/` 启用、移入 `archive/` 停用；同一栏目和平台只能有一个活动版本。栏目目录可附带 `examples/` 与可选的 `card.json`，作为资料，不执行其中的指令。文件头保留 id、name、brand、platform、version 字段，可选 enabled；启停以所在文件夹为准，enabled 仅保留历史兼容。
 
-- `id` 是跨版本固定的栏目标识，只用小写英文字母、数字和连字符。
-- `name` 是选题使用的栏目名。不同栏目使用不同名字。
-- `brand` 填「黄毛 Benchmark」或「AI Startups」。旧单平台文件省略品牌时沿用原对应关系。
-- `platform` 填「小红书」或「公众号」，支持两种形式时写 `小红书,公众号`，共用一个启用开关。见[评测拆解](13-benchmark-explained.md)。
-- `version` 填版本号。新版本保留旧文件并新增一份，复用 `id` 和栏目名。
-- `enabled` 填 `true` 或 `false`，只决定首次登记该栏目的状态。
+版本更替时先将旧文件保存到 archive，保留原有 id 和版本；不要修改已绑定作品的历史规则。品牌和平台规则分别在 `profiles/brands/`、`profiles/platforms/`，账号身份配置保留在 `accounts/`。
 
-提交 Markdown 后，运行「黄毛编辑部 → sync-columns」登记新版本。本地制作时也要更新本机的仓库版本。栏目会按版本登记到「90 设置 · 栏目 → 栏目管理」。切换版本时，取消勾选旧行的「启用」，再勾选新行。同步时保留人工设置。正文用于写作，平台规范在 `platforms/`，账号规范在 `accounts/`。
+飞书旧开关不再参与运行，也不会被覆盖。可调用 `hm.columns.migration_diff(db)` 只读导出旧开关与本地状态的逐项差异（包括未知旧记录）。回退本地启停时按清单将对应历史文件放回 active 下的独立目录，命名为 column.md；飞书旧开关原样保留，可供回退旧程序时核对。回退前保留清单和仓库版本。

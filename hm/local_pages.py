@@ -139,6 +139,8 @@ def _render(page, number, total, brand="黄毛 Benchmark", column="评测拆解"
     return output.getvalue()
 
 
+_LIGHTBOX_SCRIPT = 'const box=document.getElementById("lightbox"), links=[...document.querySelectorAll(".grid a")]; let current=0;\nfunction show(i){current=(i+links.length)%links.length;const img=box.querySelector("img");img.src=links[current].href;img.alt=links[current].querySelector("img").alt;document.getElementById("counter").textContent=(current+1)+" / "+links.length;}\nlinks.forEach((a,i)=>a.addEventListener("click",e=>{e.preventDefault();show(i);box.showModal()}));\ndocument.getElementById("close").onclick=()=>box.close();document.getElementById("prev").onclick=()=>show(current-1);document.getElementById("next").onclick=()=>show(current+1);\nbox.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")show(current-1);if(e.key==="ArrowRight")show(current+1)});\n'
+
 def _index(pages, brand="黄毛 Benchmark", column="评测拆解"):
     label = html.escape(brand + " · " + column, quote=True)
     cards = []
@@ -154,7 +156,7 @@ main{max-width:1200px;margin:auto;padding:32px 24px 64px}h1{font-size:28px;margi
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:24px}a{color:inherit;text-decoration:none;min-width:0}
 img{width:100%;display:block;background:white;border:1px solid #dededb;box-shadow:0 4px 18px #0000000a}a:hover img,a:focus img{outline:3px solid #e3bd00}
 span{display:block;padding:12px 2px;overflow-wrap:anywhere;font-weight:600}
-</style></head><body><main><h1>''' + label + ''' · 图文预览</h1><p>点击图片查看原图</p><div class="grid">''' + "\n".join(cards) + '</div></main></body></html>\n'
+</style></head><body><main><h1>''' + label + ''' · 图文预览</h1><p>点击图片放大，可用方向键翻页</p><p><a href="/?key=home">← 返回主编台</a></p><div class="grid">''' + "\n".join(cards) + '''</div></main><dialog id="lightbox" aria-label="图片预览"><button id="close" type="button">关闭</button><button id="prev" type="button">上一页</button><button id="next" type="button">下一页</button><p id="counter"></p><img alt=""></dialog><style>#lightbox{max-width:95vw;max-height:95vh;border:0}#lightbox::backdrop{background:#000b}#lightbox img{width:auto;max-width:90vw;max-height:78vh;margin:auto}#lightbox button{min-height:44px;margin:4px}</style><script>''' + _LIGHTBOX_SCRIPT + '''</script></body></html>\n'''
 
 
 def _write(folder, pages, images, brand, column):

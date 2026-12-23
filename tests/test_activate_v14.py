@@ -21,38 +21,21 @@ def test_explicit_activation_only(monkeypatch, tmp_path):
     assert not rollout.v14_push()
 
 
-def test_activate_only_three_and_retry():
+def test_activation_reports_local_columns_and_never_writes_old_switches():
     api, db = migrated()
-    columns.seed(db)
-    db.save()
-    table = api.data[layout.NAMES["知识库"]]
-    for k in list(table):
-        if table[k]["关联编号"] in migration.TARGETS and table[k]["版本"] == "2":
-            del table[k]
-    unrelated = {k: deepcopy(v) for k, v in table.items() if v["关联编号"] not in migration.TARGETS}
-    # 虚构后端的新行用长度编号，避免模拟中复用已存在的编号。
-    for i, v in enumerate(list(table.values())):
-        v["_rid"] = str(i)
-    rows = list(table.values())
-    table.clear()
-    table.update({v["_rid"]: v for v in rows})
-    active = migration.activate_columns(api)
-    assert len(active) == 3 and all(v.startswith("V2") for v in active.values())
-    count = api.writes
-    assert migration.activate_columns(api) == active and count == api.writes
-    for v in unrelated.values():
-        assert db.require(columns.TABLE, v["编号"])["启用"] == v["启用"]
-    for e in columns._catalog():
-        if e.slug in migration.TARGETS:
-            assert db.require(columns.TABLE, e.key)["启用"] == (e.version == "2")
-
-
-def test_rollback_on_failed_binding_check(monkeypatch):
-    api, db = migrated()
-    columns.seed(db)
-    db.save()
+    api.data[layout.NAMES['知识库']]['custom'] = {'编号': 'custom', '分类': '栏目', '标题': '历史栏目', '启用': True, '_rid': 'custom'}
     before = deepcopy(api.data)
-    monkeypatch.setattr(columns, "load_desktop", lambda *a, **kw: {"版本": "1"})
+    writes = api.writes
+    active = migration.activate_columns(api)
+    assert {'一条评测', '同题合读'} <= active.keys()
+    assert migration.activate_columns(api) == active
+    assert api.data == before and api.writes == writes
+
+
+def test_activation_catalog_error_never_changes_switches(monkeypatch):
+    api, db = migrated()
+    before = deepcopy(api.data)
+    monkeypatch.setattr(columns, '_catalog', lambda: (_ for _ in ()).throw(ValueError('bad catalog')))
     with pytest.raises(ValueError):
         migration.activate_columns(api)
     assert before == api.data

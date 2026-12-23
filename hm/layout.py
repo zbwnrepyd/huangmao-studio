@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from .review import METRICS, PERIODS
+from .operations import POST_FIELDS, TOPIC_FIELDS
 from .store import SCHEMA
 
 NAMES = {
@@ -28,7 +29,11 @@ FIELDS["发布记录"].update(SCHEMA["复盘"], 记录类型=1)
 for period in PERIODS:
     for metric in (*METRICS, "备注"):
         FIELDS["发布记录"][period + metric] = SCHEMA["运营快照"][metric]
-PHYSICAL = {NAMES[k]: v for k, v in FIELDS.items()}
+FIELDS["发布记录"].update(POST_FIELDS)
+FIELDS["选题库"].update(TOPIC_FIELDS)
+# 保留历史名称供只读核对，不为新工作室创建栏目表。
+ACTIVE = {k: v for k, v in NAMES.items() if k != "知识库"}
+PHYSICAL = {v: FIELDS[k] for k, v in ACTIVE.items()}
 TYPES = {"选题库": "选题", "作品库": "稿件", "发布记录": "发布", "复盘": "复盘"}
 PARENT = {"作品库": "选题库", "运营快照": "发布记录", "复盘": "发布记录"}
 
@@ -150,7 +155,7 @@ class Remote:
 
     def write(self, name, rows):
         table = PARENT.get(name, name)
-        if table not in NAMES:
+        if table not in ACTIVE:
             raise ValueError("已封存表禁止写入")
         if name == "情报库":
             rows = [self._project(r) for r in rows]
@@ -197,6 +202,10 @@ def _index(rows):
 def migrate(api):
     """原位升级，先补字段、复制与比对，再改名。旧表保留，重复运行不重放封存数据。"""
     tables = api.tables()
+    # 已经使用当前结构的共享底座中，旧版同名表也可能属于其他项目。
+    if set(ACTIVE.values()) <= tables.keys():
+        api.setup(PHYSICAL)
+        return
     targets = NAMES | ARCHIVE
     if any(old in tables and new in tables for old, new in targets.items()):
         raise ValueError("检测到新旧表重名，暂停以免分流写入")
@@ -215,7 +224,7 @@ def migrate(api):
         ]
     ) != _index(accounts()):
         raise ValueError("账号配置与旧表不同，保留旧表，需先核对账号")
-    api.setup({current[k]: v for k, v in FIELDS.items()})
+    api.setup({current[k]: FIELDS[k] for k in ACTIVE})
     for name in ("选题库", "发布记录"):
         rows = api.read(current[name])
         patches = [

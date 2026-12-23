@@ -115,13 +115,10 @@ def test_glossary_actual_template_and_delivery_controls(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     db = Store()
     columns.seed(db)
-    for e in columns._catalog():
-        if e.slug == "04-benchmark-glossary":
-            db.put(columns.TABLE, e.key, 启用=e.version == "2")
-    active = columns.load_desktop(db, "Benchmark词典", "小红书", "xhs")
+    active = columns.load_desktop(db, "一条评测", "小红书", "xhs")
     monkeypatch.setattr(register, "main", lambda argv: active)
     start = {**session.DEFAULTS, "情报编号": "test", "作者原问": "低困惑度代表回答可信吗？",
-             "栏目": "Benchmark词典", "规则快照": active, "本篇要求": "科普新闻，保留一个算例"}
+             "栏目": "一条评测", "规则快照": active, "本篇要求": "科普新闻，保留一个算例"}
     saved = session.change("start-online", start)
     key = saved["本地编号"]
 
@@ -141,7 +138,7 @@ def test_glossary_actual_template_and_delivery_controls(tmp_path, monkeypatch):
     send("context", {"复核提示": [{"位置": "配文", "原因": "核对单位", "影响范围": "标题", "阻止交付": True}]})
     state = session.resume(key)
     view = studio_server.project(state)
-    assert view["规则快照"] == {"版本": "2", "协作方式": "解释型"}
+    assert view["规则快照"] == {"版本": "1", "协作方式": "解释型"}
     assert view["协作"]["研究"]["轮次"] == 0
     assert "预览" not in view and "规范路径" not in str(view)
     with pytest.raises(ValueError, match="阻止交付"):

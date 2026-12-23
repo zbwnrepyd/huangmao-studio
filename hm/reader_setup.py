@@ -54,7 +54,7 @@ def run(api, apply=False, *, probe=False):
     path = api._table_path(table) + "/views"
     remaining = list(api._pages(path))
     count = len(remaining)
-    extra = [v for v in remaining if v.get("view_name") not in ("随手记", "白天读报", "晚上聊", "全部情报", "接着看")]
+    extra = [v for v in remaining if v.get("view_name") not in ("随手记", "白天读报", "晚上聊", "全部情报", "接着看", "丢一条灵感", "今日读报", "今晚聊")]
     reevaluation = {}
     if probe:
         reevaluation = translation.refresh_pending(db)

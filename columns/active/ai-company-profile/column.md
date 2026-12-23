@@ -3,7 +3,7 @@ id: 12-ai-company-profile
 name: AI公司介绍
 platform: 公众号
 version: 1
-enabled: false
+enabled: true
 ---
 
 ## AI公司介绍

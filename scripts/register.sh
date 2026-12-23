@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 桌面登记接口；始终访问线上飞书。
+# 桌面登记接口；栏目和规则只读本地，登记访问线上飞书。
 set -eo pipefail
 set +x
 cd "$(dirname "$0")/.."

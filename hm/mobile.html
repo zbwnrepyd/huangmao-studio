@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>今日读报</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, -apple-system, sans-serif; color: #222b25; background: #f4f5ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow-wrap: anywhere; }
+    .shell { max-width: 760px; margin: auto; padding: 30px 22px 80px; }
+    header { margin-bottom: 24px; }
+    .eyebrow { margin: 0 0 6px; color: #426b53; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+    h1 { font-size: clamp(27px, 5vw, 34px); letter-spacing: -.04em; margin: 0; }
+    .intro, .meta, .status { color: #657168; font-size: 13px; line-height: 1.6; }
+    .intro { margin: 8px 0 20px; }
+    .controls { display: flex; gap: 8px; align-items: center; }
+    input, select, button { font: inherit; }
+    input, select { min-width: 0; height: 42px; border: 1px solid #d2d9cf; background: #fff; border-radius: 8px; color: #25362b; padding: 0 11px; font-size: 14px; }
+    input { flex: 1; }
+    select { width: 130px; }
+    .sample { margin: 0 0 18px; border-radius: 8px; padding: 10px 12px; background: #fff2cf; color: #765112; font-size: 13px; font-weight: 650; }
+    #state { padding: 0 0 10px; color: #657168; font-size: 13px; }
+    article { background: #fff; border: 1px solid #e0e5dc; border-radius: 14px; margin: 0 0 14px; padding: 21px; box-shadow: 0 2px 10px #273b2a08; }
+    h2 { font-size: 20px; line-height: 1.4; letter-spacing: -.025em; margin: 0 0 8px; }
+    h3 { font-size: 16px; line-height: 1.5; margin: 12px 0 0; }
+    .meta { display: block; }
+    .source { border-top: 1px solid #edf0ea; margin-top: 16px; padding-top: 15px; }
+    summary { cursor: pointer; color: #466453; font-size: 14px; font-weight: 650; line-height: 1.5; }
+    p { line-height: 1.8; white-space: pre-wrap; margin: 12px 0; }
+    .original { border-left: 2px solid #d3ded2; padding-left: 12px; margin: 14px 0; }
+    .original summary { font-weight: 500; }
+    .original p { font-size: 14px; color: #4a574e; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 17px; }
+    a { color: #35684b; font-size: 14px; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    .primary, button { display: inline-block; border: 0; border-radius: 8px; background: #244f38; color: white; padding: 10px 14px; text-decoration: none; font-size: 14px; font-weight: 650; cursor: pointer; }
+    button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #e6ad4d; outline-offset: 2px; }
+    @media (max-width: 380px) { .shell { padding: 23px 15px 60px; } article { padding: 17px; } select { width: 110px; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <p class="eyebrow">PERSONAL BRIEFING</p>
+      <h1>今日读报</h1>
+      <p class="intro">最近 24 小时的新事件，按来源保留原文条件。</p>
+      <div class="controls">
+        <input id="search" type="search" placeholder="搜索标题、来源或正文" aria-label="搜索">
+        <select id="category" aria-label="分类"><option value="">全部分类</option></select>
+      </div>
+    </header>
+    <div id="sample" class="sample" hidden>示例预览 · 以下事件、来源与数字均为虚构</div>
+    <main><div id="state" role="status">正在加载…</div><div id="list"></div></main>
+  </div>
+  <script>
+    const sample = {
+      generated: '示例', record_links: false, events: [
+        { title: '虚构测试：允许重试后得分由 60 升至 75', category: '评测研究', collected: '2026-01-01T08:00:00+08:00', sources: [
+          { title: '允许重试后得分由 60 升至 75', source: '示例研究团队', published: '2026-01-01T07:30:00+08:00', collected: '2026-01-01T08:00:00+08:00', summary: '虚构研究在同一组任务中比较两种设置：只答一次得 60 分，最多重试三次得 75 分。结果只适用于这组任务和指定的重试规则，不能直接代表日常使用效果。', original: '示例条件：同一测试集，最多重试三次；未测试其他任务，也未比较额外耗时与成本。', status: '虚构样本，仅用于预览', url: 'https://example.com', rid: '' },
+          { title: '示例观察：重试次数影响测试结果', source: '示例独立观察者', published: '2026-01-01T07:45:00+08:00', collected: '2026-01-01T08:00:00+08:00', summary: '另一条虚构来源指出，允许重试改变了答题机会，应在相同条件下比较。', original: '示例观察不构成独立复测；未提供新的实验结果。', status: '虚构样本，仅用于预览', url: 'https://example.com', rid: '' }
+        ] },
+        { title: '虚构消息：示例机构发布更新', category: '机构动态', collected: '2026-01-01T06:00:00+08:00', sources: [
+          { title: '虚构消息：示例机构发布更新', source: '示例机构', published: '', collected: '2026-01-01T06:00:00+08:00', summary: '来源未提供可展示的摘要。', original: '', status: '缺少正文，请查看出处。', url: 'https://example.com', rid: '' }
+        ] }
+      ]
+    };
+    const list = document.querySelector('#list');
+    const state = document.querySelector('#state');
+    const search = document.querySelector('#search');
+    const category = document.querySelector('#category');
+    const savedKey = 'hm-mobile-view-v1';
+    let data;
+    let restored = false;
+
+    function element(tag, text, cls) {
+      const node = document.createElement(tag);
+      if (text) node.textContent = text;
+      if (cls) node.className = cls;
+      return node;
+    }
+    function beijing(value, fallback) {
+      if (!value || value === '发布时间未披露') return fallback;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.replaceAll('-', '/');
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return fallback;
+      return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+    }
+    function saveView() {
+      try { sessionStorage.setItem(savedKey, JSON.stringify({ q: search.value, category: category.value, y: scrollY })); } catch (_) {}
+    }
+    function render() {
+      list.replaceChildren();
+      const query = search.value.trim().toLowerCase();
+      let count = 0;
+      for (const event of data.events) {
+        if (category.value && event.category !== category.value) continue;
+        if (query && !JSON.stringify(event).toLowerCase().includes(query)) continue;
+        count++;
+        const card = element('article');
+        card.append(element('h2', event.title), element('span', event.category + ' · 收录 ' + beijing(event.collected, '时间未披露') + '（北京时间）', 'meta'));
+        event.sources.forEach((source, index) => {
+          const details = element('details', '', 'source');
+          details.open = index === 0;
+          details.append(element('summary', source.source + ' · 发布 ' + beijing(source.published, '时间未披露')));
+          if (index) details.append(element('h3', source.title));
+          details.append(element('p', source.summary));
+          if (source.status) details.append(element('div', source.status, 'status'));
+          if (source.original && source.original !== source.summary) {
+            const original = element('details', '', 'original');
+            original.append(element('summary', '原文片段与条件'), element('p', source.original));
+            details.append(original);
+          }
+          const actions = element('div', '', 'actions');
+          if (data.record_links && source.rid) {
+            const record = element('a', '去飞书标记 ↗', 'primary');
+            record.href = '/record/' + encodeURIComponent(source.rid);
+            actions.append(record);
+          } else {
+            const copy = element('button', '复制标题到飞书搜索');
+            copy.onclick = async () => {
+              try { await navigator.clipboard.writeText(source.title); copy.textContent = '已复制标题'; }
+              catch (_) { copy.textContent = '复制失败，请长按标题'; }
+            };
+            actions.append(copy);
+          }
+          const link = element('a', '查看出处');
+          link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+          actions.append(link); details.append(actions); card.append(details);
+        });
+        list.append(card);
+      }
+      state.textContent = count ? count + ' 个事件 · 更新 ' + beijing(data.generated, '时间未披露') + '（北京时间）' : '没有符合条件的事件。';
+    }
+    async function load() {
+      try {
+        if (location.protocol === 'file:') { data = sample; document.querySelector('#sample').hidden = false; }
+        else {
+          const response = await fetch('/api/data', { cache: 'no-store' });
+          if (!response.ok) throw new Error('unavailable');
+          data = await response.json();
+        }
+        category.replaceChildren(element('option', '全部分类'));
+        category.firstChild.value = '';
+        for (const item of [...new Set(data.events.map(event => event.category))].sort()) category.append(element('option', item));
+        let view = {};
+        try { view = JSON.parse(sessionStorage.getItem(savedKey) || '{}'); } catch (_) {}
+        if (!restored) { search.value = view.q || ''; category.value = view.category || ''; }
+        render();
+        if (!restored && view.y) requestAnimationFrame(() => scrollTo(0, view.y));
+        restored = true;
+      } catch (_) {
+        state.textContent = '加载失败，请检查连接后重试。';
+        const retry = element('button', '重试'); retry.onclick = load; state.append(' ', retry);
+      }
+    }
+    search.oninput = () => { render(); saveView(); };
+    category.onchange = () => { render(); saveView(); };
+    addEventListener('pagehide', saveView);
+    load();
+  </script>
+</body>
+</html>

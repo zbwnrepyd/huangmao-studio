@@ -19,9 +19,9 @@ class RolloutAPI(FakeFeishu):
 def test_rollout_creates_only_requested_views_and_preserves_customizations():
     api = RolloutAPI()
     first = views.rollout(api)
-    assert first["missing"] == 7 and api.mutations == []
+    assert first["missing"] == 6 and api.mutations == []
     first = views.rollout(api, apply=True)
-    assert first["created"] == first["verified"] == 7
+    assert first["created"] == first["verified"] == 6
     path = next(p for p, v in api.saved.items() if v['view_name'] == '白天读报')
     assert '筛选反馈' not in api.saved[path]['property']['hidden_fields']
     api.saved[path]['property']['hidden_fields'].append('自定义')
@@ -39,7 +39,7 @@ def test_rollout_only_changes_old_reading_default():
     api.saved[path]['property'] = views._properties(api._fields('/' + layout.NAMES['情报库']), *views._compact_specs(legacy=True)['情报库']['白天读报'])
     api.mutations.clear()
     report = views.rollout(api, apply=True)
-    assert report['updated'] == 1 and report['verified'] == 7
+    assert report['updated'] == 1 and report['verified'] == 6
     assert len(api.mutations) == 1 and api.mutations[0][1] == path
 
 
@@ -47,7 +47,7 @@ def test_rollout_form_existing_is_untouched_and_summary_is_sanitized(monkeypatch
     api = RolloutAPI()
     views.rollout(api, apply=True)
     path = '/' + layout.NAMES['情报库'] + '/views/form'
-    api.saved[path] = {'view_id': 'form', 'view_name': '随手记', 'view_type': 'form'}
+    api.saved[path] = {'view_id': 'form', 'view_name': '丢一条灵感', 'view_type': 'form'}
     api.read = lambda table: ([{'编号': 'secret', '阅读中': True, '中文摘要': 'private'}]
                               if table == layout.NAMES['情报库'] else [])
     api.form = lambda *args: (_ for _ in ()).throw(AssertionError('must not touch form'))
@@ -63,7 +63,7 @@ def test_rollout_form_existing_is_untouched_and_summary_is_sanitized(monkeypatch
 def test_summary_checks_reading_and_today_without_exposing_content(monkeypatch):
     api = RolloutAPI()
     api.saved['/' + layout.NAMES['情报库'] + '/views/form'] = {
-        'view_id': 'form', 'view_name': '随手记', 'view_type': 'form'}
+        'view_id': 'form', 'view_name': '丢一条灵感', 'view_type': 'form'}
     rows = [
         {'编号': 'a', '阅读中': True, '中文摘要': '待补中文摘要'},
         {'编号': 'b', '阅读中': True, '中文摘要': '有效内容'},

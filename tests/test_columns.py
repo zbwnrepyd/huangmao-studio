@@ -3,88 +3,65 @@ import shutil
 import pytest
 
 from hm import columns
-from hm.store import Store
+from hm.store import Store, uid
 
 
 def test_builtin_columns_and_scoped_guidance():
     db = Store()
     columns.seed(db)
-    assert len(columns.active(db, "小红书")) == 8
-    assert len(columns.active(db, "公众号")) == 5
-    guidance = columns.load(db, "黄毛实测", "小红书", "mirror")
-    assert guidance["版本"] == "1"
-    assert "公共编辑规范" in guidance["规范"]
-    assert "黄毛 Benchmark 镜像" in guidance["规范"]
-    assert "失败样例" in guidance["规范"]
-    assert "本周跑分热议" not in guidance["规范"]
-    assert "AI Startups" not in guidance["规范"]
-    with pytest.raises(ValueError, match="未启用"):
-        columns.load(db, "AI公司介绍", "公众号", "wx")
-    with pytest.raises(ValueError, match="不匹配"):
-        columns.load(db, "黄毛实测", "小红书", "wx")
+    assert set(columns.active(db, '小红书')) == {'一条评测', '同题合读', '成交项目分析'}
+    assert set(columns.active(db, '公众号')) == {'一条评测', '同题合读', 'AI公司介绍', '成交项目分析'}
+    guidance = columns.load(db, '一条评测', '小红书', 'mirror')
+    assert guidance['版本'] == '1'
+    assert '黄毛 Benchmark' in guidance['规范']
+    assert '单源转述' in guidance['规范']
+    assert 'AI Startups' not in guidance['规范']
+    with pytest.raises(ValueError, match='未启用'):
+        columns.load(db, '黄毛实测', '小红书', 'xhs')
+    with pytest.raises(ValueError, match='不匹配'):
+        columns.load(db, '一条评测', '小红书', 'wx')
 
 
-def test_register_version_and_preserve_switches(tmp_path, monkeypatch):
+def test_directory_versions_and_preserve_switches(tmp_path, monkeypatch):
     original = columns.ROOT
-    for name in ("columns", "platforms", "accounts"):
+    for name in ('columns', 'profiles'):
         shutil.copytree(original / name, tmp_path / name)
-    monkeypatch.setattr(columns, "ROOT", tmp_path)
+    monkeypatch.setattr(columns, 'ROOT', tmp_path)
     db = Store()
-    columns.seed(db)
-    first = columns.load(db, "黄毛实测", "小红书", "xhs")
-    old = next(row for row in db.rows("知识库") if row["标题"] == "黄毛实测")
-    db.put("知识库", old["编号"], 启用=False)
-    new_dir = tmp_path / "columns" / "test-v2"
-    new_dir.mkdir()
-    new_file = new_dir / "SKILL.md"
-    new_file.write_text(
-        """---
-id: 03-huangmao-test
-name: 黄毛实测
-platform: 小红书
-version: 2
-enabled: true
----
-第二版测试规范。
-""",
-        encoding="utf-8",
-    )
-    columns.seed(db)
-    versions = [row for row in db.rows("知识库") if row["标题"] == "黄毛实测"]
-    assert {row["版本"]: row["启用"] for row in versions} == {"1": False, "2": False}
-    assert "黄毛实测" not in columns.active(db, "小红书")
-    new = next(row for row in versions if row["版本"] == "2")
-    db.put("知识库", new["编号"], 启用=True)
+    old_key = uid('COL', 'one-review', '1')
+    db.put('知识库', old_key, 分类='栏目', 标题='一条评测', 版本='1', 关联编号='one-review', 启用=False)
     db.save()
-    columns.seed(db)
+    first = columns.load_desktop(db, '一条评测', '小红书', 'xhs')
+    active = tmp_path / 'columns/active/one-review/column.md'
+    archive = tmp_path / 'columns/archive/one-review-v1.md'
+    active.rename(archive)
+    with pytest.raises(ValueError, match='未启用'):
+        columns.load_desktop(db, '一条评测', '小红书', 'xhs')
+    active.write_text(archive.read_text().replace('version: 1', 'version: 2').replace('单源转述', '第二版单源转述'), encoding='utf8')
+    second = columns.load_desktop(db, '一条评测', '小红书', 'xhs')
+    assert second['版本'] == '2' and second['规范哈希'] != first['规范哈希']
+    assert db.require('知识库', old_key)['启用'] is False
     assert not db.changes
-    result = columns.load(db, "黄毛实测", "小红书", "xhs")
-    assert result["版本"] == "2"
-    assert "第二版测试规范" in result["规范"]
-    assert result["规范哈希"] != first["规范哈希"]
-    db.put("知识库", old["编号"], 启用=True)
-    with pytest.raises(ValueError, match="启用了多个版本"):
-        columns.active(db, "小红书")
+    another = tmp_path / 'columns/active/duplicate'
+    another.mkdir()
+    (another / 'column.md').write_text(archive.read_text().replace('version: 1', 'version: 3'), encoding='utf8')
+    with pytest.raises(ValueError, match='多个活动版本'):
+        columns.active(db, '小红书')
 
 
-def test_pilot_additive_and_brand_first():
+def test_brand_first_and_migration_diff():
     db = Store()
-    columns.seed_pilot(db)
+    key = uid('COL', 'one-review', '1')
+    db.put('知识库', key, 分类='栏目', 标题='一条评测', 版本='1', 关联编号='one-review', 启用=False)
+    db.put('知识库', 'custom', 分类='栏目', 标题='自定义', 启用=True)
     db.save()
-    assert columns.by_brand(db) == {"黄毛 Benchmark": {"评测拆解": ["小红书", "公众号"]}}
-    item = columns.load(db, "评测拆解", "公众号", "wx", brand="黄毛 Benchmark")
-    assert "黄毛 Benchmark" in item["规范"] and "AI Startups" not in item["规范"]
-    with pytest.raises(ValueError, match="品牌"):
-        columns.load(db, "评测拆解", "公众号", "wx", brand="AI Startups")
-    db.put("知识库", db.rows("知识库")[0]["编号"], 启用=False, 链接="我的路径")
-    db.save()
+    before = list(db.rows('知识库'))
+    item = columns.load(db, '一条评测', '公众号', 'wx', brand='黄毛 Benchmark')
+    assert '黄毛 Benchmark' in item['规范'] and 'AI Startups' not in item['规范']
+    with pytest.raises(ValueError, match='品牌'):
+        columns.load(db, '一条评测', '公众号', 'wx', brand='AI Startups')
+    diff = {r['编号']: r for r in columns.migration_diff(db)}
+    assert diff[key]['旧开关'] is False and diff[key]['本地启用'] is True
+    assert diff['custom']['旧开关'] is True and diff['custom']['本地启用'] is False
     columns.seed_pilot(db)
-    assert not db.changes and columns.by_brand(db) == {}
-
-
-def test_custom_pilot_not_replaced():
-    db = Store()
-    db.put("知识库", "custom", 分类="栏目", 标题="评测拆解", 启用=False)
-    db.save()
-    columns.seed_pilot(db)
-    assert not db.changes
+    assert db.rows('知识库') == before and not db.changes

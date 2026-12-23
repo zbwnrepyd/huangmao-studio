@@ -1,0 +1,8 @@
+# 结构示例，不登记、不运行、不建表。程序只读取仓库根目录的 agent.yaml。
+schema: 1
+id: example-viral
+name: 低粉爆文示例
+enabled: false
+projects: []
+datasets: {}
+flows: {}

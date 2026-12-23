@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       apply:
-        description: 仅补缺失的桌面入口及评测拆解栏目
+        description: 仅补缺失的桌面入口，栏目由仓库管理
         type: boolean
         default: false
 permissions:

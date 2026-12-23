@@ -287,7 +287,31 @@ def _reading_defaults(fields):
             yield {**prop, "hidden_fields": [*prop["hidden_fields"], link]}
 
 
-def setup(api, compact=False) -> dict:
+def daily_specs():
+    """五个工作入口。旧视图与用户自定义列保留，维护视图可另行查询。"""
+    from .layout import FIELDS
+
+    def spec(table, field, value, show):
+        hidden = " ".join(k for k in FIELDS[table] if k not in show.split() and k != "编号")
+        return field, FIELDS[table][field], value, hidden
+
+    return {
+        "情报库": {
+            "今日读报": spec("情报库", "阅读中", True, "手机速读 晚上聊 我的想法 筛选反馈 阅读链接 同题来源"),
+            "今晚聊": spec("情报库", "晚上聊", True, "手机速读 标题 晚上聊 我的想法 备注 阅读链接"),
+        },
+        "选题库": {"写作看板": spec("选题库", "记录类型", "选题",
+                                "题目 写作阶段 发布进度 栏目 平台 下一步 云稿链接")},
+        "发布记录": {
+            "待填数据": spec("发布记录", "待填数据", True, "稿件标题 账号 实际时间 链接 回填提示 " +
+                          " ".join(k for k in FIELDS["发布记录"] if k.startswith(("24小时", "7天")))),
+            "已发复盘": spec("发布记录", "状态", "已发布",
+                         "稿件标题 账号 实际时间 链接 24小时阅读 24小时收藏 24小时分享 24小时涨粉 7天阅读 7天收藏 7天分享 7天涨粉"),
+        },
+    }
+
+
+def setup(api, compact=False, *, specs_override=None, names=None) -> dict:
     """创建缺少的视图，仅迁移完全匹配旧默认值的视图，返回可写入 Actions 日志的结果。"""
     totals = Counter(created=0, verified=0, conflicts=0, failed=0)
     details = []
@@ -300,9 +324,12 @@ def setup(api, compact=False) -> dict:
 
     from .layout import NAMES
 
-    for table, specs in (_compact_specs() if compact else _active_specs()).items():
+    groups = specs_override if specs_override is not None else (_compact_specs() if compact else _active_specs())
+    if compact and specs_override is None:
+        groups.pop("知识库", None)
+    for table, specs in groups.items():
         try:
-            path = api._table_path(NAMES[table] if compact else table)
+            path = api._table_path((names or NAMES)[table] if compact else table)
             fields = api._fields(path)
             views_path = path + "/views"
             existing = list(api._pages(views_path))
@@ -332,7 +359,7 @@ def setup(api, compact=False) -> dict:
                 if compact and table == "信源库" and name == "信源管理":
                     shown = {"名称", "启用", "间隔小时", "运行结果", "最近检查", "最近成功"}
                     desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in shown and not f.get("is_primary")]
-                if name == "晚上聊":
+                if name in ("晚上聊", "今晚聊"):
                     desired = _evening_properties(fields, desired)
                 if same_name:
                     view = same_name[0]
@@ -353,7 +380,7 @@ def setup(api, compact=False) -> dict:
                     api._call("PATCH", view_path, {"property": desired})
                 phase = "回读校验"
                 read_back = api._call("GET", view_path)["view"]
-                if compact and same_name and table == "情报库" and "原文摘要" in fields and "原文摘要" in spec[3]:
+                if compact and not specs_override and same_name and table == "情报库" and "原文摘要" in fields and "原文摘要" in spec[3]:
                     old = {**desired, "hidden_fields": [
                         f for f in desired["hidden_fields"] if f != fields["原文摘要"]["field_id"]
                     ]}
@@ -364,7 +391,7 @@ def setup(api, compact=False) -> dict:
                     if not _matches(read_back, name, desired) and any(_strict_matches(read_back, name, old) for old in _reading_defaults(fields)):
                         api._call("PATCH", view_path, {"property": desired})
                         read_back = api._call("GET", view_path)["view"]
-                if same_name and table == "选题库" and "总分" in fields:
+                if same_name and table == "选题库" and "总分" in fields and not specs_override:
                     previous = _properties(
                         fields, *spec[:3], spec[3].removeprefix("总分 ")
                     )
@@ -380,7 +407,7 @@ def setup(api, compact=False) -> dict:
                     and not _matches(read_back, name, desired)
                 ):
                     previous = _properties(fields, *old_spec)
-                    if name == "晚上聊":
+                    if name in ("晚上聊", "今晚聊"):
                         previous = _evening_properties(fields, previous)
                     if _strict_matches(read_back, name, previous):
                         phase = "精简默认视图"
@@ -418,7 +445,6 @@ def rollout(api, apply=False, *, reader_only=False, mobile_only=False, evening_o
     targets = {
         "情报库": ("白天读报", "晚上聊", "全部情报"),
         "选题库": ("继续创作", "稿件历史"),
-        "知识库": ("栏目管理",),
         "信源库": ("信源管理",),
     }
     if evening_only:
@@ -453,7 +479,7 @@ def rollout(api, apply=False, *, reader_only=False, mobile_only=False, evening_o
                                else _properties(fields, *compact[table][name]))
                     if table == "信源库":
                         desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in show_sources and not f.get("is_primary")]
-                    if name == "晚上聊":
+                    if name in ("晚上聊", "今晚聊"):
                         desired = _evening_properties(fields, desired)
                     if not same:
                         if not apply or mobile_only:

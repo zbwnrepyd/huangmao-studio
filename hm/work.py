@@ -83,8 +83,12 @@ def propose(db, pitches=None):
             raise ValueError("请检查提案格式")
         p = dict(value)
         angle = p.pop("黄毛切入角度", "")
+        if automatic:
+            options = columns.by_brand(db).get("黄毛 Benchmark", {})
+            preference = "同题合读" if len(ids(p["情报编号"])) > 1 else "一条评测"
+            p["栏目"] = preference if preference in options else ""
         suggested = p.get("栏目")
-        extra = []
+        extra = list(options) if automatic else []
         if suggested and not automatic:
             short = columns.active(db, "小红书")
             long = columns.active(db, "公众号")
@@ -222,7 +226,6 @@ def proof(db, topic, platform, copy, root):
         raise ValueError("请先确认制作方案")
     scratch = Store()
     scratch.data["选题库"] = {topic: {**t, "云稿链接": ""}}
-    scratch.data["知识库"] = {r["编号"]: r for r in db.rows("知识库")}
     for key in ids(t["情报编号"]):
         item = db.require("情报库", key)
         scratch.data.setdefault("情报库", {})[key] = item
@@ -452,28 +455,10 @@ def recap(db, day, window="7天", csv_path=None):
 
 
 def board(db, day):
-    today = datetime.fromisoformat(day).date()
-    i = today.weekday()
-
-    def available(platform, preferred):
-        try:
-            names = columns.active(db, platform)
-        except ValueError:
-            return "请检查知识库栏目设置"
-        return (
-            preferred
-            if preferred in names
-            else "、".join(names[:3]) or "暂无已启用栏目"
-        )
-
-    lines = [
-        day + "  " + available("小红书", editor.SHORT_COLUMNS[i]),
-        "本周深度稿  "
-        + available(
-            "公众号",
-            editor.LONG_COLUMNS[((today - datetime(2027, 1, 4).date()).days // 7) % 4],
-        ),
-    ]
+    active = columns.by_brand(db)
+    lines = [day]
+    for brand in ("黄毛 Benchmark", "AI Startups"):
+        lines.append(brand + "  " + ("、".join(active.get(brand, {})) or "暂无已启用栏目"))
     for table, field, status in [
         ("选题库", "题目", "待处理"),
         ("作品库", "标题", "待审核"),
@@ -482,16 +467,16 @@ def board(db, day):
         lines.append(f"{status} {len(rows)} 项")
         for r in rows[-5:]:
             lines.append(f"  {r['编号']}  {r.get(field, '')}")
-    snapshots = {(r.get("发布编号"), r.get("观察期")) for r in db.rows("运营快照")}
+    from .operations import due
+    snapshots = {}
+    for row in db.rows("运营快照"):
+        snapshots.setdefault(row.get("发布编号"), {})[row.get("观察期")] = row
     for p in db.rows("发布记录"):
         if p.get("状态") == "待发布":
             lines.append(f"待发 {p.get('计划时间')}  {p.get('账号')}  {p['编号']}")
         if p.get("状态") == "已发布" and p.get("实际时间"):
-            for k, h in [("24小时", 24), ("7天", 168)]:
-                if (p["编号"], k) not in snapshots and local(p["实际时间"]) + timedelta(
-                    hours=h
-                ) <= local(now()):
-                    lines.append(f"待回填 {k}  {p['编号']}")
+            for period, fields in due(p, snapshots.get(p["编号"], {}), local(now())).items():
+                lines.append(f"待回填 {period}  {p['编号']}  缺{'、'.join(fields)}")
     for r in db.rows("信源库"):
         if "失败" in r.get("运行结果", ""):
             lines.append("检查信源 " + r["名称"])

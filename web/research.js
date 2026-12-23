@@ -158,6 +158,7 @@ function modelPage(list){
       <div class="muted">${external(x.source,'原始榜单')}　${e(x.entry)}</div></article>`).join('')}`).join('')}
       ${trend(list)}`;
 }
+let lastRoute = "";
 function render(){
   document.querySelector('#asof').textContent='数据快照　'+asOf;
   const [path,query]=location.hash.slice(1).split('?'),[rawRoute,id]=path.split('/'),route=rawRoute||'product-rank',params=new URLSearchParams(query);
@@ -165,7 +166,8 @@ function render(){
   main.classList.toggle('rank-page',route==='model-rank'||route==='product-rank');
   const active=['model-rank','product-rank'].includes(route)?route:route==='compare'?'compare':model||route==='models'?'models':'home';
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+active));
-  window.scrollTo(0,0);
+  if (path !== lastRoute) window.scrollTo(0,0);
+  lastRoute = path;
   if(route==='model-rank'||route==='product-rank')rankPage(route,params);
   else if(bench)benchmark(bench,params);
   else if(model)modelPage(model);

@@ -147,7 +147,7 @@ body:has(.rank-page) #asof{font-size:12px}
 }
 .tab-short{display:none}
 @media(max-width:540px){
- .rank-tabs{justify-content:space-between;gap:0;overflow:visible}
+ .rank-tabs{justify-content:flex-start;gap:20px;overflow-x:auto}
  .rank-tabs a{font-size:13px!important}
  .rank-tabs .tab-full{display:none}.rank-tabs .tab-short{display:inline}
  .overall-board .rank-count{display:block;font-size:12px}

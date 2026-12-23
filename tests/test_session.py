@@ -109,7 +109,7 @@ def test_article_identity_preview_and_revision(tmp_path):
     assert len({default["本地编号"], article["本地编号"], other_column["本地编号"]}) == 3
     key = article["本地编号"]
     assert {k: run(tmp_path, "resume", key)[k] for k in ("品牌", "栏目", "形式")} == {
-        "品牌": "AI Startups", "栏目": "评测拆解", "形式": "公众号长文"}
+        "品牌": "AI Startups", "栏目": "一条评测", "形式": "公众号长文"}
     assert all(all(k in item for k in ("品牌", "栏目", "形式")) for item in run(tmp_path, "list"))
     draft = {"标题": "标题<script>alert(1)</script>", "章节": [
         {"title": "一", "body": "第一节"}, {"title": "二", "body": "第二节"},
@@ -158,7 +158,7 @@ def test_nondefault_image_and_topic_identity(tmp_path):
     assert "不能更换" in run(tmp_path, "save", "--version", "2", payload={**plan, "选题编号": "T-456"}, error=True)
     preview = run(tmp_path, "preview", key, "--version", "2", "--confirmed", payload=DRAFT)
     html = Path(preview["预览"]).read_text()
-    assert "AI Startups" in html and "创业&lt;script&gt;" in html and "<script>" not in html
+    assert "AI Startups" in html and "创业&lt;script&gt;" in html and "创业<script>" not in html
     revised = run(tmp_path, "revise", key, "--version", "3", "--page", "2", payload=PAGE)
     assert "AI Startups" in Path(revised["预览"]).read_text()
     assert (Path(preview["预览"]).parent / "01.png").read_bytes() == (Path(revised["预览"]).parent / "01.png").read_bytes()
