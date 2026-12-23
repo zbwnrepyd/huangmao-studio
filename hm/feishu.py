@@ -104,6 +104,28 @@ class Feishu:
             if name in result:
                 raise FeishuError(f"飞书存在重名数据表「{name}」")
             result[name] = table["table_id"]
+        # 可选地将物理表绑定到稳定标识，防止同名替换或重命名后分流。
+        if configured := os.environ.get("HM_TABLE_IDS"):
+            from .workspace import manifest, TABLE
+            from .layout import ACTIVE
+            keys = {k: ACTIVE[v[0]] for k, v in manifest()["datasets"].items()}
+            keys["catalog"] = TABLE
+            try:
+                bindings = json.loads(configured)
+                if (not isinstance(bindings, dict) or not bindings.keys() <= keys.keys()
+                        or any(not isinstance(v, str) or not v for v in bindings.values())
+                        or len(set(bindings.values())) != len(bindings)):
+                    raise ValueError
+            except (ValueError, TypeError):
+                raise FeishuError("HM_TABLE_IDS 需为已登记的数据集与表 ID 的一对一映射") from None
+            current = {v: k for k, v in result.items()}
+            for key, table_id in bindings.items():
+                name = keys[key]
+                if (table_id not in current or result.get(name, table_id) != table_id
+                        or (current[table_id] != name and current[table_id] in keys.values())):
+                    raise FeishuError("已绑定数据表缺失或名称冲突，请核对表标识")
+                del result[current[table_id]]
+                result[name] = table_id
         self._table_ids = result
         return result.copy()
 
@@ -117,20 +139,20 @@ class Feishu:
     def _fields(self, table_path):
         return {row["field_name"]: row for row in self._pages(table_path + "/fields")}
 
-    def setup(self, schema: dict[str, dict[str, int]]) -> None:
+    def setup(self, schema: dict[str, dict[str, int]], *, primary="编号") -> None:
         """补建数据表及缺少的字段，保留现有结构和数据。"""
         for table, desired in schema.items():
-            if desired.get("编号") != 1 or not set(desired.values()) <= {1, 2, 7, 15, 17}:
-                raise FeishuError(f"「{table}」的字段定义无效，主字段须为文本「编号」")
+            if desired.get(primary) != 1 or not set(desired.values()) <= {1, 2, 7, 15, 17}:
+                raise FeishuError(f"「{table}」的字段定义无效，主字段须为文本「{primary}」")
         existing = self.tables()
         for table, desired in schema.items():
             if table not in existing:
                 time.sleep(0.25)
-                definitions = [{"field_name": "编号", "type": 1}]
+                definitions = [{"field_name": primary, "type": 1}]
                 definitions.extend(
                     {"field_name": name, "type": kind}
                     for name, kind in desired.items()
-                    if name != "编号"
+                    if name != primary
                 )
                 created = self._call(
                     "POST",
@@ -142,9 +164,9 @@ class Feishu:
 
             path = self._table_path(table)
             fields = self._fields(path)
-            if not fields.get("编号", {}).get("is_primary"):
+            if not fields.get(primary, {}).get("is_primary"):
                 raise FeishuError(
-                    f"「{table}」的主字段须为文本「编号」，请在飞书中核对"
+                    f"「{table}」的主字段须为文本「{primary}」，请在飞书中核对"
                 )
             for name, field in fields.items():
                 if name in desired and desired[name] != field["type"]:
@@ -203,7 +225,7 @@ class Feishu:
         """创建或配置人工收件箱表单，关闭分享并返回视图 ID。"""
         path = self._table_path(table)
         fields = self._fields(path)
-        shown = ("原始链接", "备注", "附件", "评测")
+        shown = ("原始链接", "附件", "备注") if name == "丢一条灵感" else ("原始链接", "备注", "附件", "评测")
         required = {*shown, "编号", "状态"}
         if missing := required - fields.keys():
             raise FeishuError("人工收件箱缺少字段 " + "、".join(sorted(missing)))
@@ -224,7 +246,7 @@ class Feishu:
         form_path = f"{path}/forms/{view_id}"
         self._call("PATCH", form_path, {"shared": False})
         for field, definition in fields.items():
-            if field not in shown and definition["type"] in {1, 2, 7, 17}:
+            if field not in shown and definition["type"] in {1, 2, 7, 15, 17}:
                 self._call(
                     "PATCH",
                     f"{form_path}/fields/{definition['field_id']}",

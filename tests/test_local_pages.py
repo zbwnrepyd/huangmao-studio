@@ -31,7 +31,9 @@ def test_build_and_revise(tmp_path):
 def test_html_escapes_title(tmp_path):
     build(tmp_path / "out", [{"title": '<script>"x"</script>', "body": "正文"}])
     page = (tmp_path / "out" / "index.html").read_text()
-    assert '<script>' not in page
+    assert '<script>"x"</script>' not in page
+    assert 'id="lightbox"' in page
+    assert 'ArrowLeft' in page and 'ArrowRight' in page
     assert '&lt;script&gt;&quot;x&quot;&lt;/script&gt;' in page
 
 

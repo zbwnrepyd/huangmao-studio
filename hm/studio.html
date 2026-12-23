@@ -134,7 +134,7 @@
         color: var(--ink);
         background: var(--cream);
       }
-      .side nav a:first-child {
+      .side nav a.active {
         border-left-color: var(--gold);
         color: var(--ink);
         font-weight: 700;
@@ -387,6 +387,18 @@
       .copy-btn:hover {
         border-color: #a68316;
       }
+      .gate-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0 16px; }
+      .gate-item { border:1px solid var(--line); border-radius:6px; padding:10px; color:#68695e; font-size:13px; }
+      .gate-item strong,.gate-item span { display:block; }
+      .gate-item span { font-size:12px; margin-top:4px; }
+      .gate-item.current { border-color:#856915; background:#fff7d9; color:#292414; }
+      .primary-copy { display:inline-block; min-height:44px; padding:10px 18px; border:1px solid #37301a; border-radius:6px; background:#37301a; color:white; font-size:15px; font-weight:700; cursor:pointer; }
+      .primary-copy:hover { background:#5a4c20; }
+      .primary-copy:focus-visible { outline:3px solid #b58e12; outline-offset:3px; }
+      .gate-links { display:flex; flex-wrap:wrap; gap:18px; margin-top:12px; }
+      .prompt-details { margin-top:12px; font-size:13px; }
+      .prompt-details summary { cursor:pointer; }
+      @media(max-width:600px) { .gate-row { gap:4px; } .gate-item { padding:7px 5px; font-size:12px; } }
       .output-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -494,7 +506,7 @@
           border-left: 0;
           border-bottom: 2px solid transparent;
         }
-        .side nav a:first-child {
+        .side nav a.active {
           border-bottom-color: var(--gold);
         }
         .side .eyebrow,
@@ -520,7 +532,19 @@
         }
         .hero,
         .cards,
-        .output-grid {
+        .gate-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0 16px; }
+      .gate-item { border:1px solid var(--line); border-radius:6px; padding:10px; color:#68695e; font-size:13px; }
+      .gate-item strong,.gate-item span { display:block; }
+      .gate-item span { font-size:12px; margin-top:4px; }
+      .gate-item.current { border-color:#856915; background:#fff7d9; color:#292414; }
+      .primary-copy { display:inline-block; min-height:44px; padding:10px 18px; border:1px solid #37301a; border-radius:6px; background:#37301a; color:white; font-size:15px; font-weight:700; cursor:pointer; }
+      .primary-copy:hover { background:#5a4c20; }
+      .primary-copy:focus-visible { outline:3px solid #b58e12; outline-offset:3px; }
+      .gate-links { display:flex; flex-wrap:wrap; gap:18px; margin-top:12px; }
+      .prompt-details { margin-top:12px; font-size:13px; }
+      .prompt-details summary { cursor:pointer; }
+      @media(max-width:600px) { .gate-row { gap:4px; } .gate-item { padding:7px 5px; font-size:12px; } }
+      .output-grid {
           grid-template-columns: minmax(0, 1fr);
         }
         .output.wide {
@@ -580,16 +604,16 @@
     <header class="topbar">
       <a class="brand" href="?key=home#works"
         ><span class="mark">黄</span
-        ><span><strong>黄毛编辑部</strong><small>HUANGMAO EDITORIAL</small></span></a
+        ><span><strong>黄毛编辑部</strong></span></a
       >
       <div class="topright">
-        <span class="local">PRIVATE STUDIO / 本地只读</span
+        <span class="local">本地只读</span
         ><span class="live" id="connection">正在连接</span>
       </div>
     </header>
     <div class="shell">
       <aside class="side">
-        <div class="eyebrow">Workspace / 工作台</div>
+        <div class="eyebrow">工作台</div>
         <nav>
           <a href="#overview">当前工作</a>
           <a href="?key=home#works">切换作品</a>
@@ -601,7 +625,7 @@
       <main class="content">
         <div class="intro" id="overview">
           <div>
-            <div class="kicker">THE EDITOR'S DESK / 主编台</div>
+            <div class="kicker">主编台</div>
             <h1>今晚的工作</h1>
             <p>把想法、证据和稿件放在一起。在对话里决定下一步。</p>
           </div>
@@ -610,7 +634,7 @@
         <div id="error" class="error hidden" role="status"></div>
         <div id="dynamic"></div>
         <footer class="footer">
-          <span>黄毛编辑部 &nbsp; / &nbsp; PRIVATE BY DESIGN</span><span>只读主编台 · 内容留在本机</span>
+          <span>黄毛编辑部</span><span>只读主编台 · 内容留在本机</span>
         </footer>
       </main>
     </div>
@@ -695,10 +719,7 @@
         document.querySelector("h1").textContent = work ? val(title, "未命名作品") :
           preferWork ? "继续哪一篇？" : "今晚聊什么？";
         document.querySelector(".intro p").textContent = work
-          ? [work["栏目"], mode, work["形式"], "进度 V" + work["版本"],
-              hasPreview && ("预览 V" + work["预览版本"] + (stale ? " 已过期" : "")),
-              bound ? "绑定 V" + bound : "未绑定规则",
-              live ? "开工时启用 V" + live : "启用版未核对"].filter(Boolean).join("  ·  ")
+          ? [work["栏目"], work["形式"], hasPreview && (stale ? "预览需更新" : "已有预览")].filter(Boolean).join("  ·  ")
           : preferWork ? "选择要接着做的作品。白天的标记保留在下方。" : "只读白天的标记。没有合适的题目，可以到这里结束。";
         const overview = el("section", "block");
         const left = el("div", "recap");
@@ -716,7 +737,13 @@
           coll["待决定"] || work?.["待定"] || recap["回来先看"] || work?.["下一步"];
         add(right, el("div", "section-label", stop ? "交付前必须处理" : "当前只看"),
           el("div", "headline", val(pending, "待决定事项未记录")));
-        if (sealed) txt(right, "tiny", work["云稿"]);
+        if (sealed && work["云稿"]) {
+          let u; try { u = new URL(work["云稿"]); } catch (_) {}
+          if (u && u.protocol === "https:" && !u.username && !u.password) {
+            const a = el("a", "preview-link", "打开云稿 ↗");
+            a.href = u.href; a.target = "_blank"; a.rel = "noopener noreferrer"; add(right, a);
+          } else txt(right, "tiny", work["云稿"]);
+        }
         if (bound && live && bound !== live) txt(right, "tiny", "栏目已切版，本稿仍使用原规范。");
         if (work?.["标题"] && work?.["页面"]?.[0]?.title && work["标题"] !== title && !stale)
           txt(right, "tiny", "工作标题与首图不同，已保留原文。");
@@ -833,7 +860,7 @@
             "只做这一步，完成就停。";
           add(
             box,
-            el("div", "section-label", "COPYABLE PROMPT / 完整提示词"),
+            el("div", "section-label", "完整提示词"),
             el("p", "copy", fullPrompt),
           );
           let button = el("button", "copy-btn", "复制提示词");
@@ -854,6 +881,9 @@
           add(steps, d);
         });
         add(ss, steps);
+        const parallel = el("details", "step");
+        add(parallel, el("summary", "", "同题合读提示词"), el("p", "copy", "请围绕同一个问题并读相关评测，列出各自测试对象、方法、条件、结论和局限，区分原文事实与编辑解释；条件不可比时明确说明，不强行排名或替我下判断。先给我证据和可追问的问题，等待我决定下一步。"));
+        add(ss, parallel);
 
         let os = section("outputs", "工作成果", "四份关键成果，随作品进度更新");
         let grid = el("div", "output-grid");
@@ -868,7 +898,7 @@
         ];
         groups.forEach(([title, numbers], i) => {
           const c = el("div", "output wide");
-          add(c, el("span", "output-num", "0" + (i + 1) + " / OUTPUT"), el("h3", "", title));
+          add(c, el("span", "output-num", "成果 " + (i + 1)), el("h3", "", title));
           let populated = false;
           for (const num of numbers) {
             const value = results[num] || (num === 2 && work?.["建议"] !== "无" && work?.["建议"]);
@@ -897,7 +927,7 @@
         add(os, grid);
         let decisions = Array.isArray(coll["确认"]) ? coll["确认"] : [];
         let dc = el("div", "output wide");
-        add(dc, el("span", "output-num", "AUTHOR / 已确认"), el("h3", "", "作者的决定"));
+        add(dc, el("span", "output-num", "已确认"), el("h3", "", "作者的决定"));
         if (decisions.length) {
           let history = el("details");
           history.dataset.id = "decisions";
@@ -1006,6 +1036,7 @@
           if (/^L-[0-9a-f]{20}$/.test(work["本地编号"]) && Number.isInteger(work["预览版本"])) {
             let a = el("a", "preview-link", "打开完整本地预览 ↗");
             a.href = `/preview/${work["本地编号"]}/v${work["预览版本"]}/index.html`;
+            a.target = "_blank"; a.rel = "noopener noreferrer";
             add(draft, a);
           }
           add(ds, draft);
@@ -1021,11 +1052,41 @@
           const focus = section("focus", step ? prompts[step - 1][0] : "已存方案", "本地记录");
           if (step === 6 && results[5]) txt(focus, "copy", results[5]);
           txt(focus, "copy", results[step] || work["依据"] || work["作者原问"], "未记录");
-          const first = [3, 4].includes(step) ? rs : step >= 7 || (!step && hasPreview) ? ds : focus;
+          const first = [3, 4, 5, 6].includes(step) && qs.length ? rs : step >= 7 || (!step && hasPreview) ? ds : focus;
           if (first === ds && step > 7 && results[step]) {
             ds.children[0].after(el("p", "copy", results[step]));
           }
-          root.replaceChildren(overview, first);
+          const gates = section("gates", "现在进行到哪里", "先审阅，再决定下一步");
+          const gateNames = ["① 定方向（1–3）", "② 审证据与提纲（4–6）", "③ 审成稿与图（7–10）"];
+          const gateIndex = step <= 3 ? 0 : step <= 6 ? 1 : 2;
+          const gateRow = el("div", "gate-row");
+          gateNames.forEach((name, i) => {
+            const card = el("div", "gate-item" + (i === gateIndex ? " current" : ""));
+            add(card, el("strong", "", name), el("span", "", i === gateIndex ? "当前关口" : i < gateIndex ? "已进入下一关" : "待进行"));
+            add(gateRow, card);
+          });
+          add(gates, gateRow);
+          // A saved result, research progress, or pending decision requires review, not another execution.
+          const hasCurrent = Boolean(results[step] || coll["确认"]?.some(x => x["步骤"] === step) ||
+            (step === 4 && (research["问题"]?.length || (research["状态"] && research["状态"] !== "未开始"))));
+          const awaiting = hasCurrent || Boolean(pending) || !step;
+          const prompt = "继续 " + work["本地编号"] + "，先恢复进度。" + (awaiting
+            ? "展示当前已完成的内容、证据和待决定事项，供我审阅；不要重复已完成的步骤，不执行新步骤，等待我明确授权。"
+            : prompts[step - 1][1] + "。" + prompts[step - 1][2] + "只做这一步，完成就停，不执行后续步骤。");
+          const copy = el("button", "primary-copy", awaiting ? "复制审阅指令" : "复制下一步指令"); copy.type = "button";
+          copy.onclick = async () => { try { await navigator.clipboard.writeText(prompt); copy.textContent = "已复制"; } catch (_) { copy.textContent = "复制失败，请展开指令手动复制"; } };
+          const promptDetails = el("details", "prompt-details"); promptDetails.dataset.id = "next-prompt";
+          promptDetails.open = oldOpen.has("next-prompt");
+          add(promptDetails, el("summary", "", "查看完整指令"), el("p", "copy", prompt));
+          add(gates, copy, promptDetails);
+          const shortcuts = el("div", "gate-links");
+          if (qs.length) { const a = el("a", "preview-link", "查看证据"); a.href = "#research"; add(shortcuts, a); }
+          if (hasPreview && /^L-[0-9a-f]{20}$/.test(work["本地编号"]) && Number.isInteger(work["预览版本"])) {
+            const a = el("a", "preview-link", stale ? "打开旧预览 ↗" : "打开预览 ↗");
+            a.href = `/preview/${work["本地编号"]}/v${work["预览版本"]}/index.html`; a.target = "_blank"; a.rel = "noopener noreferrer"; add(shortcuts, a);
+          }
+          if (shortcuts.children.length) add(gates, shortcuts);
+          root.replaceChildren(gates, first, fold(overview, "查看上次决定与待办"));
           for (const [node, label] of [[os, "已有成果与作者决定"], [rs, !coll["研究"] && !qs.length ?
             "未关联研究" : "分题研究与证据"], [ds, stale ? "旧预览 · 仅供对照" : "稿件与预览"]]) {
             if (node !== first) add(root, fold(node, label));
@@ -1043,20 +1104,33 @@
         if (box) box.open = true;
         node.scrollIntoView();
       }
-      window.addEventListener("hashchange", reveal);
+      function updateNavigation() {
+        const hash = location.hash || "#overview";
+        document.querySelectorAll(".side nav a").forEach(a => {
+          const active = new URL(a.href).hash === hash;
+          a.classList.toggle("active", active);
+          if (active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+        });
+      }
+      window.addEventListener("hashchange", () => { if (lastData) render(lastData); updateNavigation(); reveal(); });
+      document.querySelector(".side nav").addEventListener("click", event => {
+        const a = event.target.closest("a");
+        if (a && new URL(a.href).hash === location.hash && new URL(a.href).search === location.search) reveal();
+      });
+      let lastData = null;
       async function refresh() {
         if (document.hidden) return;
         try {
           let query = location.search;
           let r = await fetch("/api/studio" + query, { cache: "no-store" });
-          if (!r.ok) throw new Error("读取失败");
+          if (!r.ok) throw new Error(r.status === 403 ? "入口已失效，请重新启动主编台并使用新入口。" : "读取失败");
           let data = await r.json();
           const keys = data.works.map((w) => w["本地编号"]);
           const created = knownKeys ? keys.filter((k) => !knownKeys.has(k)) : [];
           knownKeys = new Set(keys);
           const active = data.works.filter(w => !["已交接", "无法读取，请核对进度文件"].includes(w["阶段"]));
           const only = active.length === 1 && active[0]["本地编号"];
-          if (!data.work && !location.hash && only && /^L-[0-9a-f]{20}$/.test(only) && !data.error &&
+          if (!data.work && !location.hash && !new URLSearchParams(location.search).has("key") && only && /^L-[0-9a-f]{20}$/.test(only) && !data.error &&
               (!previous || created.includes(only))) {
             location.replace("?key=" + only);
             return;
@@ -1066,14 +1140,17 @@
           $("error").textContent = data.error || "";
           let next = JSON.stringify(data);
           if (next !== previous) {
-            render(data);
+            const selection = window.getSelection();
+            if (selection && !selection.isCollapsed) return;
+            lastData = data;
+            render(data); updateNavigation();
             if (!previous && location.hash) reveal();
             previous = next;
           }
         } catch (e) {
           $("connection").textContent = "连接中断";
           $("error").classList.remove("hidden");
-          $("error").textContent = "暂时无法读取本地工作台。请检查本地服务是否运行。";
+          $("error").textContent = e.message.includes("入口已失效") ? e.message : "暂时无法读取本地工作台。请检查本地服务是否运行。";
         }
       }
       refresh();

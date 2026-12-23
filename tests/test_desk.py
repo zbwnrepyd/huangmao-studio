@@ -1,3 +1,5 @@
+import shutil
+
 import pytest
 from hm import desk, intake, work, columns, cloud
 from hm.store import Store, SCHEMA, QUESTIONS
@@ -60,7 +62,7 @@ def copy():
 
 @pytest.mark.parametrize(
     "mode,platform,column,minutes",
-    [("深度", "公众号", "榜单与命运", 240), ("快速", "小红书", "Benchmark词典", 60)],
+    [("深度", "公众号", "同题合读", 240), ("快速", "小红书", "一条评测", 60)],
 )
 def test_modes_and_child(mode, platform, column, minutes):
     db, t = ready()
@@ -79,13 +81,13 @@ def test_modes_and_child(mode, platform, column, minutes):
     assert c["状态"] == "待处理" and not c["已核实"] and not c.get("栏目")
     assert db.require("选题库", t)["已核实"]
     assert (
-        desk.plan(db, child, "快速", "小红书", "黄毛实测")["母稿"]["正文"] == "测试正文"
+        desk.plan(db, child, "快速", "小红书", "一条评测")["母稿"]["正文"] == "测试正文"
     )
 
 
 def test_manual_cloud_authority_no_sync(monkeypatch, tmp_path):
     db, t = ready(MemoryRemote())
-    desk.decide(db, t, decision("深度", "公众号", "考卷经济学"))
+    desk.decide(db, t, decision("深度", "公众号", "同题合读"))
     key = work.draft(db, t, "公众号", copy())
     with pytest.raises(ValueError, match="云稿链接"):
         work.approve(db, key)
@@ -105,14 +107,17 @@ def test_manual_cloud_authority_no_sync(monkeypatch, tmp_path):
     assert not db.changes
 
 
-def test_disabled_and_missing_decisions():
+def test_disabled_and_missing_decisions(tmp_path, monkeypatch):
+    for name in ("columns", "profiles"):
+        shutil.copytree(columns.ROOT / name, tmp_path / name)
+    monkeypatch.setattr(columns, "ROOT", tmp_path)
     db, t = ready()
-    values = decision("快速", "小红书", "黄毛实测")
+    values = decision("快速", "小红书", "一条评测")
     with pytest.raises(ValueError):
         desk.decide(db, t, {**values, "行文大纲": ""})
     desk.decide(db, t, values)
-    row = next(r for r in db.rows("知识库") if r["标题"] == "黄毛实测")
-    db.put("知识库", row["编号"], 启用=False)
+    active = tmp_path / "columns/active/one-review/column.md"
+    active.rename(tmp_path / "columns/archive/one-review.md")
     with pytest.raises(ValueError, match="未启用"):
         work.draft(db, t, "小红书", copy())
     db.save()
@@ -120,12 +125,12 @@ def test_disabled_and_missing_decisions():
     db.save()
     desk.upgrade(db)
     assert not db.changes
-    assert "黄毛实测" not in columns.active(db, "小红书")
+    assert "一条评测" not in columns.active(db, "小红书")
 
 
 def test_local_proof_never_writes_or_reads_cloud_doc(tmp_path):
     db, t = ready(MemoryRemote())
-    desk.decide(db, t, decision("快速", "小红书", "黄毛实测"))
+    desk.decide(db, t, decision("快速", "小红书", "一条评测"))
     db.put("选题库", t, 云稿链接="https://demo.feishu.cn/docx/example")
     db.save()
     before = dict(db.require("选题库", t))
@@ -145,9 +150,14 @@ def test_local_proof_never_writes_or_reads_cloud_doc(tmp_path):
         cloud.apply(copy(), {"标题": title, "正文": body.replace("测什么：", "")})
 
 
-def test_enable_extra_column_from_feishu():
+def test_enable_extra_column_from_directory(tmp_path, monkeypatch):
+    for name in ("columns", "profiles"):
+        shutil.copytree(columns.ROOT / name, tmp_path / name)
+    monkeypatch.setattr(columns, "ROOT", tmp_path)
     db, t = ready()
-    key = next(r["编号"] for r in db.rows("知识库") if r["标题"] == "AI公司介绍")
+    active = tmp_path / "columns/active/ai-company-profile/column.md"
+    archive = tmp_path / "ai-company-profile-test.md"
+    active.rename(archive)
     pitch = dict(
         题目="TestBench 对公司有何价值",
         评测="TestBench",
@@ -160,7 +170,7 @@ def test_enable_extra_column_from_feishu():
     )
     with pytest.raises(ValueError, match="启用"):
         work.propose(db, [pitch])
-    db.put("知识库", key, 启用=True)
+    archive.rename(active)
     with pytest.raises(ValueError, match="校验"):
         work.propose(db, [{**pitch, "H": 0}])
     (new,) = work.propose(db, [{**pitch, "H": 2}])

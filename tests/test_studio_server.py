@@ -78,7 +78,9 @@ def test_preview_is_current_and_rejects_symlinks(studio, tmp_path):
     prefix = f'/preview/{KEY}/v2/'
     status, headers, body = request(server, prefix + 'index.html')
     assert status == 200 and body == b'<h1>preview</h1>'
-    assert "script-src" not in headers['Content-Security-Policy']
+    csp = headers['Content-Security-Policy']
+    assert "script-src 'sha256-" in csp
+    assert "'unsafe-inline'" not in csp.split('script-src', 1)[1]
     assert request(server, prefix + '01.png')[2] == b'png'
     assert request(server, prefix + 'STATE.md')[0] == 404
     assert request(server, f'/preview/{KEY}/v1/index.html')[0] == 404

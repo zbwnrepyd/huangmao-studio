@@ -21,7 +21,11 @@ def cli():
     for cmd in (
         "init",
         "columns",
-        "sync-columns",
+        "workspace",
+        "catalog",
+        "reminders",
+        "status",
+        "column-diff",
         "views",
         "upgrade",
         "samples",
@@ -123,6 +127,21 @@ def dump(data):
 
 def main():
     a = cli()
+    if not (a.online and a.cmd in ("review", "cycle") and os.getenv("GITHUB_ACTIONS") == "true"):
+        return execute(a)
+    from .workspace import receipt
+    flow = "month" if getattr(a, "window", "") == "30天" else a.cmd
+    api = Feishu()
+    receipt(api, flow, "start")
+    try:
+        output = execute(a)
+    except Exception:
+        receipt(api, flow, "failure", "请查看本次运行日志")
+        raise
+    receipt(api, flow, "success", output or "已生成复盘报告")
+
+
+def execute(a):
     cmd = a.cmd
     if cmd == "cards":
         from . import cards, site
@@ -137,11 +156,15 @@ def main():
 
         run()
         return
+    if cmd == "catalog":
+        from .workspace import catalog, manifest
+        dump(list(catalog(manifest())))
+        return
     if cmd == "schema":
         dump(layout.PHYSICAL)
         return
     online = a.online or os.getenv("HM_MODE") == "feishu"
-    if cmd in ("check", "check-write", "form", "doc", "cloud", "views") and not online:
+    if cmd in ("check", "check-write", "form", "doc", "cloud", "views", "workspace", "reminders", "column-diff", "status") and not online:
         raise ValueError("飞书命令需要 --online 或 HM_MODE=feishu")
     api = Feishu() if online else None
     root = Path("runtime") / ("feishu" if online else "local")
@@ -149,6 +172,28 @@ def main():
     day = ingest.now()[:10]
     failed = []
     coverage = None
+    if cmd == "status":
+        from .workspace import summary
+        dump(summary(api, work.local(ingest.now())))
+        return
+    if cmd == "workspace":
+        from . import workspace
+        result = workspace.setup(api)
+        dump(result)
+        if result["failed"] or result["conflicts"]:
+            raise RuntimeError("视图缺失或自定义设置有差异，已保留原设置")
+        return
+    if cmd == "reminders":
+        from .operations import refresh
+        dump(refresh(api, work.local(ingest.now())))
+        return
+    if cmd == "column-diff":
+        if layout.NAMES["知识库"] not in api.tables():
+            print("无旧栏目表")
+            return
+        changes = columns.migration_diff(db)
+        print("旧开关与本地目录有差异", sum(bool(r["旧开关"]) != r["本地启用"] for r in changes))
+        return
     if cmd == "digests":
         from . import digest
 
@@ -220,7 +265,7 @@ def main():
         dump(desk.plan(db, a.id, a.mode, a.platform, a.column, a.account))
         return
     if cmd == "views":
-        result = views.setup(api, compact=True)
+        result = views.setup(api, compact=True, specs_override=views.daily_specs())
         dump(result)
         if result["failed"]:
             raise RuntimeError("部分视图创建或验证失败")
@@ -259,19 +304,18 @@ def main():
         print("升级已有表，情报行数", len(db.rows("情报库")))
     elif cmd == "init":
         if api:
-            layout.migrate(api)
+            tables = api.tables()
+            if "情报库" in tables and layout.NAMES["情报库"] not in tables:
+                raise ValueError("发现可能的旧情报库，请核对后使用 upgrade")
+            api.setup(layout.PHYSICAL)
         ingest.seed(db)
         flash.provision(db)
-        columns.seed(db)
         print(
             "已初始化",
             "飞书" if online else "本地",
             len(layout.PHYSICAL) if online else len(SCHEMA),
             "张表的结构",
         )
-    elif cmd == "sync-columns":
-        columns.seed(db)
-        print("登记栏目版本，保留飞书启用设置")
     elif cmd == "sync-sources":
         if api and not a.dry_run:
             if layout.NAMES["信源库"] not in api.tables():
@@ -287,7 +331,7 @@ def main():
         dump(summary)
         return
     elif cmd == "form":
-        print("表单已就绪", api.form(layout.NAMES["情报库"], "随手记"))
+        print("表单已就绪", api.form(layout.NAMES["情报库"], "丢一条灵感"))
         return
     elif cmd == "inbox":
         if not (a.note or a.url):
@@ -298,6 +342,7 @@ def main():
     elif cmd == "manual":
         print("处理人工记录", ingest.manual(db))
     elif cmd in ("cycle", "collect"):
+        before = len(db.rows("情报库")) if cmd == "cycle" else 0
         failed = ingest.collect(
             db, getattr(a, "force", False), getattr(a, "only", None)
         )
@@ -312,6 +357,7 @@ def main():
         if cmd == "cycle":
             # 先发布读报，摘要服务失败或超时不影响新消息可见。
             print("手机阅读条数", reading.refresh(db))
+            added = len(db.rows("情报库")) - before
             coverage = reading.summary_coverage(db)
         db.save()
         if cmd == "cycle" and fresh:
@@ -374,6 +420,8 @@ def main():
         print(f"中文摘要覆盖 {coverage[0]}/{coverage[1]}")
     if failed:
         raise RuntimeError("其余结果已保留，失败信源 " + ",".join(failed))
+    if coverage is not None:
+        return f"情报净增 {added}，中文摘要 {coverage[0]}/{coverage[1]}"
 
 
 if __name__ == "__main__":

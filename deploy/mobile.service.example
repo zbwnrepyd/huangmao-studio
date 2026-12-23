@@ -1,0 +1,15 @@
+[Unit]
+Description=Private reading service
+After=network.target
+[Service]
+User=readnews
+WorkingDirectory=/opt/studio
+EnvironmentFile=/etc/readnews.env
+ExecStart=/usr/bin/python3 -m hm.mobile serve --snapshot /var/lib/readnews/snapshot.json --port 8765
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target

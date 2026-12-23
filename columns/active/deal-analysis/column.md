@@ -4,7 +4,7 @@ name: 成交项目分析
 brand: AI Startups
 platform: 公众号,小红书
 version: 1
-enabled: false
+enabled: true
 ---
 
 ## 成交项目分析

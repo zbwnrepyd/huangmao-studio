@@ -7,7 +7,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [bootstrap, upgrade, sync-columns, sync-sources, views, audit, check, check-write, init, form, cycle, board, review]
+        options: [bootstrap, upgrade, workspace, status, reminders, column-diff, sync-sources, views, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
     - cron: '43 11 * * 0'
@@ -36,12 +36,13 @@ jobs:
           HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event.schedule == '23 */2 * * *' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          HM_TABLE_IDS: ${{ secrets.HM_TABLE_IDS }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
         run: |
           audit() {
             python - <<'PY'
           from hm.feishu import Feishu
-          from hm.layout import NAMES, Remote
+          from hm.layout import ACTIVE as NAMES, Remote
           api = Feishu()
           tables = api.tables()
           missing = set(NAMES.values()) - tables.keys()
@@ -49,7 +50,7 @@ jobs:
           print('已建业务表', len(NAMES)-len(missing), '/', len(NAMES))
           if missing:
               raise SystemExit('缺表 ' + ','.join(sorted(missing)))
-          for t in ('信源库','跑分档案','情报库','选题库','账号库','知识库','复盘','工作台'):
+          for t in ('信源库','跑分档案','情报库','选题库','账号库','复盘','工作台'):
               rows = db.read(t)
               print(t, len(rows), '条')
               keys = [r['编号'] for r in rows if r.get('编号')]
@@ -58,9 +59,6 @@ jobs:
               if t == '情报库':
                   print('有评测或方法主题',sum(bool(r.get('评测')) for r in rows),'有事件编号',sum(bool(r.get('事件编号')) for r in rows))
                   print('事件数',len({r['事件编号'] for r in rows if r.get('事件编号')}))
-              if t == '知识库':
-                  c = [r for r in rows if r.get('分类') == '栏目']
-                  print('栏目登记',len(c),'启用',sum(r.get('启用') is True for r in c))
               if t == '跑分档案':
                   print('边界已标注',sum(bool(r.get('不可推导边界')) for r in rows))
               if t == '信源库':
@@ -74,19 +72,17 @@ jobs:
                 python -m hm --online "$task"
               done
               rc=0
-              python -m hm --online form || rc=1
-              python -m hm --online views || rc=1
+              python -m hm --online workspace || rc=1
               python -m hm --online cycle || rc=1
               audit
               exit "$rc" ;;
             upgrade)
               python -m hm --online upgrade
-              python -m hm --online form
               audit
-              python -m hm --online views ;;
+              python -m hm --online workspace ;;
             views) python -m hm --online views ;;
             audit) audit ;;
-            check|check-write|init|form|cycle|sync-columns|sync-sources) python -m hm --online "$ACTION" ;;
+            check|check-write|init|form|cycle|workspace|status|reminders|column-diff|sync-sources) python -m hm --online "$ACTION" ;;
             month) python -m hm --online review --window 30天 > /dev/null ;;
             board|review) python -m hm --online "$ACTION" > /dev/null ;;
             *) exit 2 ;;

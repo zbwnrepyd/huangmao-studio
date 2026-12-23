@@ -1,4 +1,6 @@
 """只读、本机可访问的主编台。"""
+import base64
+import hashlib
 import json
 import os
 import re
@@ -10,7 +12,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
-from . import editor, reader, research, rounds, session, workflow
+from . import editor, local_pages, reader, research, rounds, session, workflow
 
 _KEY = r'L-[0-9a-f]{20}'
 _PREVIEW = re.compile(rf'/preview/({_KEY})/v([1-9][0-9]*)/(index\.html|[0-9]{{2,}}\.png)')
@@ -140,7 +142,10 @@ def _server(port, tonight=None):
             self.send_header('X-Frame-Options', 'DENY')
             csp = ("default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; "
                    "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-            if not preview:
+            if preview:
+                digest = base64.b64encode(hashlib.sha256(local_pages._LIGHTBOX_SCRIPT.encode()).digest()).decode()
+                csp += "; script-src 'sha256-" + digest + "'"
+            else:
                 csp += "; script-src 'unsafe-inline'; connect-src 'self'"
             self.send_header('Content-Security-Policy', csp)
             self.end_headers()

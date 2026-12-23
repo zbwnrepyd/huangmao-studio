@@ -87,7 +87,7 @@ def test_demo_and_drift(tmp_path):
     assert len(list(tmp_path.rglob("*.png"))) == 6
     assert len(db.rows("发布记录")) == 2
     assert len(db.rows("运营快照")) == 2
-    assert "| 黄毛实测 | 1 | 1 | 35.00 |" in db.rows("复盘")[0]["报告"]
+    assert "| 一条评测 | 1 | 1 | 35.00 |" in db.rows("复盘")[0]["报告"]
     key = db.rows("作品库")[0]["编号"]
     work.checked(db, key)
     db.put("作品库", key, 正文="修改后")

@@ -747,9 +747,16 @@ function loadResearch() {
   }
 }
 
-function openStory(item, focusDetail = true) {
+function listState() {
+  return {view, reviewingNotes, category, filter, search: $("search-input").value, listPosition: window.scrollY};
+}
+function openStory(item, focusDetail = true, recordHistory = true) {
   if (!item) return;
   if (!mobileOpen && isMobile.matches) listPosition = window.scrollY;
+  if (recordHistory && location.hash !== "#story/" + encodeURIComponent(item.id)) {
+    if (!location.hash.startsWith("#story/")) history.replaceState({...history.state, readerList: listState()}, "");
+    history.pushState({readerStory: true, readerList: history.state?.readerList || listState()}, "", "#story/" + encodeURIComponent(item.id));
+  }
   selected = item.id;
   markRead(item);
   mobileOpen = isMobile.matches;
@@ -781,9 +788,16 @@ function readHash() {
     try {
       id = decodeURIComponent(hash.slice(6));
     } catch {}
-    const item = items.find(entry => entry.id === id);
-    changeView(item?.irrelevant ? "irrelevant" : "all");
-    if (item) openStory(item, false);
+    const state = history.state?.readerList;
+    if (state?.reviewingNotes) loadResearch();
+    const item = [...items, ...researchItems()].find(entry => entry.id === id);
+    if (state) {
+      view = state.view; reviewingNotes = state.reviewingNotes; category = state.category; filter = state.filter;
+      $("search-input").value = state.search; listPosition = state.listPosition;
+      if (view === "evening") loadResearch();
+      render();
+    } else changeView(item?.irrelevant ? "irrelevant" : "all");
+    if (item) openStory(item, false, false);
     else notify("找不到这条情报", true);
   }
   else changeView(items.some(item => item.featured && !item.irrelevant) ? "featured" : "all");
@@ -967,8 +981,10 @@ $("search-input").addEventListener("input", () => {
 $("search-input").addEventListener("keydown", event => {
   if (event.key === "Escape") setSearch(false);
 });
-$("clear-filters").addEventListener("click", () => changeView(view));
+$("clear-filters").addEventListener("click", () => changeView(view, reviewingNotes));
 $("back-to-list").addEventListener("click", () => {
+  if (history.state?.readerStory) { history.back(); return; }
+  if (location.hash.startsWith("#story/")) history.replaceState(null, "", view === "irrelevant" ? "#irrelevant" : "#all");
   mobileOpen = false;
   showReader(false);
   const current = $("story-list").querySelector('[aria-current="true"]');
@@ -1030,7 +1046,14 @@ $("reset-demo").addEventListener("click", () => {
   render();
   notify(persisted ? "已重置样本标记" : "已重置当前页面的样本标记", !persisted);
 });
-window.addEventListener("hashchange", readHash);
+window.addEventListener("popstate", event => {
+  const state = event.state?.readerList;
+  if (state && !location.hash.startsWith("#story/")) {
+    view = state.view; reviewingNotes = state.reviewingNotes; category = state.category; filter = state.filter;
+    $("search-input").value = state.search; listPosition = state.listPosition; selected = null; mobileOpen = false;
+    render(); requestAnimationFrame(() => window.scrollTo(0, listPosition));
+  } else readHash();
+});
 window.addEventListener("storage", event => {
   if (event.key === researchKey) {
     loadResearch();

@@ -85,7 +85,7 @@ function compare(params) {
     const display = (value) => `<span>${e(compareKnown(value) ? value : '未披露')}</span>`;
     const details = records.map((row, index) => {
       if (!row) return `<div><h3>${e(selected[index].name)}</h3><p>这一指标暂无记录。</p></div>`;
-      const source = row.source?.startsWith('https://') ? `<p><a href="${e(row.source)}">打开原始榜单</a></p>` : '';
+      const source = row.source?.startsWith('https://') ? `<p><a href="${e(row.source)}" target="_blank" rel="noopener noreferrer">打开原始榜单</a></p>` : '';
       return `<div><h3>${label(row)}</h3>
         <p>版本 ${display(row.version)}</p>
         <p>代理或配置 ${display(row.agent)}</p>

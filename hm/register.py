@@ -77,18 +77,23 @@ def draft(db, local_id, version, topic_id):
                 raise ValueError("已有同编号记录与本次登记不一致，请人工核对")
             return {"作品编号": key, "状态": "本地预览", "结果": "已登记"}
         if checked is not None:
-            selected = columns.load_desktop(db, column, platform, desk.account_for(platform), brand=brand)
-            if any(checked[k] != selected[k] for k in columns._SNAPSHOT_FIELDS):
-                raise ValueError("作品绑定的栏目规范与当前启用版不一致，请核对原规范或明确迁移")
+            selected = columns.resolve_snapshot(checked, brand, column, platform)
         else:
             # 旧稿只有可核对的原版本和指纹才可登记，不能推测其当时规则。
             proof = state if state.get("栏目版本") and state.get("栏目指纹") else t
             if (proof is t and (t.get("栏目") != column or t.get("平台") != platform)):
                 raise ValueError("旧稿缺少可核对的栏目版本和指纹，请人工核对")
-            selected = columns.load(db, column, platform, desk.account_for(platform), brand=brand)
-            if (proof.get("栏目版本") != selected["版本"]
-                    or proof.get("栏目指纹") != uid("C", selected["规范"])):
-                raise ValueError("旧稿栏目版本或指纹无法证明与当前规范一致，请人工核对")
+            if not proof.get("栏目版本") or not proof.get("栏目指纹"):
+                raise ValueError("旧稿缺少可核对的栏目版本和指纹，请人工核对")
+            try:
+                selected = columns.legacy_rules(column, platform, desk.account_for(platform), brand, proof["栏目版本"])
+                if proof["栏目指纹"] != uid("C", selected["规范"]):
+                    raise ValueError("历史规则指纹不符")
+            except ValueError:
+                selected = columns.load(db, column, platform, desk.account_for(platform), brand=brand)
+                if (proof["栏目版本"] != selected["版本"]
+                        or proof["栏目指纹"] != uid("C", selected["规范"])):
+                    raise ValueError("旧稿栏目版本或指纹无法证明原规范，请人工核对")
         fields = {**base, "栏目版本": selected["版本"], "栏目指纹": uid("C", selected["规范"])}
         db.put("作品库", key, **fields)
         db.save()
@@ -118,14 +123,14 @@ def main(argv=None):
     d.add_argument("--confirmed", action="store_true", required=True)
     args = p.parse_args(argv)
     data = json.load(sys.stdin) if args.action == "topic" else None
+    if args.action == "columns":
+        return available(None)
+    if args.action == "rules":
+        return columns.load_desktop(None, args.column, args.platform, desk.account_for(args.platform), brand=args.brand)
     # 密钥只经环境变量交给当前进程，不输出或写入文件。
     from scripts.desktop_credentials import credentials
     os.environ.update(credentials(os.environ))
     db = Store(remote=layout.Remote(Feishu()))
-    if args.action == "columns":
-        return available(db)
-    if args.action == "rules":
-        return columns.load_desktop(db, args.column, args.platform, desk.account_for(args.platform), brand=args.brand)
     if args.action == "reports":
         rows = sorted(db.rows("复盘"), key=lambda r: r.get("日期", ""), reverse=True)[:4]
         return [{k: row.get(k, "") for k in ("日期", "观察期", "报告", "下周调整")} for row in rows]

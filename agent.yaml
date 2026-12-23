@@ -1,0 +1,56 @@
+schema: 1
+id: huangmao-studio
+name: 黄毛编辑部
+enabled: true
+projects: [黄毛 Benchmark, AI Startups]
+purpose: 汇集公开情报，查证、创作并复盘
+guide: AGENTS.md
+datasets:
+  intel: [情报库, 一条来源或投稿。采集更新事实，主编保管标记与想法。]
+  topics: [选题库, 一项选题或一个作品版本，关联原始情报与云稿。]
+  posts: [发布记录, 一个账号的一次发布及两期累计数据，另存复盘报告。]
+  scores: [跑分档案, 一条有来源和评测条件的成绩。]
+  companies: [公司生死簿, 一条有出处的公司事件。]
+  sources: [信源库, 一个信源的订阅设置与最近检查。]
+  budget: [工作台, 中文摘要额度与调用保护，只有采集流程可更新账本。]
+flows:
+  cycle:
+    name: 采集与中文读报
+    trigger: 每两小时第 23 分钟
+    reads: [sources, intel, scores, budget]
+    writes: [sources, intel, scores, budget]
+    guide: docs/Flash.md
+  topic:
+    name: 开工与选题
+    trigger: 开工只读，明确授权再登记
+    reads: [intel, topics]
+    writes: [topics, intel]
+    guide: .agents/skills/huangmao-topic/SKILL.md
+  research:
+    name: 独立查证
+    trigger: 主编要求核查，研究留本机
+    reads: [intel, scores, companies]
+    writes: []
+    guide: .agents/skills/huangmao-research/SKILL.md
+  editor:
+    name: 制作与核稿
+    trigger: 确认提纲后按授权范围制作
+    reads: [intel, topics, scores, companies]
+    writes: [topics]
+    guide: .agents/skills/huangmao-editor/SKILL.md
+  publish:
+    name: 发布与回填
+    trigger: 本人登记发布，满 24 小时和 7 天填累计数据
+    reads: [topics, posts]
+    writes: [posts, topics]
+    guide: docs/复盘.md
+  review: &review
+    name: 周复盘
+    trigger: 周日 19:43 北京时间
+    reads: [posts, topics, intel, sources]
+    writes: [posts]
+    guide: .agents/skills/huangmao-review/SKILL.md
+  month:
+    <<: *review
+    name: 近 30 天复盘
+    trigger: 每月 1 日 20:43 北京时间

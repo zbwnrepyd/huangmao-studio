@@ -18,69 +18,12 @@ def _store(api):
 
 
 def _targets(db):
-    targets = [e for e in columns._catalog() if e.slug in TARGETS and e.version == "2"]
-    if len(targets) != len(TARGETS):
-        raise ValueError("模板缺失")
-    for e in targets:
-        for platform in e.platforms:
-            snap = columns._desktop_entry(e, platform, desk.account_for(platform))
-            columns.validate_snapshot(snap, e.brand, e.name, platform)
-            if snap["协作方式"] != TARGETS[e.slug]:
-                raise ValueError("协作方式不符")
-        known = {columns.uid("COL", e.slug, v) for v in ("1", "2")}
-        for row in db.rows(columns.TABLE):
-            if row["编号"] in known:
-                if (row.get("分类") != columns.CATEGORY or row.get("标题") != e.name
-                        or row.get("关联编号") != e.slug
-                        or row["编号"] != columns.uid("COL", e.slug, str(row.get("版本")))
-                        or not row.get("_rid")):
-                    raise ValueError("栏目元数据冲突")
-            elif (row.get("标题") == e.name or row.get("关联编号") == e.slug) and row.get("启用"):
-                raise ValueError("未知的启用版")
-    return targets
+    """旧上线入口仅检查当前本地栏目，不更改历史开关。"""
+    return [e for e in columns._catalog() if e.default]
 
 
 def activate_columns(api):
-    db = _store(api)
-    targets = _targets(db)
-    for e in targets:
-        if not db.get(columns.TABLE, e.key):
-            db.put(columns.TABLE, e.key, 标题=e.name, 分类=columns.CATEGORY, 版本=e.version,
-                   链接=e.path.relative_to(columns.ROOT).as_posix(), 关联编号=e.slug, 启用=False)
-    db.save()
-    db = _store(api)
-    _targets(db)
-    original = []
-    for e in targets:
-        db.require(columns.TABLE, e.key)
-        for version in ("1", "2"):
-            key = columns.uid("COL", e.slug, version)
-            row = db.get(columns.TABLE, key)
-            if row is None:
-                continue
-            enabled = row.get("启用") is True
-            if enabled != (version == "2"):
-                original.append((key, enabled))
-                db.put(columns.TABLE, key, 启用=not enabled)
-    # 一次 batch_update 切换，避免逐个停用时出现空窗。
-    try:
-        db.save()
-        check = _store(api)
-        for e in targets:
-            for platform in e.platforms:
-                snap = columns.load_desktop(check, e.name, platform, desk.account_for(platform), brand=e.brand)
-                if snap["版本"] != "2" or snap["协作方式"] != TARGETS[e.slug]:
-                    raise ValueError("启用版回读不符")
-    except Exception:
-        # 写入结果不确定时先复读，未生效的项不重复写入。
-        rollback = _store(api)
-        _targets(rollback)
-        for key, enabled in original:
-            if (rollback.require(columns.TABLE, key).get("启用") is True) != enabled:
-                rollback.put(columns.TABLE, key, 启用=enabled)
-        rollback.save()
-        raise
-    return {e.name: "V2 " + TARGETS[e.slug] for e in targets}
+    return {e.name: e.version for e in _targets(None)}
 
 
 def _grid(api, name):

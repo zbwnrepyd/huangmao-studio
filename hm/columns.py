@@ -1,4 +1,4 @@
-"""从仓库登记栏目版本，从知识库读取启停状态。"""
+"""栏目启停由本地目录决定，飞书旧开关仅供迁移核对。"""
 
 import hashlib
 import re
@@ -54,7 +54,7 @@ def _mode(body, path):
 
 def _catalog():
     folder = ROOT / "columns"
-    paths = sorted(set(folder.glob("*.md")) | set(folder.rglob("SKILL.md")))
+    paths = sorted(folder.glob("active/*/column.md")) + sorted(folder.glob("archive/*.md")) + sorted(folder.glob("archive/*/column.md"))
     entries = {}
     names = {}
     for path in paths:
@@ -66,13 +66,13 @@ def _catalog():
         platforms = tuple(part.strip() for part in fields.get("platform", "").split(","))
         brand = fields.get("brand", "黄毛 Benchmark" if platforms[0] == "小红书" else "AI Startups")
         if (
-            set(fields) - {"brand"} != {"id", "name", "platform", "version", "enabled"}
+            set(fields) - {"brand", "enabled"} != {"id", "name", "platform", "version"}
             or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", fields["id"])
             or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", fields["version"])
             or not fields["name"]
             or brand not in BRANDS or len(set(platforms)) != len(platforms)
             or any(p not in PLATFORMS for p in platforms)
-            or fields["enabled"] not in {"true", "false"}
+            or fields.get("enabled", "false") not in {"true", "false"}
         ):
             raise ValueError(f"栏目元数据无效 {path}")
         _mode(stream_body, path)
@@ -81,51 +81,47 @@ def _catalog():
             fields["name"],
             platforms, brand,
             fields["version"],
-            fields["enabled"] == "true",
+            path.parent.parent.name == "active",
             path,
         )
         identity = entry.name
-        if entry.key in entries or names.get(identity, entry.slug) != entry.slug:
-            raise ValueError(f"栏目重名或版本重复 {path}")
+        if entry.key in entries:
+            raise ValueError(f"栏目版本重复 {path}")
+        if names.get(identity, entry.slug) != entry.slug:
+            raise ValueError(f"栏目重名 {path}")
         names[identity] = entry.slug
         entries[entry.key] = entry
     return list(entries.values())
 
 
 def seed_pilot(db):
-    """上线仅新增缺失的评测拆解，不覆盖同名、自定义或停用记录。"""
-    entry = next(c for c in _catalog() if c.slug == PILOT and c.version == "1")
-    if db.get(TABLE, entry.key) or any(
-        r.get("分类") == CATEGORY and (
-            r.get("关联编号") == PILOT or r.get("标题") == entry.name
-        ) for r in db.rows(TABLE)
-    ):
-        return
-    db.put(TABLE, entry.key, 标题=entry.name, 分类=CATEGORY, 版本=entry.version,
-           链接=entry.path.relative_to(ROOT).as_posix(), 关联编号=PILOT, 启用=True)
+    """兼容旧入口；栏目由文件夹管理，不再写入知识库。"""
 
 
 def seed(db):
-    """登记新版本，保留飞书中每个已有版本的启停状态。"""
-    entries = _catalog()
-    rows = [row for row in db.rows(TABLE) if row.get("分类") == CATEGORY]
-    slugs = {row.get("关联编号") for row in rows}
-    names = {row.get("标题") for row in rows}
-    for entry in sorted(entries, key=lambda item: not item.default):
-        fields = {
-            "标题": entry.name,
-            "分类": CATEGORY,
-            "版本": entry.version,
-            "链接": entry.path.relative_to(ROOT).as_posix(),
-            "关联编号": entry.slug,
-        }
-        if db.get(TABLE, entry.key) is None:
-            fields["启用"] = (
-                entry.default and entry.slug not in slugs and entry.name not in names
-            )
-        db.put(TABLE, entry.key, **fields)
-        slugs.add(entry.slug)
-        names.add(entry.name)
+    """兼容旧入口；不改变旧飞书记录。"""
+
+
+def migration_diff(db):
+    """只读列出旧开关与本地启用状态，供核对或恢复旧配置。"""
+    entries = {e.key: e for e in _catalog()}
+    rows = [r for r in db.rows(TABLE) if r.get("分类") == CATEGORY]
+    result = []
+    seen = set()
+    for row in rows:
+        key = row.get("编号")
+        entry = entries.get(key)
+        seen.add(key)
+        result.append({"编号": key, "栏目": row.get("标题"), "版本": row.get("版本"),
+                       "旧开关": row.get("启用") is True,
+                       "本地启用": bool(entry and entry.default),
+                       "本地路径": entry.path.relative_to(ROOT).as_posix() if entry else None})
+    for entry in entries.values():
+        if entry.default and entry.key not in seen:
+            result.append({"编号": entry.key, "栏目": entry.name, "版本": entry.version,
+                           "旧开关": None, "本地启用": True,
+                           "本地路径": entry.path.relative_to(ROOT).as_posix()})
+    return result
 
 
 def _enabled(db, platform):
@@ -133,15 +129,10 @@ def _enabled(db, platform):
         raise ValueError(f"未知平台 {platform}")
     enabled = {}
     for entry in _catalog():
-        if platform not in entry.platforms:
-            continue
-        row = db.get(TABLE, entry.key)
-        if row is None or row.get("启用") is not True:
+        if platform not in entry.platforms or not entry.default:
             continue
         if entry.name in enabled:
-            raise ValueError(
-                f"栏目「{entry.name}」启用了多个版本，请在知识库只保留一个"
-            )
+            raise ValueError(f"栏目「{entry.name}」有多个活动版本")
         enabled[entry.name] = entry
     return enabled
 
@@ -178,39 +169,32 @@ def load(db, name, platform, account, *, brand=None):
         raise ValueError(f"栏目「{name}」在 {platform} 未登记或未启用")
     if brand is not None and entry.brand != brand:
         raise ValueError("品牌与栏目不匹配，请先查看已启用栏目")
-    # 品牌决定编辑规范，平台决定形式，不改写调用者的发布账号。
-    guide = BRANDS[entry.brand] if account != "mirror" else account
+    result = _desktop_entry(entry, platform, account)
+    return {k: v for k, v in result.items() if k not in {"协作方式", "格式版本"}}
+
+
+def legacy_rules(name, platform, account, brand, version):
+    """重建旧版非快照规则，供持有版本和指纹的历史稿核对。"""
+    platform_key = PLATFORMS.get(platform)
+    if platform_key is None or account not in {"xhs", "wx", "mirror"} or platform_key != ("xhs" if account == "mirror" else account):
+        raise ValueError("账号与平台不匹配")
+    matches = [e for e in _catalog() if e.name == name and e.brand == brand and e.version == version and platform in e.platforms]
+    if len(matches) != 1:
+        raise ValueError("历史栏目版本不存在或不唯一")
+    entry = matches[0]
     with entry.path.open(encoding="utf-8") as stream:
         _header(stream, entry.path)
         body = stream.read().strip()
-    if not body:
-        raise ValueError(f"栏目「{name}」缺少规范正文")
-    common = ROOT / "platforms" / "common.md"
-    platform_path = ROOT / "platforms" / f"{platform_key}.md"
-    account_path = ROOT / "accounts" / f"{guide}.md"
-    sections = [
-        path.read_text(encoding="utf-8").strip()
-        for path in (common, platform_path, account_path)
-    ]
-    guidance = "\n\n".join([*sections, body])
-    return {
-        "栏目": entry.name,
-        "品牌": entry.brand,
-        "栏目编号": entry.slug,
-        "版本": entry.version,
-        "平台": platform,
-        "账号": account,
-        "规范": guidance,
-        "规范哈希": hashlib.sha256(guidance.encode("utf-8")).hexdigest(),
-        "规范路径": entry.path.relative_to(ROOT).as_posix(),
-    }
+    guide = BRANDS[brand] if account != "mirror" else account
+    paths = (ROOT / "profiles" / "legacy" / "platforms" / "common.md", ROOT / "profiles" / "legacy" / "platforms" / f"{platform_key}.md", ROOT / "profiles" / "legacy" / "accounts" / f"{guide}.md")
+    return {"版本": version, "规范": "\n\n".join([*(p.read_text(encoding="utf-8").strip() for p in paths), body])}
 
 
 _SNAPSHOT_FIELDS = {"栏目", "品牌", "栏目编号", "版本", "平台", "账号", "规范", "规范哈希", "协作方式", "规范路径"}
 _MODES = {"解释型", "数据型", "判断型"}
 
 
-def _desktop_entry(entry, platform, account):
+def _desktop_entry(entry, platform, account, *, legacy=False):
     platform_key = PLATFORMS.get(platform)
     if account not in {"xhs", "wx", "mirror"} or platform_key is None:
         raise ValueError("未知账号或平台")
@@ -225,8 +209,11 @@ def _desktop_entry(entry, platform, account):
         raise ValueError(f"栏目「{entry.name}」缺少规范正文")
     mode = _mode(body, entry.path)
     guide = BRANDS[entry.brand] if account != "mirror" else account
-    paths = [ROOT / "desktop_rules" / "common.md", ROOT / "desktop_rules" / f"{platform_key}.md",
-             ROOT / "desktop_rules" / f"brand-{guide}.md"]
+    paths = [ROOT / "profiles" / "platforms" / "common.md", ROOT / "profiles" / "platforms" / f"{platform_key}.md",
+             ROOT / "profiles" / "brands" / f"{guide}.md"]
+    if legacy:
+        paths = [ROOT / "profiles" / "legacy" / "desktop_rules" / "common.md", ROOT / "profiles" / "legacy" / "desktop_rules" / f"{platform_key}.md",
+                 ROOT / "profiles" / "legacy" / "desktop_rules" / f"brand-{guide}.md"]
     guidance = "\n\n".join([*(p.read_text(encoding="utf-8").strip() for p in paths), body])
     return {"栏目": entry.name, "品牌": entry.brand, "栏目编号": entry.slug, "版本": entry.version,
             "平台": platform, "账号": account, "规范": guidance,
@@ -278,9 +265,11 @@ def resolve_snapshot(snapshot, brand, name, platform):
     entries = [e for e in _catalog() if e.slug == checked["栏目编号"] and e.version == checked["版本"]]
     if len(entries) != 1 or entries[0].name != name or entries[0].brand != brand:
         raise ValueError("规则快照对应的本地栏目版本不存在或不匹配")
-    local = _desktop_entry(entries[0], platform, checked["账号"])
-    if any(checked[k] != local[k] for k in _SNAPSHOT_FIELDS):
+    local = _desktop_entry(entries[0], platform, checked["账号"], legacy=not checked["规范路径"].startswith(("columns/active/", "columns/archive/")))
+    # 文件移动不会改变已保存快照；以编号、版本和规范内容核对，保留原路径。
+    if any(checked[k] != local[k] for k in _SNAPSHOT_FIELDS - {"规范路径"}):
         raise ValueError("规则快照与本地栏目规范不匹配")
+    local["规范路径"] = checked["规范路径"]
     if "格式版本" in checked:
         local["格式版本"] = checked["格式版本"]
     return local

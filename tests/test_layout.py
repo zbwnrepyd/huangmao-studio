@@ -63,7 +63,8 @@ def test_migrate_repeated():
     n = api.writes
     layout.migrate(api)
     assert api.writes == n
-    assert len(layout.PHYSICAL) == 8
+    assert len(layout.PHYSICAL) == 7
+    assert layout.NAMES["知识库"] not in layout.PHYSICAL
     api.reads.clear()
     db = Store(remote=layout.Remote(api))
     assert db.require("工作台", "ledger")["预算账本"] == "keep"
@@ -121,7 +122,7 @@ def test_compact_views():
         for k, v in layout.PHYSICAL[path[1:]].items()
     }
     result = views.setup(api, compact=True)
-    assert result["verified"] == result["created"] == 17
+    assert result["verified"] == result["created"] == 16
     assert views.setup(api, compact=True)["created"] == 0
     assert len(layout.ARCHIVE) + len(layout.NAMES) == len(SCHEMA)
 
@@ -176,7 +177,7 @@ def test_upgrade_without_archives_keeps_only_active_schema():
     intake.seed(db)
     db.save()
     assert api.tables() == original
-    assert set(api.tables()) == set(layout.PHYSICAL)
+    assert set(api.tables()) == set(layout.PHYSICAL) | {layout.NAMES["知识库"]}
     assert len(db.rows("账号库")) == 3
     assert not db.rows("作品库")
     assert not db.rows("运营快照")

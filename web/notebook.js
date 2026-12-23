@@ -46,12 +46,12 @@
       .hm-archive-wrap #asof { display:none; }
       nav.hm-archive-nav {
         position:fixed; inset:auto 0 0; z-index:6;
-        display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0;
+        display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:0;
         align-items:stretch; width:auto; background:white; border-top:1px solid var(--line);
         padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       }
       .hm-archive-nav a {
-        display:grid; place-items:center; text-align:center; font-size:13px; white-space:nowrap;
+        display:grid; place-items:center; text-align:center; font-size:12px; white-space:nowrap;
         min-height:50px; padding:4px 2px; border-top:2px solid transparent; border-bottom:0;
       }
       .hm-archive-nav a.active { background:var(--soft); }
