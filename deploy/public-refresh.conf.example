@@ -1,0 +1,2 @@
+[Service]
+ExecStartPost=/opt/studio/.venv/bin/python -m hm.public_reader publish --source /var/lib/readnews/snapshot.json --output /var/lib/readnews/public.json

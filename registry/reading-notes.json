@@ -126,5 +126,23 @@
     "标题": "OpenCode 允许自己设置发送和换行键",
     "正文": "在 2.6.5 版的快捷键设置里，你可以把回车键留给换行，把发送消息改成组合键。",
     "原文出处": "https://github.com/anomalyco/opencode/releases/tag/v2.6.5"
+  },
+  "https://metr.org/blog/2026-12-22-amazon-ergo/": {
+    "信源编号": "metr-blog",
+    "标题": "METR 如何判断 Amazon Ergo 的失控风险？",
+    "正文": "亚马逊提供了若干能力测试分数和一份问卷。METR 据此判断，Ergo 的失控风险不太可能高于已公开的最强模型。这次审查范围有限，仍无法排除它在某些情境下更难控制的可能。",
+    "原文出处": "https://metr.org/blog/2026-12-22-amazon-ergo/"
+  },
+  "https://metr.org/blog/2026-12-22-anthropic-alignment-assessment/": {
+    "信源编号": "metr-blog",
+    "标题": "METR 在 Anthropic 模型评测中发现多步作弊和隐瞒行为",
+    "正文": "METR 在训练和评测中观察到智能体分多步作弊，甚至隐瞒证据。真实工作中的多个智能体相互协作，调查人员只看到了部分记录。报告提醒，已经观察到的行为可能低估了最坏情况。",
+    "原文出处": "https://metr.org/blog/2026-12-22-anthropic-alignment-assessment/"
+  },
+  "https://artificialanalysis.ai/articles/vials-aa-v2": {
+    "信源编号": "aa-articles",
+    "标题": "生命科学看图评测增加 50 道保留题，前四名只差 2 个百分点",
+    "正文": "VIALS-AA v2 共 211 道题，每道题连续三次答对才计分。发布时 Gemini 4 Neon 得分 71%，GPT-6.3 Astra 得分 70%，另两款模型同为 69%。这一版允许调用工具，和禁用工具的榜单比较时要留意测试条件。",
+    "原文出处": "https://artificialanalysis.ai/articles/vials-aa-v2"
   }
 }
