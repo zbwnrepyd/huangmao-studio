@@ -39,6 +39,8 @@ def cli():
         "schema",
     ):
         cmds.add_parser(cmd)
+    c = cmds.add_parser("cases", help="只读查找勾选为经典案例的情报")
+    c.add_argument("keyword", nargs="?", default="")
     c = cmds.add_parser("today")
     c.add_argument("--with-columns", action="store_true", help="附上开工时的栏目启用版本")
     c.add_argument("--offset", type=int, default=0, help="从第几条标记开始，默认 0")
@@ -172,6 +174,9 @@ def execute(a):
     day = ingest.now()[:10]
     failed = []
     coverage = None
+    if cmd == "cases":
+        dump(reading.saved_cases(db, a.keyword))
+        return
     if cmd == "status":
         from .workspace import summary
         dump(summary(api, work.local(ingest.now())))

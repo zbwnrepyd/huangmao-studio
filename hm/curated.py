@@ -1,4 +1,4 @@
-"""Parse the visible entries of the selected benchmark sources without fetching."""
+"""精选信源目录解析和新增详情轻量采集。"""
 
 import json
 import re
@@ -163,3 +163,90 @@ def parse(source, payload: bytes) -> list[dict]:
     if not rows:
         raise ValueError("精选信源页面未发现有效条目")
     return rows
+
+# Only these repository-controlled public directories may trigger detail requests.
+_DETAIL_SOURCES = {
+    "aa-articles": "https://artificialanalysis.ai/articles",
+    "vals-benchmarks": "https://www.vals.ai/benchmarks",
+    "andon-publications": "https://andonlabs.com/publications",
+    "scale-leaderboards": "https://labs.scale.com/leaderboard",
+}
+
+
+def _excerpt(text):
+    """长页按原文顺序保留导语、量化结果和局限，避免导航、长表格挤掉正文。"""
+    from . import digest
+    from .collect import MAX_SUMMARY_CHARS, _bounded
+
+    if len(text) <= MAX_SUMMARY_CHARS:
+        return text
+    marker = " …（采集片段，完整内容见原始链接）"
+    space = MAX_SUMMARY_CHARS - len(marker)
+    lines = list(dict.fromkeys(s for s in digest.sentences(text) if len(s) <= 480))
+    evidence = re.compile(r"\d(?:\.\d+)?%|\d[\d,]* (?:tasks?|models?|trials?|participants?|cases?)\b|"
+                          r"\b(?:limitations?|caveats?|failed|however|whereas|compared|baseline)\b|局限|样本|失败", re.I)
+    selected = set()
+    for i in sorted(range(len(lines)), key=lambda i: (i >= 3, not evidence.search(lines[i]))):
+        if len(lines[i]) + 1 <= space:
+            selected.add(i)
+            space -= len(lines[i]) + 1
+    if not selected:
+        return _bounded(text)
+    return "\n".join(lines[i] for i in sorted(selected)) + marker
+
+
+def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
+    """只读仓库登记的同站详情。先抓新增，再处理排队、重试及空闲时的正文核对。"""
+    from .collect import _article_text, _same_https_origin
+    from .intake import canonical, now
+    from .store import uid
+    from . import translation
+
+    sid = source.get("id")
+    if sid not in _DETAIL_SOURCES or source.get("kind") != "curated" or _DETAIL_SOURCES[sid] != source.get("url"):
+        return accepted
+    queue = {}
+    for item in accepted:
+        link = canonical(item["原始链接"])
+        if not db.get("情报库", uid("I", link)):
+            queue.setdefault(link, (0, item))
+    priorities = {"详情待采集": 1, "详情采集失败": 2, "详情已采集": 3}
+    idle = translation.idle(now())
+    for item in directory:
+        link = canonical(item["原始链接"])
+        old = db.get("情报库", uid("I", link))
+        if not old or old.get("采集方式") != "自动" or old.get("信源编号") != sid:
+            continue
+        priority = priorities.get(old.get("摘要状态"))
+        if priority is None or any(old.get(k) for k in (*translation.BLOCKED, "中文摘要", "中文标题", "事实摘录")):
+            continue
+        if priority == 3:
+            if not idle or not old.get("阅读中"):
+                continue
+        elif recheck_only:
+            continue
+        queue.setdefault(link, (priority, item))
+    candidates = []
+    host, pattern = _URLS[sid]
+    count = 0
+    for link, (priority, item) in sorted(queue.items(), key=lambda pair: pair[1][0]):
+        if priority != 3:
+            candidates.append(item)
+        target = urlsplit(link)
+        if not (_same_https_origin(link, source["url"]) and target.hostname == host
+                and re.fullmatch(pattern, target.path, re.I) and not target.query):
+            item["摘要状态"] = "详情地址不可信"
+            continue
+        if count >= 3 or budget[0] <= 0:
+            if priority == 0:
+                item["摘要状态"] = "详情待采集"
+            continue
+        count += 1
+        budget[0] -= 1
+        text = _article_text(link)
+        if text:
+            item["摘要"] = _excerpt(text)
+            item["摘要状态"] = "详情已采集"
+        else:
+            item["摘要状态"] = "详情重试失败" if priority == 2 else "详情采集失败"
+    return candidates

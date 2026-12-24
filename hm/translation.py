@@ -62,7 +62,7 @@ for _sid, _author in _AUTHORS.items():
     HOSTS[_sid] = "huggingface.co"
     PATHS[_sid] = f"/{_author}/"
 
-BLOCKED = ("收件编号", "附件", "我的想法", "晚上聊", "备注", "跑分编号",
+BLOCKED = ("经典案例", "收件编号", "附件", "我的想法", "晚上聊", "备注", "跑分编号",
            "笔记待聊", "已聊指纹", "筛选反馈")
 TRANSLATED = ("摘要状态", "中文标题", "中文摘要", "事实摘录")
 FIELDS = ("标题", "摘要", "原始链接", "信源编号", "采集方式")
@@ -127,7 +127,7 @@ def matches(current, row, catalog=None):
         return False
     if (current.get("采集方式") != "自动" or any(current.get(k) for k in BLOCKED)
             or any(current.get(k) for k in TRANSLATED if k != "摘要状态")
-            or current.get("摘要状态") not in (None, "", "待补中文摘要", digest.caution(row.get("摘要") or ""))):
+            or current.get("摘要状态") not in (None, "", "待补中文摘要", "详情已采集", digest.caution(row.get("摘要") or ""))):
         return False
     return bool(_trusted(row, catalog) and editor._public_items([current]))
 
@@ -168,10 +168,13 @@ def refresh_pending(db):
         pending.setdefault(sid, set()).add(r["编号"])
     if not hasattr(db, "_translation_collected"):
         db._translation_collected = []
+    from . import curated
+    budget = getattr(db, "_detail_budget", [12])
     failed = 0
     for sid in sorted(pending, key=lambda sid: -len(pending[sid]))[:3]:
         try:
             news, _ = fetch(catalog[sid])
+            curated.enrich_new(catalog[sid], [], news, db, budget, recheck_only=True)
             # 抓到的其他记录不能误认为本轮新增。
             capture(db, catalog[sid], news, pending[sid], only_old=True)
         except Exception:

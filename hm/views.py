@@ -239,7 +239,7 @@ def _compact_specs(legacy=False):
     grid("跑分档案", "查跑分", "评测 模型 得分 单位 日期 条件 不可推导边界 原始链接")
     grid("公司生死簿", "查公司", "公司 赛道 融资 日期 事件 来源 关联跑分")
     grid("工作台", "预算用量", "日期 今日安排", "编号", "flash-budget-v1")
-    grid("信源库", "信源管理", "名称 启用 间隔小时 运行结果 最近检查 最近成功")
+    grid("信源库", "信源管理", "名称 信源分类 主要价值 启用 间隔小时 运行结果 最近检查 最近成功")
     if legacy:
         spec = specs["情报库"]["我的投稿"]
         specs["情报库"]["我的投稿"] = (*spec[:3], " ".join(x for x in spec[3].split() if x not in {"研究对象", "内容性质", "阅读链接"}))
@@ -297,7 +297,7 @@ def daily_specs():
 
     return {
         "情报库": {
-            "今日读报": spec("情报库", "阅读中", True, "手机速读 晚上聊 我的想法 筛选反馈 阅读链接 同题来源"),
+            "今日读报": spec("情报库", "阅读中", True, "手机速读 晚上聊 经典案例 我的想法 筛选反馈 阅读链接 同题来源 评测类型"),
             "今晚聊": spec("情报库", "晚上聊", True, "手机速读 标题 晚上聊 我的想法 备注 阅读链接"),
         },
         "选题库": {"写作看板": spec("选题库", "记录类型", "选题",
@@ -357,7 +357,7 @@ def setup(api, compact=False, *, specs_override=None, names=None) -> dict:
                 desired = (_mobile_properties(fields, spec) if table == "情报库" and name == "白天读报"
                            else _properties(fields, *spec))
                 if compact and table == "信源库" and name == "信源管理":
-                    shown = {"名称", "启用", "间隔小时", "运行结果", "最近检查", "最近成功"}
+                    shown = {"名称", "信源分类", "主要价值", "启用", "间隔小时", "运行结果", "最近检查", "最近成功"}
                     desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in shown and not f.get("is_primary")]
                 if name in ("晚上聊", "今晚聊"):
                     desired = _evening_properties(fields, desired)
@@ -478,7 +478,7 @@ def rollout(api, apply=False, *, reader_only=False, mobile_only=False, evening_o
                     desired = (_mobile_properties(fields, compact[table][name]) if name == "白天读报"
                                else _properties(fields, *compact[table][name]))
                     if table == "信源库":
-                        desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in show_sources and not f.get("is_primary")]
+                        desired["hidden_fields"] = [f["field_id"] for n, f in fields.items() if n not in (*show_sources, "信源分类", "主要价值") and not f.get("is_primary")]
                     if name in ("晚上聊", "今晚聊"):
                         desired = _evening_properties(fields, desired)
                     if not same:

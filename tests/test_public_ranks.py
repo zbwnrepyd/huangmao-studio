@@ -2,26 +2,36 @@ import pytest
 from hm import public_ranks
 
 
-def test_public_pages_use_validated_source():
+def test_public_pages_use_real_sources():
     for kind, title in (("models", "模型榜"), ("products", "产品榜")):
         html = public_ranks.rank_html(kind)
         assert title in html and 'href="/"' in html and 'href="/models"' in html and 'href="/products"' in html
-        assert "测试条件与来源" in html and "https://" in html
-        assert '<script' not in html and 'rel="stylesheet"' not in html
+        assert 'https://' in html and '官方榜单' in html and '查看详情' in html
+        assert '最近更新' in html and '黄毛精选' in html and '最新收录' in html
+        assert 'rel="stylesheet"' not in html
 
 
 def test_missing_data_and_unknown_kind(monkeypatch):
-    def missing():
+    def missing(kind):
         raise FileNotFoundError()
-    monkeypatch.setattr(public_ranks.site, "public_overall", missing)
-    assert "暂无可展示" in public_ranks.rank_html("models")
+    monkeypatch.setattr(public_ranks.directory, 'boards', missing)
+    assert '暂无可展示' in public_ranks.rank_html('models')
     with pytest.raises(ValueError):
-        public_ranks.rank_html("other")
+        public_ranks.rank_html('other')
 
 
-def test_escape_content_and_ties(monkeypatch):
-    board = dict(benchmark="<评测>", date="2025-01-01", metric="得分", note="<条件>", url="https://example.com/", source="来源", entries=[["<甲>", "", 2], ["乙", "", 2]])
-    monkeypatch.setattr(public_ranks.site, "public_overall", lambda: {"model": board})
-    html = public_ranks.rank_html("models")
-    assert "&lt;甲&gt;" in html and "<甲>" not in html
-    assert html.count('class="number">01') == 2
+def test_escape_content_and_reject_unsafe_links(monkeypatch):
+    board = dict(id='test', name='<榜单>', summary='<测试>', category='分类', publisher='机构', url='javascript:alert(1)', evidence='https://example.com/?a=1&b=2', updated='', checked='2025-01-01', featured=True)
+    monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [board])
+    html = public_ranks.rank_html('models')
+    assert '&lt;榜单&gt;' in html and '<榜单>' not in html
+    assert 'href="javascript:' not in html and 'https://example.com/?a=1&amp;b=2' in html
+    assert '更新 未披露' in html and '2025-01-01' not in html
+    assert 'id="test"' in html and 'href="#test"' in html
+
+
+def test_static_navigation(monkeypatch):
+    monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [])
+    html = public_ranks.rank_html('products', static=True)
+    assert 'href="https://read.aistartups.cn/"' in html
+    assert 'href="models.html"' in html and 'href="products.html"' in html

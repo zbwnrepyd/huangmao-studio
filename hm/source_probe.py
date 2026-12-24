@@ -1,4 +1,5 @@
 """只输出公开信源抓取统计，不输出正文或完整链接。"""
+import argparse
 import ipaddress
 import json
 import re
@@ -6,7 +7,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from .collect import fetch
 from .intake import config
@@ -76,7 +77,73 @@ def probe(src):
     return result
 
 
+TRIAL_URLS = {
+    "matharena": "https://matharena.ai/competitions",
+    "aimo": "https://www.aimoprize.com/updates/",
+    "anthropic": "https://www.anthropic.com/research",
+}
+
+
+def trial_parse(name, payload):
+    """Count directory entries only; dates come from their own identifiers or metadata."""
+    from .collect import _date_time, _index_news
+    from .curated import _Links
+    if name in {"papers", "hn"}:
+        source = next(x for x in config() if x["id"] == name)
+        rows = _index_news(payload, source)
+        dates = [x["发布时间"][:10] for x in rows if x.get("发布时间")]
+        return len(rows), max(dates, default="")
+    parser = _Links()
+    parser.feed(payload.decode("utf8", errors="replace"))
+    seen, dates = set(), []
+    for entry in parser.links:
+        target = urlsplit(urljoin(TRIAL_URLS[name], entry["href"]))
+        if target.scheme != "https" or target.hostname != urlsplit(TRIAL_URLS[name]).hostname or target.username or target.password:
+            continue
+        if name == "matharena":
+            query = parse_qs(target.query)
+            values = query.get("comp", [])
+            if target.path != "/" or len(values) != 1 or not re.fullmatch(r"[a-zA-Z0-9_-]+", values[0]):
+                continue
+            key = values[0]
+        elif name == "aimo":
+            match = re.fullmatch(r"/updates/(\d{4}-\d{2}-\d{2})-[a-z0-9-]+(?:\.md)?/?", target.path)
+            if not match:
+                continue
+            key = target.path.removesuffix(".md").rstrip("/")
+            date = _date_time(match.group(1))
+            if date:
+                dates.append(date[:10])
+        else:
+            if not re.fullmatch(r"/research/(?!team/)[a-z0-9-]+/?", target.path) or not "".join(entry["text"]).strip():
+                continue
+            key = target.path.rstrip("/")
+            date = _date_time(entry.get("datetime", ""))
+            if date:
+                dates.append(date[:10])
+        seen.add(key)
+    return len(seen), max(dates, default="")
+
+
+def trial_probe(name):
+    from .collect import _download
+    try:
+        url = TRIAL_URLS.get(name) or next(x["url"] for x in config() if x["id"] == name)
+        count, newest = trial_parse(name, _download(url))
+        return {"id": name, "count": count, "newest": newest, "status": "成功" if count else "无有效条目"}
+    except Exception as exc:
+        return {"id": name, "count": 0, "newest": "", "status": "失败: " + type(exc).__name__}
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--trial", action="store_true", help="只读试读五个候选信源")
+    args = parser.parse_args()
+    if args.trial:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            for result in pool.map(trial_probe, ("matharena", "aimo", "anthropic", "papers", "hn")):
+                print("TRIAL " + json.dumps(result, ensure_ascii=False), flush=True)
+        return
     with ThreadPoolExecutor(max_workers=8) as pool:
         for result in pool.map(probe, candidates()):
             print('PROBE ' + json.dumps(result, ensure_ascii=False), flush=True)

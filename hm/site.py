@@ -285,6 +285,13 @@ def build(snapshot, folder, include_demo=False):
     if include_demo:
         (folder / "benchmarks.html").write_text(html, "utf8")
         html = inject("reader.html", "HM_READER", sample)
+    else:
+        from .public_ranks import rank_html
+
+        (folder / "archive.html").write_text(html, "utf8")
+        html = rank_html("models", static=True)
+        (folder / "models.html").write_text(html, "utf8")
+        (folder / "products.html").write_text(rank_html("products", static=True), "utf8")
     (folder / "index.html").write_text(html, "utf8")
 
 

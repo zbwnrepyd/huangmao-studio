@@ -47,6 +47,8 @@ def seed_sources(db, *, additions_only=False):
             类别=item["kind"],
             地址=item["url"],
             评测=item["benchmark"],
+            信源分类=(existing or {}).get("信源分类") or item.get("source_class", ""),
+            主要价值=(existing or {}).get("主要价值") or item.get("purpose", ""),
             信源角色=item.get("role", "待核实"),
             独立性=item.get("independence", "待核实"),
             **extra,
@@ -54,7 +56,7 @@ def seed_sources(db, *, additions_only=False):
 
 
 def sync_sources(db, *, preview=False):
-    """一次性应用目录开关；已有记录只修改开关。"""
+    """一次性应用目录开关，同时补齐缺失的信源分类及说明。"""
     catalog = config()
     ids = [item["id"] for item in catalog]
     if len(ids) != len(set(ids)) or any(type(item["enabled"]) is not bool for item in catalog):
@@ -69,6 +71,8 @@ def sync_sources(db, *, preview=False):
             if not preview:
                 db.put("信源库", sid, 名称=item["name"], 类别=item["kind"],
                        地址=item["url"], 评测=item["benchmark"],
+                       信源分类=item.get("source_class", ""),
+                       主要价值=item.get("purpose", ""),
                        信源角色=item.get("role", "待核实"),
                        独立性=item.get("independence", "待核实"),
                        启用=enabled, 间隔小时=item["interval"])
@@ -78,6 +82,10 @@ def sync_sources(db, *, preview=False):
             summary["启用" if enabled else "停用"] += 1
             if not preview:
                 db.put("信源库", sid, 启用=enabled)
+        if row is not None and not preview:
+            fields = {k: v for k, v in (("信源分类", item.get("source_class", "")), ("主要价值", item.get("purpose", ""))) if v and not row.get(k)}
+            if fields:
+                db.put("信源库", sid, **fields)
     return summary
 
 
@@ -218,6 +226,10 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
                 状态="待处理",
             )
             total += 1
+        elif (old.get("采集方式") == "自动" and old.get("信源编号") == sid
+              and old.get("摘要状态") in {"详情待采集", "详情采集失败"}
+              and a.get("摘要状态") in {"详情已采集", "详情采集失败", "详情重试失败"}):
+            db.put("情报库", key, 摘要=a.get("摘要", ""), 摘要状态=a["摘要状态"])
         elif old.get("采集方式") == "人工":
             db.put(
                 "情报库",
@@ -308,7 +320,7 @@ def label_missing(db, limit=80):
     catalog = {x["id"]: x for x in config()}
     remaining = limit
     for row in sorted(db.rows("情报库"), key=lambda x: x.get("采集时间") or "", reverse=True):
-        if not row.get("信源编号") or (row.get("研究对象") and row.get("内容性质")):
+        if not row.get("信源编号") or (row.get("研究对象") and row.get("内容性质") and row.get("评测类型")):
             continue
         labels = intel.labels(row, catalog.get(row["信源编号"], {}))
         values = {k: v for k, v in labels.items() if v and not row.get(k)}
@@ -399,6 +411,7 @@ def collect(db, force=False, only=None):
     fail = []
     db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
     limit = int(os.getenv("HM_MAX_INTAKE", "500"))
+    db._detail_budget = [12]
     used = manual(db)
     if used > limit:
         raise RuntimeError("人工收件超过单次入库上限，未提交")
@@ -447,7 +460,6 @@ def collect(db, force=False, only=None):
         }
         try:
             a, b = fetch(s)
-            public_articles = [dict(x) for x in a]
             if not a and not b and s["kind"] in ("swe_bench", "metr_horizon"):
                 raise ValueError("榜单返回空结果")
             def article_time(item):
@@ -458,8 +470,11 @@ def collect(db, force=False, only=None):
                     return None
 
             directory = None
+            all_articles = a
             if s["kind"] == "curated":
                 a, directory = directory_delta(a, r, stamp, s.get("first_hours", 24))
+                from . import curated
+                a = curated.enrich_new(s, a, all_articles, db, db._detail_budget)
             elif a and (s.get("first_hours") or (not only and s.get("enabled") and s["kind"] == "rss")):
                 # 首次只拿最近一天。后续保留相同的时间重叠，避免第二轮倒灌旧文。
                 start = datetime.fromisoformat(r.get("最近成功") or stamp)
@@ -494,7 +509,7 @@ def collect(db, force=False, only=None):
             # 此记录仅存在于进程内，异常不能影响采集或泄露旧行内容。
             try:
                 from . import translation
-                translation.capture(db, s, public_articles, snapshot["情报库"])
+                translation.capture(db, s, all_articles, snapshot["情报库"])
             except Exception:
                 pass
         except Exception as ex:
@@ -545,6 +560,11 @@ def _merge_submission(db, key, rid, url, note, benchmark, old):
         fields["备注"] = (row.get("备注", "") + "\n" + note).strip()
     if benchmark and not row.get("评测"):
         fields["评测"] = benchmark
+    current = db.get("情报库", key) or {}
+    if not current.get("评测类型"):
+        assessment = screen.assessment_type({**current, **fields})
+        if assessment:
+            fields["评测类型"] = assessment
     db.put("情报库", key, **fields)
 
 
