@@ -642,7 +642,7 @@ def refresh_chinese(api):
         if (row.get("信源编号") != sid or hashlib.sha256(row["标题"].encode()).hexdigest() != original
                 or row.get("状态") in ("忽略", "合并") or row.get("筛选反馈") == "不相关"
                 or any(row.get(k) for k in ("收件编号","附件","备注","中文标题","中文摘要","事实摘录"))
-                or not row.get("采集时间","").startswith("2026-12-24T15:27:")):
+                or not row.get("采集时间","").startswith(("2026-12-24T15:27:", "2026-12-24T15:26:5"))):
             continue
         if url in updated:
             raise ValueError("duplicate")
