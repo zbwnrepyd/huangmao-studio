@@ -1,8 +1,6 @@
 """升级现有读报。默认只读，不改飞书原稿、个人标记、采集设置或预算。"""
 
 import argparse
-import contextlib
-import io
 import copy
 import hashlib
 import json
@@ -327,47 +325,6 @@ def source_rollout(api):
             "记录保留": before <= ids, "链接通过": links_ok,
             "通过": verified and len(ids - before) == added and not failed}
 
-
-def expanded_rollout(api):
-    """初始化、扩充订阅并执行一次常规采集，只返回汇总。"""
-    from . import mobile as mobile_export, public_feed
-
-    # 采集程序的逐源日志可能包含不宜公开的内容，仅保留结构化统计。
-    with contextlib.redirect_stdout(io.StringIO()):
-        tables = api.tables()
-        if "情报库" in tables and layout.NAMES["情报库"] not in tables:
-            raise ValueError("发现可能的旧情报库")
-        api.setup(layout.PHYSICAL)
-        db = Store(remote=layout.Remote(api))
-        intake.seed(db)
-        flash.provision(db)
-        db.save()
-        synced = intake.sync_sources(db, enable_only=True)
-        db.save()
-        db = Store(remote=layout.Remote(api))
-        catalog = intake.config()
-        sources = {r["编号"]: r for r in db.rows("信源库")}
-        enabled = sum(sources.get(s["id"], {}).get("启用") is True for s in catalog)
-        if any(s["enabled"] and sources.get(s["id"], {}).get("启用") is not True for s in catalog):
-            raise ValueError("启用状态未通过回读")
-        before = len(db.rows("情报库"))
-    print("启用信源", enabled, "采集前情报", before, flush=True)
-    with contextlib.redirect_stdout(io.StringIO()):
-        failed = intake.collect(db)
-        reading.refresh(db)
-        db.save()
-        check = Store(remote=layout.Remote(api))
-        rows = check.rows("情报库")
-        latest = {r["编号"]: r for r in check.rows("信源库")}
-        checked = sum(latest.get(s["id"], {}).get("最近检查") != sources.get(s["id"], {}).get("最近检查") for s in catalog)
-        public_events = public_feed.public_feed(mobile_export.export(rows))["events"]
-    return {"信源同步": synced,
-            "目录启用": enabled, "本轮检查": checked, "情报总计": len(rows),
-            "今日读报": sum(r.get("阅读中") is True for r in rows),
-            "本轮新增情报": len(rows) - before,
-            "公开历史事件": len(public_events),
-            "失败源": failed, "通过": not failed}
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
@@ -381,7 +338,7 @@ def main():
             checks = views.rollout(Feishu(), apply=args.apply, evening_only=True)
             print(json.dumps(checks, ensure_ascii=False))
             return int(checks["verified"] != 1)
-        report = (expanded_rollout(Feishu()) if args.source_rollout else
+        report = (source_rollout(Feishu()) if args.source_rollout else
                   mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply))
     except Exception as exc:
         if args.mobile or args.source_rollout:
