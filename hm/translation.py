@@ -156,12 +156,14 @@ def capture(db, source, articles, before, *, only_old=False):
 def refresh_pending(db):
     """只从固定源重取本轮未检查过的读报材料，最多三个源，不读取用户给的地址。"""
     from .collect import fetch
+    from . import reading
     seen = {r["信源编号"] for r in getattr(db, "_translation_collected", ())}
     catalog = {s["id"]: s for s in intake.config()}
     pending = {}
     for r in db.rows("情报库"):
         sid = r.get("信源编号")
         if (sid in seen or sid not in catalog or not r.get("阅读中")
+                or reading._reading_note(r)
                 or not matches(r, r, catalog) or len((r.get("摘要") or "").strip()) < 32
                 or (db.get("信源库", sid) or {}).get("启用") is not True):
             continue
@@ -171,7 +173,13 @@ def refresh_pending(db):
     from . import curated
     budget = getattr(db, "_detail_budget", [12])
     failed = 0
-    for sid in sorted(pending, key=lambda sid: -len(pending[sid]))[:3]:
+    # 同一批未能取到正文时轮换来源，避免每轮都卡在前三个订阅。
+    ordered = sorted(pending, key=lambda sid: (-len(pending[sid]), sid))
+    now = _time(intake.now())
+    if ordered and now:
+        start = (int(now.timestamp()) // 7200 * 3) % len(ordered)
+        ordered = ordered[start:] + ordered[:start]
+    for sid in ordered[:3]:
         try:
             news, _ = fetch(catalog[sid])
             curated.enrich_new(catalog[sid], [], news, db, budget, recheck_only=True)
@@ -183,12 +191,14 @@ def refresh_pending(db):
 
 
 def candidates(db, featured=()):
-    """优先本次新增；空闲时再处理七天内且与公开新抓内容完全一致的旧行。"""
+    """优先新增和当日读报。空闲时兼顾七天内的旧行，均须与重新采集的原文一致。"""
     from . import reading
     now = _time(intake.now())
     if not now:
         return []
     result = []
+    off_hours = idle(now.isoformat())
+    window = timedelta(days=7) if off_hours else timedelta(hours=24)
     catalog = {s["id"]: s for s in intake.config()}
     for row in getattr(db, "_translation_collected", ()):
         current = db.get("情报库", row["编号"])
@@ -198,7 +208,8 @@ def candidates(db, featured=()):
             continue
         if row["_old"]:
             stamp = _time(current.get("采集时间") or current.get("发布时间"))
-            if not idle(intake.now()) or not stamp or not timedelta(0) <= now - stamp <= timedelta(days=7):
+            if (not stamp or not timedelta(0) <= now - stamp <= window
+                    or (not off_hours and row["编号"] not in featured)):
                 continue
         if len(row["摘要"].strip()) < 32:
             continue

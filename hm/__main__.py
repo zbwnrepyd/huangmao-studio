@@ -354,8 +354,7 @@ def execute(a):
         )
         if cmd == "cycle" and online and os.getenv("HM_DEEPSEEK_API_KEY"):
             from . import translation
-            if translation.idle(ingest.now()):
-                translation.refresh_pending(db)
+            translation.refresh_pending(db)
         fresh = (
             flash.candidates(db, reading.refresh(db, preview=True))
             if cmd == "cycle" and online else []

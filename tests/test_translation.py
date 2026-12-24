@@ -122,3 +122,30 @@ def test_pending_uses_only_enabled_public_source_and_complete_sentences(monkeypa
     db.put("情报库", key, 我的想法="想法")
     assert translation.refresh_pending(db)["源数"] == 0
     assert requests == [next(r["url"] for r in intake.config() if r["id"] == "metr-blog")]
+
+
+def test_daytime_backfill_still_needs_a_recent_exact_public_match(monkeypatch):
+    monkeypatch.setattr(intake, "now", lambda: "2026-12-18T15:00:00+08:00")
+    db = Store()
+    collect(db, monkeypatch)
+    key = db.rows("情报库")[0]["编号"]
+    db.save()
+    collect(db, monkeypatch)
+    assert not translation.candidates(db)
+    assert [row["编号"] for row in translation.candidates(db, {key})] == [key]
+    db.put("情报库", key, 采集时间="2026-12-17T14:50:00+08:00")
+    assert not translation.candidates(db, {key})
+    db.put("情报库", key, 采集时间=intake.now(), 我的想法="私密")
+    assert not translation.candidates(db, {key})
+
+
+def test_release_has_product_name_and_evidence_even_without_terminal_period():
+    from hm import flash
+    row = dict(标题="v2.1.355", 信源编号="claude-code",
+               原始链接="https://github.com/anthropics/claude-code/releases/tag/v2.1.355",
+               摘要="What's changed Bug fixes and reliability improvements")
+    _, payload = flash.payload(row)
+    assert payload == {"标题": "Claude Code v2.1.355", "片段": row["摘要"]}
+    assert not flash.payload(dict(row, 原始链接="https://github.com/untrusted/other/releases/tag/v1"))
+    assert not flash.payload(dict(row, 摘要=row["摘要"] + "…"))
+    assert not flash.payload(dict(row, 摘要=row["摘要"] + " https://example.org"))

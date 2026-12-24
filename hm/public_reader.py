@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs
 from pathlib import Path
 
+from .digest import ready
 from .mobile import write_snapshot
 from .reading import _time
 from .public_feed import public_feed
@@ -59,7 +60,8 @@ def _index(snapshot):
     now = datetime.now(timezone.utc)
     occurrences = Counter()
     for event in data["events"]:
-        sources = [s for s in event["sources"] if (t := _time(s["collected"])) and t <= now]
+        sources = [s for s in event["sources"] if (t := _time(s["collected"])) and t <= now
+                   and ready(s["title"], s["summary"])]
         if not sources:
             continue
         first = sources[0]

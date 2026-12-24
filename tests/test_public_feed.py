@@ -36,8 +36,7 @@ def test_raw_and_private_text_never_shown():
                               source(summary='原始片段', status='中文原文片段'),
                               source(summary='私人资料'),
                               source(title='recABC123')), NOW)
-    assert len(result['events'][0]['sources']) == 3
-    assert all(not s['summary'] for s in result['events'][0]['sources'])
+    assert result['events'] == []
 
 
 def test_reject_bad_urls_future_and_malformed_entries():
@@ -80,3 +79,31 @@ def test_public_source_destinations_and_required_identifiers():
                 'https://www.youtube.com/watch?v=bad',
                 'https://www.youtube.com/watch?token=secret'):
         assert not public_feed(feed(source(source='Anthropic YouTube', url=url)), NOW)['events']
+
+
+def test_only_complete_chinese_sources_survive_and_become_representative():
+    older = source(title="研究团队复测了智能体", collected="2025-12-21T09:00:00Z")
+    for pending in [source(title="v2.1.355"), source(title="Release notes"),
+                    source(summary=""), source(summary="暂无中文摘要，可直接查看原文。"),
+                    source(summary="公开研究。"), source(summary="待补中文摘要。")]:
+        assert public_feed(feed(pending), NOW)["events"] == []
+        event, = public_feed(feed(pending, older), NOW)["events"]
+        assert len(event["sources"]) == 1
+        assert event["title"] == older["title"]
+        assert event["collected"].startswith("2025-12-21")
+
+
+def test_local_digest_reaches_public_site_without_original_or_notes():
+    from hm import mobile
+    row = dict(编号="one", 标题="Test", 信源编号="metr-blog", 采集方式="自动",
+               原始链接="https://metr.org/blog/test", 采集时间=NOW.isoformat(),
+               中文标题="研究人员比较三种工具", 中文摘要="三种工具中有两种能完成任务。",
+               摘要状态="本地编译，待核实", 摘要="Raw article excerpt.", 我的想法="editor-only")
+    result = public_feed(mobile.export([row], NOW), NOW)
+    event, = result["events"]
+    assert event["title"] == row["中文标题"]
+    assert event["sources"][0]["summary"] == row["中文摘要"]
+    assert "editor-only" not in str(result) and "Raw article" not in str(result)
+    # Unapproved overrides must stay private.
+    row["摘要状态"] = ""
+    assert not public_feed(mobile.export([row], NOW), NOW)["events"]

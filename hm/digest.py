@@ -57,6 +57,21 @@ def chinese(value):
     return bool(re.search(r"[\u4e00-\u9fff]", text)) and text not in ("待译", "待翻译", "待补中文摘要", "待补中文摘要。", "待补中文标题", "待补中文标题。")
 
 
+def ready(title, summary):
+    """公开卡片需有独立的中文标题和内容，未完成的条目保留在情报库。"""
+    title, summary = (str(x or "").strip() for x in (title, summary))
+    if not chinese(title) or not chinese(summary):
+        return False
+    if len(re.findall("[一-龥]", title)) < 2 or len(re.findall("[一-龥]", summary)) < 4:
+        return False
+    if re.match(r"^(?:待译|待翻译|待补|暂无|无正文|无摘要|未取得|信源未提供|来源未提供|请查看原文|原文片段|摘要较长|占位)", summary):
+        return False
+    if re.match(r"^(?:待译|待补|未命名|暂无标题)", title):
+        return False
+    normalize = lambda text: re.sub(r"[\W_]+", "", text).casefold()
+    return normalize(title) != normalize(summary)
+
+
 def display(row):
     raw = row.get("摘要", "")
     summary = row.get("中文摘要") or ""

@@ -234,9 +234,9 @@ def _excerpt(text):
 
 
 def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
-    """只读仓库登记的同站详情。先抓新增，再处理排队、重试及空闲时的正文核对。"""
+    """只读仓库登记的同站详情。先抓新增，再处理排队、重试及读报缺摘要时的正文核对。"""
     from .collect import _article_text, _same_https_origin
-    from .intake import canonical, now
+    from .intake import canonical
     from .store import uid
     from . import translation
 
@@ -249,7 +249,6 @@ def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
         if not db.get("情报库", uid("I", link)):
             queue.setdefault(link, (0, item))
     priorities = {"详情待采集": 1, "详情采集失败": 2, "详情已采集": 3}
-    idle = translation.idle(now())
     for item in directory:
         link = canonical(item["原始链接"])
         old = db.get("情报库", uid("I", link))
@@ -259,7 +258,7 @@ def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
         if priority is None or any(old.get(k) for k in (*translation.BLOCKED, "中文摘要", "中文标题", "事实摘录")):
             continue
         if priority == 3:
-            if not idle or not old.get("阅读中"):
+            if not old.get("阅读中"):
                 continue
         elif recheck_only:
             continue

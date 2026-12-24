@@ -15,6 +15,7 @@ from urllib.parse import quote, urlsplit, parse_qsl
 from . import digest, editor, intake, intel, reading, reader
 from .store import Store
 
+COMPILED = ("机器摘录，待核实", "本地编译，待核实")
 PAGE = Path(__file__).with_name("mobile.html")
 UNSAFE = re.compile(
     r"https?://|www\.|[\w.+-]+@[\w.-]+|\b(?:token|secret|password|api[_ -]?key)\s*[=:]", re.I
@@ -62,7 +63,7 @@ def export(rows, now=None):
         # 不从旧卡片、同题来源、人工备注或附件复制任何内容。
         url = reader._safe_url(str(row.get("原始链接") or ""))
         title = (
-            clean(row.get("中文标题"), 220) if row.get("摘要状态") == "机器摘录，待核实" else ""
+            clean(row.get("中文标题"), 220) if row.get("摘要状态") in COMPILED else ""
         ) or clean(row.get("标题"), 220)
         if not url.startswith("https://") or not title:
             continue
@@ -74,7 +75,7 @@ def export(rows, now=None):
         for r in group:
             url = reader._safe_url(str(r.get("原始链接") or ""))
             title = (
-                clean(r.get("中文标题"), 220) if r.get("摘要状态") == "机器摘录，待核实" else ""
+                clean(r.get("中文标题"), 220) if r.get("摘要状态") in COMPILED else ""
             ) or clean(r.get("标题"), 220)
             raw = clean(r.get("摘要"))
             note = reading._reading_note(r)
@@ -86,13 +87,15 @@ def export(rows, now=None):
                 title = clean(structured.get("中文标题"), 220) or title
                 summary = clean(structured.get("中文摘要"))
             else:
-                summary = clean(r.get("中文摘要")) if r.get("摘要状态") == "机器摘录，待核实" else ""
+                summary = clean(r.get("中文摘要")) if r.get("摘要状态") in COMPILED else ""
             # 原文条件和局限独立展示，不依赖模型是否保留。
             source = catalog.get(r.get("信源编号"), {})
             rid = str(r.get("_rid") or "")
             status = clean(r.get("摘要状态"), 120)
             if note:
                 status = "已整理的来源摘要"
+            elif structured:
+                status = structured["摘要状态"]
             elif not summary and digest.chinese(raw):
                 status = "中文原文片段"
             elif not summary and not raw:

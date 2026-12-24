@@ -72,7 +72,7 @@
           const details = el('details', null, 'source'); details.open = index === 0;
           details.append(el('summary', (source.source || '来源未披露') + ' · 发布 ' + date(source.published)));
           if (source.title && source.title !== event.title) details.append(el('h3', source.title));
-          details.append(el('p', source.summary || '暂无中文摘要，可直接查看原文。'));
+          details.append(el('p', source.summary));
           const actions = el('div', null, 'actions');
           const copy = el('button', '复制标题'); copy.type = 'button';
           const title = source.title || event.title || '';
@@ -85,7 +85,6 @@
           const url = safeUrl(source.url); if (url) { const link = el('a', '查看出处 ↗'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
           details.append(actions); card.append(details);
         });
-        if (!sources.length) card.append(el('p', '暂无来源信息。', 'notice'));
         list.append(card);
       }
     }

@@ -72,3 +72,14 @@ def test_invalid_requests_and_recovery(tmp_path):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_old_snapshot_does_not_reintroduce_untranslated_cards(tmp_path):
+    path = tmp_path / 'old.json'
+    missing = event('空摘要')
+    missing['sources'][0]['summary'] = ''
+    events = [event('v1.0'), event('English title'), missing, event('已经补齐')]
+    path.write_text(json.dumps(dict(generated='', events=events)))
+    page = public_reader._page(public_reader._index(path), '')
+    assert page['total'] == 1 and page['events'][0]['title'] == '已经补齐'
+    assert not public_reader._page(public_reader._index(path), 'q=v1')['events']
