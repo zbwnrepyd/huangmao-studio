@@ -53,7 +53,7 @@ def export(rows, now=None):
             or row.get("采集方式") != "自动"
             or row.get("收件编号")
             or not t
-            or not timedelta(0) <= now - t <= timedelta(hours=24)
+            or t > now
             or row.get("筛选反馈") == "不相关"
             or row.get("状态") in ("合并", "忽略")
             or not reading._public(row)
@@ -121,7 +121,7 @@ def export(rows, now=None):
                 "sources": sources,
             }
         )
-    result.sort(key=lambda r: r["collected"], reverse=True)
+    result.sort(key=lambda r: reading._time(r["collected"]), reverse=True)
     return {"generated": now.isoformat(), "events": result}
 
 

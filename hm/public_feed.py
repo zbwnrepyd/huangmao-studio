@@ -1,10 +1,10 @@
 """Convert a private mobile snapshot into a narrowly scoped public feed."""
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from urllib.parse import unquote, urlsplit
 
-from . import intake, intel, mobile, reading, site
+from . import intake, intel, mobile, reader, reading, site
 
 _INTERNAL = re.compile(r'(?-i:(?:rec|tbl|vew|fld)(?=[A-Za-z0-9]*[A-Z0-9])[A-Za-z0-9]{5,})|飞书|larksuite|feishu|内部资料|私人|私密|保密|confidential', re.I)
 _CHINESE = re.compile(r'[\u4e00-\u9fff]')
@@ -18,6 +18,15 @@ def _text(value, limit):
     return '' if _INTERNAL.search(value) or any(ord(c) < 32 for c in value) else value
 
 
+# 部分源通过 API 或订阅服务发现内容，正文与采集接口分属不同域名。
+_DESTINATIONS = {
+    "arena-image": "arena.ai", "papers": "arxiv.org", "hn": "news.ycombinator.com",
+    "codex-cli": "github.com", "issues-anthropics-claude-code": "github.com",
+    "issues-cline-cline": "github.com", "latent-main": "latent.space",
+    "latent-blog": "latent.space",
+}
+
+
 def _catalog():
     result = {}
     for item in intake.config():
@@ -25,6 +34,10 @@ def _catalog():
         if not isinstance(name, str):
             continue
         hosts = set(item.get('hosts') or [])
+        if item['id'] in _DESTINATIONS:
+            hosts.add(_DESTINATIONS[item['id']])
+        if item['id'] == 'latent-main':
+            hosts.update(('www.latent.space', 'www.youtube.com'))
         try:
             hosts.add(urlsplit(item.get('url', '')).hostname or '')
         except ValueError:
@@ -40,13 +53,15 @@ def _url(value, hosts):
         site.validate_public_url(value)
         parts = urlsplit(value)
         host = (parts.hostname or '').lower()
-        # Public article URLs do not need query parameters or fragments; dropping
-        # them also prevents leaking credentials or tracking identifiers.
         if (parts.scheme != 'https' or host not in hosts or parts.username or parts.password
                 or parts.port not in (None, 443) or not host or 'feishu' in host or 'larksuite' in host or _INTERNAL.search(unquote(parts.path))
                 or re.search(r'(?:^|/)(?:token|secret|password|auth|signature|credential|session|api[_-]?key)(?:/|=|$)', unquote(parts.path), re.I)):
             return ''
-        return 'https://' + host + parts.path
+        query = reader.public_query(parts)
+        if (host, parts.path) in {('news.ycombinator.com', '/item'), ('www.youtube.com', '/watch'),
+                                  ('matharena.ai', '/')} and not query:
+            return ''
+        return 'https://' + host + parts.path + ('?' + query if query else '')
     except ValueError:
         return ''
 
@@ -73,7 +88,7 @@ def public_feed(snapshot, now=None):
             if not isinstance(source, dict):
                 continue
             collected = reading._time(source.get('collected'))
-            if not collected or not timedelta(0) <= now - collected <= timedelta(hours=24):
+            if not collected or collected > now:
                 continue
             name = source.get('source')
             if not isinstance(name, str) or name not in catalog:

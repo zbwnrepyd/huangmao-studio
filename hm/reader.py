@@ -9,7 +9,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
 from threading import Lock
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from . import intake, intel, reading, digest, editor
 
@@ -40,6 +40,21 @@ def _text(row, field):
     return str(row.get(field) or "").strip()
 
 
+def public_query(url):
+    """仅保留定位公开条目所必需的标识，其他参数全部丢弃。"""
+    allowed = {
+        ("news.ycombinator.com", "/item"): ("id", r"[0-9]+"),
+        ("matharena.ai", "/"): ("comp", r"[a-zA-Z0-9_-]+"),
+        ("www.youtube.com", "/watch"): ("v", r"[a-zA-Z0-9_-]{11}"),
+    }
+    rule = allowed.get((url.hostname, url.path))
+    if not rule:
+        return ""
+    key, pattern = rule
+    values = [value for name, value in parse_qsl(url.query, keep_blank_values=True) if name == key]
+    return f"{key}={values[0]}" if len(values) == 1 and re.fullmatch(pattern, values[0]) else ""
+
+
 def _safe_url(value):
     if not value or any(c.isspace() or ord(c) < 32 or c in '\\<>"' for c in value):
         return ""
@@ -68,13 +83,7 @@ def _safe_url(value):
     else:
         if not address.is_global or address.is_multicast:
             return ""
-    query = ""
-    if (
-        host == "news.ycombinator.com"
-        and url.path == "/item"
-        and re.fullmatch(r"id=[0-9]+", url.query)
-    ):
-        query = url.query
+    query = public_query(url)
     return url._replace(query=query, fragment="").geturl()
 
 

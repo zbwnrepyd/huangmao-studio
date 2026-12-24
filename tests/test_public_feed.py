@@ -40,12 +40,12 @@ def test_raw_and_private_text_never_shown():
     assert all(not s['summary'] for s in result['events'][0]['sources'])
 
 
-def test_reject_bad_urls_expiry_and_malformed_entries():
+def test_reject_bad_urls_future_and_malformed_entries():
     bad = ['https://127.0.0.1/', 'https://metr.org.evil.test/', 'https://user@metr.org/',
            'https://metr.org:444/', 'https://metr.org/token/abc', 'https://foo.feishu.cn/']
     rows = [source(url=u) for u in bad]
-    rows += [source(collected=(NOW - timedelta(hours=25)).isoformat()),
-             source(collected=(NOW + timedelta(seconds=1)).isoformat()), source(source='未知')]
+    assert public_feed(feed(source(collected=(NOW - timedelta(days=90)).isoformat())), NOW)['events']
+    rows += [source(collected=(NOW + timedelta(seconds=1)).isoformat()), source(source='未知')]
     assert public_feed(feed(*rows, None), NOW)['events'] == []
     assert public_feed({'events': [None, {'sources': 'bad'}]}, NOW)['events'] == []
 
@@ -59,3 +59,24 @@ def test_public_fallbacks_and_no_raw_text():
     assert '英文内容' not in str(event)
     assert public_feed(feed(source(title='推荐推荐 Recommendation')), NOW)['events']
     assert not public_feed(feed(source(url='https://metr.org/blog/recTEST123')), NOW)['events']
+
+
+def test_public_source_destinations_and_required_identifiers():
+    cases = [
+        ('MathArena · 数学竞赛', 'https://matharena.ai/?comp=imo_2025&ref=track', 'https://matharena.ai/?comp=imo_2025'),
+        ('Hugging Face 评测论文', 'https://arxiv.org/abs/2412.12345?tracking=1', 'https://arxiv.org/abs/2412.12345'),
+        ('Hacker News 评测讨论', 'https://news.ycombinator.com/item?id=123&ref=track', 'https://news.ycombinator.com/item?id=123'),
+        ('Arena · 图像榜', 'https://arena.ai/leaderboard/image/text-to-image', 'https://arena.ai/leaderboard/image/text-to-image'),
+        ('Anthropic YouTube', 'https://www.youtube.com/watch?v=abcdefghijk&feature=share', 'https://www.youtube.com/watch?v=abcdefghijk'),
+        ('Latent Space', 'https://www.youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/watch?v=abcdefghijk'),
+    ]
+    from hm import intake
+    latent = next(x['name'] for x in intake.config() if x['id'] == 'latent-main')
+    for name, url, expected in cases:
+        name = latent if name == 'Latent Space' else name
+        events = public_feed(feed(source(source=name, url=url)), NOW)['events']
+        assert events and events[0]['sources'][0]['url'] == expected
+    for url in ('https://www.youtube.com/watch?v=abcdefghijk&v=zzzzzzzzzzz',
+                'https://www.youtube.com/watch?v=bad',
+                'https://www.youtube.com/watch?token=secret'):
+        assert not public_feed(feed(source(source='Anthropic YouTube', url=url)), NOW)['events']

@@ -1,10 +1,18 @@
 """公开站只服务经过筛选的快照。采集任务单独运行，不向网页进程传入飞书凭证。"""
 import argparse
+import base64
+import binascii
+import hashlib
 import json
+from collections import Counter
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime, timezone
+from urllib.parse import parse_qs
 from pathlib import Path
 
-from .mobile import live_snapshot, write_snapshot
+from .mobile import write_snapshot
+from .reading import _time
 from .public_feed import public_feed
 from .public_ranks import rank_html
 
@@ -41,7 +49,71 @@ def publish(source, output):
     print("公开事件", len(result["events"]))
 
 
+PAGE_SIZE = 20
+
+
+def _index(snapshot):
+    """只在公开文件被替换时重新校验、索引。"""
+    data = validate(json.loads(Path(snapshot).read_bytes()))
+    rows = []
+    now = datetime.now(timezone.utc)
+    occurrences = Counter()
+    for event in data["events"]:
+        sources = [s for s in event["sources"] if (t := _time(s["collected"])) and t <= now]
+        if not sources:
+            continue
+        first = sources[0]
+        event = dict(event, sources=sources, title=first["title"], collected=first["collected"])
+        digest = hashlib.sha256(json.dumps(event, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        identity = (_time(first["collected"]).astimezone(timezone.utc).isoformat(), digest)
+        occurrences[identity] += 1
+        key = (*identity, occurrences[identity])
+        text = " ".join([event["category"], *(s[k] for s in sources for k in ("title", "source", "summary"))])
+        rows.append((key, text.casefold(), event))
+    rows.sort(key=lambda r: r[0], reverse=True)
+    return data["generated"], rows, sorted({r[2]["category"] for r in rows})
+
+
+def _page(index, query):
+    generated, rows, categories = index
+    args = parse_qs(query, keep_blank_values=True, max_num_fields=5, strict_parsing=True)
+    if any(k not in {"q", "category", "before"} or len(v) != 1 for k, v in args.items()):
+        raise ValueError("invalid query")
+    search = args.get("q", [""])[0].strip().casefold()
+    category = args.get("category", [""])[0]
+    token = args.get("before", [""])[0]
+    if len(search) > 1000 or len(category) > 1000 or len(token) > 512:
+        raise ValueError("invalid query")
+    before = None
+    if token:
+        try:
+            raw = base64.b64decode(token.encode("ascii"), altchars=b"-_", validate=True)
+            before = json.loads(raw)
+            if (not isinstance(before, list) or len(before) != 3
+                    or not isinstance(before[0], str) or not _time(before[0])
+                    or not isinstance(before[1], str) or len(before[1]) != 64
+                    or any(c not in "0123456789abcdef" for c in before[1])
+                    or type(before[2]) is not int or before[2] < 1):
+                raise ValueError("invalid cursor")
+            before = tuple(before)
+        except (ValueError, TypeError, UnicodeError, binascii.Error, OverflowError) as exc:
+            raise ValueError("invalid cursor") from exc
+    items = [(key, event) for key, text, event in rows
+             if (not category or category == event["category"]) and search in text]
+    remaining = [(key, event) for key, event in items if before is None or key < before]
+    page = remaining[:PAGE_SIZE]
+    cursor = ""
+    if len(remaining) > PAGE_SIZE:
+        cursor = base64.urlsafe_b64encode(json.dumps(page[-1][0], separators=(",", ":")).encode()).decode()
+    return dict(generated=generated, events=[event for _, event in page], categories=categories,
+                total=len(items), next=cursor)
+
+
 def handler(snapshot):
+    @lru_cache(maxsize=1)
+    def read_index(identity):
+        return _index(snapshot)
+
     pages = {"/": PAGE.read_bytes()}
     for name in ("models", "products"):
         pages["/" + name] = rank_html(name).encode()
@@ -67,16 +139,20 @@ def handler(snapshot):
                 self.wfile.write(body)
 
         def do_GET(self):
-            path = self.path.partition("?")[0]
+            path, _, query = self.path.partition("?")
             if path in pages:
                 return self.reply(200, pages[path], "text/html")
             if path != "/api/data":
                 return self.reply(404)
             try:
-                snapshot_data = validate(json.loads(Path(snapshot).read_bytes()))
-                data = json.dumps(live_snapshot(snapshot_data), ensure_ascii=False).encode()
+                info = Path(snapshot).stat()
+                index = read_index((info.st_ino, info.st_mtime_ns, info.st_size))
             except (OSError, ValueError, TypeError, OverflowError):
                 return self.reply(503)
+            try:
+                data = json.dumps(_page(index, query), ensure_ascii=False).encode()
+            except (ValueError, TypeError, OverflowError):
+                return self.reply(400)
             self.reply(200, data, "application/json")
 
         do_HEAD = do_GET

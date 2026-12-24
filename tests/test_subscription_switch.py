@@ -85,3 +85,21 @@ def test_online_command_only_creates_field_when_applying(monkeypatch, preview, c
     cli.main()
     assert calls == ([] if preview else [{layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}}])
     assert ("预览" if preview else "已按目录切换") in capsys.readouterr().out
+
+
+def test_expand_keeps_extra_subscriptions_and_is_idempotent():
+    db = Store()
+    intake.seed_sources(db)
+    db.put('信源库', 'papers', 启用=False, 间隔小时=9)
+    db.put('信源库', 'openrouter-news', 启用=True, 间隔小时=17)
+    db.save()
+    expected = {'新增': 0, '启用': 1, '停用': 0, '不变': 59}
+    assert intake.sync_sources(db, preview=True, enable_only=True) == expected
+    assert not db.changes
+    assert intake.sync_sources(db, enable_only=True) == expected
+    assert set(db.changes['信源库']) == {'papers'}
+    assert db.require('信源库', 'papers')['间隔小时'] == 9
+    assert db.require('信源库', 'openrouter-news')['启用']
+    db.save()
+    assert intake.sync_sources(db, enable_only=True)['不变'] == 60
+    assert not db.changes

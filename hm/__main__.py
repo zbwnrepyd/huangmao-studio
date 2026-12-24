@@ -78,6 +78,7 @@ def cli():
     c.add_argument("--only")
     c.add_argument("--force", action="store_true")
     c = cmds.add_parser("sync-sources", help="一次性按目录切换信源开关")
+    c.add_argument("--enable-only", action="store_true", help="只开启默认订阅，保留手选的其他源")
     c.add_argument("--dry-run", action="store_true", help="只预览，不写入")
     c = cmds.add_parser("inbox")
     for k in ("url", "note", "benchmark"):
@@ -326,7 +327,7 @@ def execute(a):
             if layout.NAMES["信源库"] not in api.tables():
                 raise ValueError("信源库不存在，请先初始化")
             api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
-        summary = ingest.sync_sources(db, preview=a.dry_run)
+        summary = ingest.sync_sources(db, preview=a.dry_run, enable_only=a.enable_only)
         if a.dry_run:
             print("预览信源切换")
             dump(summary)

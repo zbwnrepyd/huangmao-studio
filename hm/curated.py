@@ -107,8 +107,46 @@ def _entry(source, title, link, date="", summary=""):
             "摘要": summary[:4000], "类型": "机构动态", "评测": source.get("benchmark", "")}
 
 
+def research_entries(source, payload):
+    """三类目录只登记官方可定位的页面。无时间戳的条目首次用于建立基线。"""
+    parser = _Links()
+    parser.feed(payload.decode("utf8", errors="replace"))
+    sid = source["id"]
+    rows = {}
+    for entry in parser.links:
+        target = urlsplit(urljoin(source["url"], entry["href"]))
+        if target.scheme != "https" or target.netloc != urlsplit(source["url"]).netloc:
+            continue
+        title = _clean(" ".join(entry["heading"] or entry["text"]))
+        path = target.path.rstrip("/")
+        stamp = _date(entry["datetime"])
+        if sid == "matharena":
+            match = re.fullmatch(r"comp=([a-zA-Z0-9_-]+)", target.query)
+            if path or not match:
+                continue
+            path = "/?" + target.query
+            title = "MathArena · " + match[1].replace("--", " / ").replace("_", " ")
+        elif sid == "aimo":
+            path = path.removesuffix(".md")
+            match = re.fullmatch(r"/updates/(\d{4}-\d{2}-\d{2})-[a-z0-9-]+", path)
+            if not match:
+                continue
+            stamp = _date(match[1])
+        elif not re.fullmatch(r"/research/[a-z0-9-]+", path):
+            continue
+        if title:
+            url = "https://" + target.netloc + path
+            rows.setdefault(url, _entry(source, title, url, stamp, _clean(" ".join(entry["paragraph"]))))
+    return list(rows.values())
+
+
 def parse(source, payload: bytes) -> list[dict]:
     source_id = source.get("id")
+    if source_id in {"matharena", "aimo", "anthropic"}:
+        rows = research_entries(source, payload)
+        if not rows:
+            raise ValueError("研究或赛事目录未发现有效条目")
+        return rows
     if source_id in {"drb-unified", "arena-image"}:
         # 只报告官方数据版本变化。Space 的其他文件也可能更新，不能据此判定改分。
         try:
