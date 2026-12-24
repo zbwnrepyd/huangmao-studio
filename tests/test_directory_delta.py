@@ -11,6 +11,7 @@ def test_directory_across_runs(monkeypatch, tmp_path):
     source = next(s for s in intake.config() if s["id"] == "aa-articles")
     monkeypatch.setattr(intake, "config", lambda: [source])
     monkeypatch.setattr(intake, "now", lambda: "2026-12-22T12:00:00+08:00")
+    monkeypatch.setattr(collect, "_article_text", lambda _: "")
     db = Store(tmp_path / "db.json")
     intake.seed_sources(db)
 

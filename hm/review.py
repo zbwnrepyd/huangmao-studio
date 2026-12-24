@@ -1,7 +1,7 @@
 """使用发布记录和运营快照生成复盘。"""
 
 import csv
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -289,6 +289,11 @@ def _source_value(data, start, end):
         lines.append(f"| {_cell(name)} | {added} | {unique} | {marked} | {active} | {'是' if sid in failures else '—'} |")
     if not ordered:
         lines.append("| 暂无记录 | 0 | 0 | 0 | 0 | — |")
+    saved = Counter(r.get("信源编号") or "未标注信源" for r in recent if r.get("经典案例") is True)
+    if saved:
+        detail = "、".join(f"{_cell(sources.get(sid, {}).get('名称') or sid)} {n} 条"
+                          for sid, n in saved.most_common())
+        lines.append(f"\n本期新增情报中有 {sum(saved.values())} 条已标为经典案例（{detail}）。")
     if len(ordered) > 10:
         lines.append(f"\n仅列新增情报最多的 10 个信源，共 {len(ordered)} 个有新增或最近检查失败的信源。")
     lines.append(f"\n观察期内最近一次检查记录为失败的信源共 {len(failures)} 个；只保存最近结果，无法统计全部历史异常。采集时间缺失的情报不计新增。")

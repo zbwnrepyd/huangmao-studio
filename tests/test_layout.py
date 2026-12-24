@@ -154,7 +154,7 @@ def test_cycle_does_not_poll_archives(monkeypatch):
     db.save()
     api.reads.clear()
     monkeypatch.setattr(__main__, "Feishu", lambda: api)
-    monkeypatch.setattr(intake, "due", lambda *a: False)
+    monkeypatch.setattr(intake, "due", lambda *a, **kw: False)
     monkeypatch.setattr(sys, "argv", ["hm", "--online", "cycle"])
     monkeypatch.delenv("HM_DEEPSEEK_API_KEY", raising=False)
     __main__.main()

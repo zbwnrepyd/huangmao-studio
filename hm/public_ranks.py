@@ -1,33 +1,79 @@
-"""只读榜单：仅展示仓库中已审核的公开综合评测摘录。"""
+"""公开榜单目录：每个条目是一份可追溯的榜单。"""
 from html import escape
+from pathlib import Path
+from urllib.parse import urlsplit
 
-from . import site
+from . import directory
+
+CSS = Path(__file__).with_name("ranks.css").read_text(encoding="utf-8")
+JS = Path(__file__).with_name("ranks.js").read_text(encoding="utf-8")
 
 
-def rank_html(kind):
+def _esc(value):
+    return escape(str(value or ""), quote=True)
+
+
+def _link(url, label):
+    try:
+        parts = urlsplit(str(url))
+        safe = parts.scheme == "https" and bool(parts.netloc) and not any(c in str(url) for c in "\r\n\t")
+    except ValueError:
+        safe = False
+    return f'<a href="{_esc(url)}" target="_blank" rel="noopener noreferrer">{label} ↗</a>' if safe else '<span class="muted">未披露</span>'
+
+
+def rank_html(kind, *, static=False):
     if kind not in ("models", "products"):
         raise ValueError("未知榜单")
-    key = "model" if kind == "models" else "product"
-    title = "模型榜" if key == "model" else "产品榜"
+    title = "模型榜" if kind == "models" else "产品榜"
+    intro = "按能力找榜单，看看模型擅长什么。" if kind == "models" else "按任务找榜单，看看工具能完成哪些工作。"
     try:
-        board = site.public_overall()[key]
+        boards = directory.boards(kind)
     except (OSError, ValueError, KeyError, TypeError):
-        board = None
-    esc = lambda value: escape(str(value), quote=True)
-    if board:
-        rows = []
-        previous = None
-        rank = 0
-        for position, (name, condition, score) in enumerate(board["entries"], 1):
-            if score != previous:
-                rank = position
-            previous = score
-            rows.append(f'<li><span class="number">{rank:02d}</span><span class="name">{esc(name)}<small>{esc(condition)}</small></span><strong>{esc(score)}{("%" if board["metric"] == "任务完成率" else "")}</strong></li>')
-        content = f'''<section class="intro"><span class="eyebrow">公开评测摘录 · {esc(board["date"])}</span><h1>{title}</h1><p>{esc(board["benchmark"])} · {esc(board["metric"])}</p></section>
-        <section class="card"><div class="cardhead"><div><h2>{esc(board["benchmark"])}</h2><p>{esc(board["metric"])} · 按原始成绩排序，同分并列</p></div></div><ol>{''.join(rows)}</ol></section>
-        <section class="method"><h2>测试条件与来源</h2><p>{esc(board["note"])}</p><p>来源 · <a target="_blank" href="{esc(board["url"])}" rel="noopener noreferrer">{esc(board["source"])} ↗</a> · {esc(board["date"])}</p><p>单项评测只反映特定条件下的表现。完整榜单和方法见原始出处。</p></section>'''
-    else:
-        content = f'''<section class="intro"><span class="eyebrow">公开评测摘录</span><h1>{title}</h1><p>暂无可展示的公开评测数据。</p></section><section class="method"><h2>收录条件</h2><p>需要有可核验的公开来源、评测日期、指标、测试条件，以及至少两个可比较的对象。数据通过校验后才会显示。</p></section>'''
-    return f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} · 今日读报</title><style>
-    *{{box-sizing:border-box}}body{{margin:0;background:#f6f5ef;overflow-wrap:anywhere;color:#183c32;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;line-height:1.6}}a{{color:inherit}}header{{background:#fbfbf7;border-bottom:1px solid #e4ece7}}header>p{{max-width:760px;margin:auto;padding:17px 22px 0;font-size:11px;color:#41634e;font-weight:750;letter-spacing:.06em}}nav{{max-width:760px;margin:auto;display:flex;align-items:center;gap:28px;padding:13px 22px 0;white-space:nowrap}}nav a{{padding-bottom:10px;text-decoration:none;font-size:14px;color:#64786e}}nav a[aria-current]{{border-bottom:2px solid #315c41;color:#164b39;font-weight:700}}main{{max-width:760px;margin:auto;padding:34px 22px 80px}}.eyebrow{{font-size:12px;letter-spacing:.1em;color:#71877b}}h1{{font-size:38px;line-height:1.2;margin:12px 0}}.intro p,.cardhead p{{color:#718077;margin:8px 0}}.card{{background:#fff;margin-top:26px;border:1px solid #e3ebe5;border-radius:14px;overflow:hidden}}.cardhead{{padding:22px 24px;border-bottom:1px solid #e9efeb}}h2{{font-size:18px;margin:0}}ol{{list-style:none;margin:0;padding:0}}li{{display:flex;align-items:center;gap:20px;padding:17px 24px;border-bottom:1px solid #edf2ee}}li:last-child{{border:0}}.number{{width:28px;color:#90a398;font-size:13px}}.name{{flex:1;font-weight:650;min-width:0}}small{{display:block;color:#788a80;font-size:12px;font-weight:400}}strong{{font-size:19px;white-space:nowrap}}.method{{margin-top:32px;padding:24px;background:#f5f8f5;border-radius:14px;color:#52695c;font-size:14px}}.method h2{{color:#183c32}}.method p:last-child{{margin-bottom:0}}.method a{{color:#236348}}@media(max-width:600px){{nav{{gap:27px}}main{{padding:36px 20px 60px}}h1{{font-size:32px}}li{{padding:16px;gap:12px}}.cardhead{{padding:20px 16px}}}}
-    </style></head><body><header><p>黄毛 Benchmark / AI Startups</p><nav aria-label="主导航"><a href="/">读报</a><a href="/models"{' aria-current="page"' if kind == 'models' else ''}>模型榜</a><a href="/products"{' aria-current="page"' if kind == 'products' else ''}>产品榜</a></nav></header><main>{content}</main></body></html>'''
+        boards = []
+    nav = ("https://read.aistartups.cn/", "models.html", "products.html") if static else ("/", "/models", "/products")
+    categories = sorted({str(b.get("category") or "未分类") for b in boards})
+    options = ''.join(f'<option value="{_esc(c)}">{_esc(c)}</option>' for c in categories)
+    rows, details = [], []
+    for b in boards:
+        def get(key):
+            return _esc(b.get(key, ""))
+
+        ident = get("id")
+        category = _esc(b.get("category") or "未分类")
+        rows.append(f'''<article class="board" data-category="{category}" data-search="{get('name')} {get('summary')} {get('publisher')} {category}" data-updated="{get('updated')}" data-added="{get('added')}" data-featured="{'true' if b.get('featured') else 'false'}">
+          <div class="board-main">
+        <div class="board-title"><h2><a href="#{ident}">{get('name')}</a></h2>{'<span class="pick">黄毛精选</span>' if b.get('featured') else ''}</div><p>{get('summary') or '测评内容未披露'}</p>
+        <div class="meta"><span>{get('publisher') or '机构未披露'}</span><span>{category}</span><span>更新 {get('updated') or '未披露'}</span>
+        <span class="added">收录 {get('added') or '未披露'}</span></div></div>
+        <div class="actions">{_link(b.get('url', ''), '官方榜单')}
+        <a class="detail-link" href="#{ident}">查看详情 <span aria-hidden="true">→</span></a></div>
+        </article>''')
+        fields = (("测试对象", "subjects"), ("评测方法", "method"), ("榜单意义", "meaning"), ("局限", "limits"), ("已知实质更新", "change"))
+        sections = ''.join(f'<section><h3>{label}</h3><p>{get(key) or "未披露"}</p></section>' for label, key in fields)
+        details.append(f'''<article class="detail" id="{ident}">
+        <a class="back" href="#">← 返回榜单目录</a>
+        <div class="detail-head"><span class="eyebrow">{category} · {get('publisher') or '机构未披露'}</span><h2>{get('name')}</h2><p>{get('summary')}</p>
+        <div class="meta"><span>有效更新 {get('updated') or '未披露'}</span><span>入库 {get('added') or '未披露'}</span></div></div>
+        <div class="detail-body">{sections}<section><h3>来源</h3><p>官方榜单 · {_link(b.get('url', ''), '打开来源')}</p><p>更新依据 · {_link(b.get('evidence', ''), '查看依据')}</p></section></div>
+        </article>''')
+    archive = '<p><a href="archive.html">查看历史成绩快照</a></p>' if static else ''
+    return f'''<!doctype html>
+        <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{title} · 今日读报</title><style>{CSS}</style></head>
+        <body><header><p>黄毛 Benchmark / AI Startups</p>
+        <nav aria-label="主导航">
+        <a href="{nav[0]}">读报</a>
+        <a href="{nav[1]}"{' aria-current="page"' if kind == 'models' else ''}>模型榜</a>
+        <a href="{nav[2]}"{' aria-current="page"' if kind == 'products' else ''}>产品榜</a></nav></header>
+        <main><div class="directory">
+        <section class="intro"><span class="eyebrow">黄毛 BENCHMARK · 榜单目录</span><h1>{title}</h1><p>{intro}</p><p>默认按已核实的成绩或规则更新排序，日期不明的排在最后。</p></section>
+        <div class="toolbar">
+        <input id="search" type="search" placeholder="搜索榜单、机构或评测内容" aria-label="搜索榜单">
+        <select id="category" aria-label="分类"><option value="">全部分类</option>{options}</select>
+        <select id="sort" aria-label="排序与筛选"><option value="updated">最近更新</option>
+        <option value="featured">黄毛精选</option>
+        <option value="added">最新收录</option></select></div>
+        <p class="count" aria-live="polite"></p>
+        <div class="list">{''.join(rows)}<div class="empty" {'hidden' if rows else ''}>暂无可展示的榜单。</div></div>{archive}</div>{''.join(details)}</main>
+        <script>{JS}</script></body></html>'''

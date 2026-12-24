@@ -1,4 +1,5 @@
 """只输出公开信源抓取统计，不输出正文或完整链接。"""
+import argparse
 import ipaddress
 import json
 import re
@@ -76,7 +77,34 @@ def probe(src):
     return result
 
 
+def trial_parse(name, payload):
+    from .collect import _index_news
+    from .curated import research_entries
+    source = next(x for x in config() if x["id"] == name)
+    rows = (_index_news(payload, source) if name in {"papers", "hn"}
+            else research_entries(source, payload))
+    return len(rows), max((x["发布时间"][:10] for x in rows if x.get("发布时间")), default="")
+
+
+def trial_probe(name):
+    from .collect import _download
+    try:
+        url = next(x["url"] for x in config() if x["id"] == name)
+        count, newest = trial_parse(name, _download(url))
+        return {"id": name, "count": count, "newest": newest, "status": "成功" if count else "无有效条目"}
+    except Exception as exc:
+        return {"id": name, "count": 0, "newest": "", "status": "失败: " + type(exc).__name__}
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--trial", action="store_true", help="只读试读五个赛事、研究及社区信源")
+    args = parser.parse_args()
+    if args.trial:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            for result in pool.map(trial_probe, ("matharena", "aimo", "anthropic", "papers", "hn")):
+                print("TRIAL " + json.dumps(result, ensure_ascii=False), flush=True)
+        return
     with ThreadPoolExecutor(max_workers=8) as pool:
         for result in pool.map(probe, candidates()):
             print('PROBE ' + json.dumps(result, ensure_ascii=False), flush=True)

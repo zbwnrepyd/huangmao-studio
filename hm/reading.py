@@ -132,7 +132,7 @@ def _reading_note(row):
     fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
     failed = (empty and not row.get("事实摘录") and status in (
         "中文或证据校验未通过，原文已保留", "仅据来源片段整理，完整上下文请查看原文。"))
-    if (status == "机器摘录，待核实" or (empty and status in ("", "待补中文摘要"))
+    if (status == "机器摘录，待核实" or (empty and status in ("", "待补中文摘要", "详情已采集"))
             or failed
             or (status == "本地编译，待核实" and note.get("旧稿指纹")
                 and fingerprint == note["旧稿指纹"])):
@@ -430,3 +430,27 @@ def prior_notes(db, exclude=()):
         else:
             result.append({"情报编号": row["编号"], "标题": title, "我的想法": _note(row)})
     return result
+
+
+def saved_cases(db, keyword=""):
+    """只读回看，允许无链接的人工案例，隐藏私人笔记与链接参数。"""
+    from . import research
+
+    archives = {}
+    for record in research.listing():
+        if record.get("情报编号"):
+            archives.setdefault(record["情报编号"], []).append(record["研究编号"])
+    result = []
+    for row in db.rows("情报库"):
+        if row.get("经典案例") is not True:
+            continue
+        text = " ".join(str(row.get(k) or "") for k in (
+            *editor.PUBLIC_FIELDS, "中文标题", "中文摘要", "评测类型", "备注", "我的想法"))
+        if editor.PRIVATE.search(text) or keyword.strip().casefold() not in text.casefold():
+            continue
+        link = (_public(row) or {}).get("原始链接", "")
+        result.append(dict(情报编号=row["编号"], 标题=row.get("中文标题") or row.get("标题", ""),
+                           评测=row.get("评测", ""), 评测类型=row.get("评测类型", ""),
+                           采集时间=row.get("采集时间", ""), 原始链接=link,
+                           研究编号=archives.get(row["编号"], [])))
+    return sorted(result, key=lambda row: row["采集时间"] or "", reverse=True)

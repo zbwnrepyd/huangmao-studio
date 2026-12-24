@@ -47,14 +47,16 @@ def seed_sources(db, *, additions_only=False):
             类别=item["kind"],
             地址=item["url"],
             评测=item["benchmark"],
+            信源分类=(existing or {}).get("信源分类") or item.get("source_class", ""),
+            主要价值=(existing or {}).get("主要价值") or item.get("purpose", ""),
             信源角色=item.get("role", "待核实"),
             独立性=item.get("independence", "待核实"),
             **extra,
         )
 
 
-def sync_sources(db, *, preview=False):
-    """一次性应用目录开关；已有记录只修改开关。"""
+def sync_sources(db, *, preview=False, enable_only=False):
+    """一次性应用目录开关，同时补齐缺失的信源分类及说明。"""
     catalog = config()
     ids = [item["id"] for item in catalog]
     if len(ids) != len(set(ids)) or any(type(item["enabled"]) is not bool for item in catalog):
@@ -64,11 +66,15 @@ def sync_sources(db, *, preview=False):
         sid = item["id"]
         row = db.get("信源库", sid)
         enabled = item["enabled"]
+        if enable_only and not enabled:
+            continue
         if row is None:
             summary["新增"] += 1
             if not preview:
                 db.put("信源库", sid, 名称=item["name"], 类别=item["kind"],
                        地址=item["url"], 评测=item["benchmark"],
+                       信源分类=item.get("source_class", ""),
+                       主要价值=item.get("purpose", ""),
                        信源角色=item.get("role", "待核实"),
                        独立性=item.get("independence", "待核实"),
                        启用=enabled, 间隔小时=item["interval"])
@@ -78,6 +84,10 @@ def sync_sources(db, *, preview=False):
             summary["启用" if enabled else "停用"] += 1
             if not preview:
                 db.put("信源库", sid, 启用=enabled)
+        if row is not None and not preview:
+            fields = {k: v for k, v in (("信源分类", item.get("source_class", "")), ("主要价值", item.get("purpose", ""))) if v and not row.get(k)}
+            if fields:
+                db.put("信源库", sid, **fields)
     return summary
 
 
@@ -218,6 +228,10 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
                 状态="待处理",
             )
             total += 1
+        elif (old.get("采集方式") == "自动" and old.get("信源编号") == sid
+              and old.get("摘要状态") in {"详情待采集", "详情采集失败"}
+              and a.get("摘要状态") in {"详情已采集", "详情采集失败", "详情重试失败"}):
+            db.put("情报库", key, 摘要=a.get("摘要", ""), 摘要状态=a["摘要状态"])
         elif old.get("采集方式") == "人工":
             db.put(
                 "情报库",
@@ -308,7 +322,7 @@ def label_missing(db, limit=80):
     catalog = {x["id"]: x for x in config()}
     remaining = limit
     for row in sorted(db.rows("情报库"), key=lambda x: x.get("采集时间") or "", reverse=True):
-        if not row.get("信源编号") or (row.get("研究对象") and row.get("内容性质")):
+        if not row.get("信源编号") or (row.get("研究对象") and row.get("内容性质") and row.get("评测类型")):
             continue
         labels = intel.labels(row, catalog.get(row["信源编号"], {}))
         values = {k: v for k, v in labels.items() if v and not row.get(k)}
@@ -340,21 +354,64 @@ def annotate(db):
         db.put("情报库", row["编号"], **fields)
 
 
-def due(row, stamp):
-    failures = int(row.get("连续失败", 0))
+def _activity(rows, stamp):
+    """以实际入库时间算最近产量，人工投稿、旧文回填和无效记录不提频。"""
+    from .reading import _time
+
+    end = _time(stamp)
+    activity = {}
+    for item in rows:
+        sid = item.get("信源编号")
+        if (not sid or item.get("采集方式") != "自动" or item.get("收件编号")
+                or item.get("状态") in ("合并", "忽略") or item.get("筛选反馈") == "不相关"):
+            continue
+        collected = _time(item.get("采集时间"))
+        if not collected or collected > end:
+            continue
+        published = _time(item.get("发布时间"))
+        if not published or not timedelta(0) <= collected - published <= timedelta(hours=48):
+            continue
+        count, last = activity.get(sid, (0, collected))
+        activity[sid] = (count + int(end - collected < timedelta(days=7)), max(last, collected))
+    return activity
+
+
+def interval_hours(row, source, activity, stamp):
+    """每周新增 n 条时目标为每条检查三次。按现有两小时调度取整。"""
+    from .reading import _time
+
+    failures = int(row.get("连续失败") or 0)
+    if failures:
+        return min(24, 2 ** min(failures, 5))
+    base = float(row["间隔小时"])
+    if base != source.get("interval"):
+        # 飞书手调值优先。恢复目录默认值即恢复自适应。
+        return base
+    count, last = activity.get(source.get("id"), (0, None))
+    protected = source.get("source_class") in {"专业评测机构", "赛事与挑战平台", "厂商与研究机构"}
+    ceiling = 6 if protected else 12
+    if not protected and last:
+        silent = (_time(stamp) - last).days
+        if silent >= 30:
+            return 24
+        if silent >= 14:
+            return 18
+    return min(ceiling, max(2, 2 * math.ceil(28 / count))) if count else ceiling
+
+
+def due(row, stamp, *, hours=None):
+    from .reading import _time
+
+    failures = int(row.get("连续失败") or 0)
     last = row.get("最近检查") if failures else row.get("最近成功")
     if not last:
         return True
-    base = float(row["间隔小时"])
-    idle = int(row.get("连续无更新", 0))
-    hours = (
-        min(24, 2 ** min(failures, 5))
-        if failures
-        else max(base, min(48, base * 2 ** min(idle // 3, 3)))
-    )
-    return (
-        datetime.fromisoformat(stamp) - datetime.fromisoformat(last)
-    ).total_seconds() >= hours * 3600
+    if hours is None:
+        hours = interval_hours(row, {}, {}, stamp)
+    previous = _time(last)
+    if previous is None:
+        raise ValueError("检查时间无效")
+    return (_time(stamp) - previous).total_seconds() >= hours * 3600
 
 
 def directory_delta(articles, previous, stamp, hours=24):
@@ -399,12 +456,14 @@ def collect(db, force=False, only=None):
     fail = []
     db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
     limit = int(os.getenv("HM_MAX_INTAKE", "500"))
+    db._detail_budget = [12]
     used = manual(db)
     if used > limit:
         raise RuntimeError("人工收件超过单次入库上限，未提交")
     catalog = config()
     if only and not any(x["id"] == only for x in catalog):
         raise ValueError("找不到信源编号")
+    activity = _activity(db.rows("情报库"), now())
     for s in catalog:
         sid = s["id"]
         if only and only != sid:
@@ -430,7 +489,8 @@ def collect(db, force=False, only=None):
             if isinstance(interval, bool) or not math.isfinite(float(interval)) or float(interval) <= 0:
                 raise ValueError
             stamp = now()
-            if not force and not due(r, stamp):
+            hours = interval_hours(r, s, activity, stamp)
+            if not force and not due(r, stamp, hours=hours):
                 continue
         except (TypeError, ValueError, OverflowError):
             fail.append(sid)
@@ -447,7 +507,6 @@ def collect(db, force=False, only=None):
         }
         try:
             a, b = fetch(s)
-            public_articles = [dict(x) for x in a]
             if not a and not b and s["kind"] in ("swe_bench", "metr_horizon"):
                 raise ValueError("榜单返回空结果")
             def article_time(item):
@@ -458,15 +517,22 @@ def collect(db, force=False, only=None):
                     return None
 
             directory = None
+            all_articles = a
             if s["kind"] == "curated":
                 a, directory = directory_delta(a, r, stamp, s.get("first_hours", 24))
-            elif a and (s.get("first_hours") or (not only and s.get("enabled") and s["kind"] == "rss")):
+                from . import curated
+                a = curated.enrich_new(s, a, all_articles, db, db._detail_budget)
+            elif a and (s.get("first_hours") or s["kind"] in {"rss", "hn", "papers"}):
                 # 首次只拿最近一天。后续保留相同的时间重叠，避免第二轮倒灌旧文。
                 start = datetime.fromisoformat(r.get("最近成功") or stamp)
                 if start.tzinfo is None:
                     start = start.replace(tzinfo=timezone.utc)
-                floor = start - timedelta(hours=s.get("first_hours", 24))
-                a = [x for x in a if article_time(x) and floor <= article_time(x) <= datetime.fromisoformat(stamp)]
+                # 显式单源试采旧订阅时可回看一周。日常轮询保持一天的重叠。
+                manual_probe = only and not s.get("first_hours")
+                floor = start - timedelta(hours=s.get("first_hours", 168 if manual_probe else 24))
+                end = datetime.fromisoformat(stamp)
+                a = [x for i, x in enumerate(a)
+                     if (floor <= t <= end if (t := article_time(x)) else manual_probe and i < 10)]
             elif a and not r.get("最近成功"):
                 a = sorted(a, key=lambda item: article_time(item) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:10]
             elif a:
@@ -479,7 +545,7 @@ def collect(db, force=False, only=None):
             if used + ni + nb > limit:
                 raise OverflowError("单次入库超限")
             used += ni + nb
-            summary = f"新增情报 {ni}，新增跑分 {nb}"
+            summary = f"新增情报 {ni}，新增跑分 {nb}，本轮检查间隔 {hours:g} 小时"
             detail = "，".join(f"{name} {value}" for name, value in diagnostics.items())
             db.put(
                 "信源库",
@@ -494,7 +560,7 @@ def collect(db, force=False, only=None):
             # 此记录仅存在于进程内，异常不能影响采集或泄露旧行内容。
             try:
                 from . import translation
-                translation.capture(db, s, public_articles, snapshot["情报库"])
+                translation.capture(db, s, all_articles, snapshot["情报库"])
             except Exception:
                 pass
         except Exception as ex:
@@ -512,9 +578,9 @@ def collect(db, force=False, only=None):
                 运行结果=summary,
             )
         if not summary.startswith("采集失败"):
-            print(summary + "，" + detail)
+            print(sid, summary + "，" + detail)
         else:
-            print(summary)
+            print(sid, summary)
     annotate(db)
     label_missing(db)
     return fail
@@ -545,6 +611,11 @@ def _merge_submission(db, key, rid, url, note, benchmark, old):
         fields["备注"] = (row.get("备注", "") + "\n" + note).strip()
     if benchmark and not row.get("评测"):
         fields["评测"] = benchmark
+    current = db.get("情报库", key) or {}
+    if not current.get("评测类型"):
+        assessment = screen.assessment_type({**current, **fields})
+        if assessment:
+            fields["评测类型"] = assessment
     db.put("情报库", key, **fields)
 
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
-  <title>今日读报 · 黄毛 Benchmark / AI Startups</title>
+  <title>读报 · 黄毛 Benchmark / AI Startups</title>
   <style>
     :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #24312b; background: #f6f5ef; }
     * { box-sizing: border-box; }
@@ -45,16 +45,16 @@
     <nav aria-label="主导航"><a href="/" aria-current="page">读报</a><a href="/models">模型榜</a><a href="/products">产品榜</a></nav>
   </div></header>
   <main class="shell">
-    <h1>今日读报</h1>
-    <p class="intro">过去 24 小时收录的 AI 评测与创业动态。部分摘要由 AI 整理，具体条件请查阅原文。</p>
+    <h1>读报</h1>
+    <p class="intro">AI 评测与实验，按收录时间从新到旧排列。部分摘要由 AI 整理。</p>
     <div class="controls"><input id="search" type="search" placeholder="搜索标题、来源或摘要" aria-label="搜索标题、来源或摘要"><select id="category" aria-label="分类"><option value="">全部分类</option></select></div>
-    <div id="state" role="status">正在加载…</div><div id="list"></div>
+    <div id="state" role="status">正在加载…</div><div id="list"></div><div id="more" role="status" class="notice"></div>
   </main>
   <script>
     const list = document.querySelector('#list'), state = document.querySelector('#state');
     const search = document.querySelector('#search'), category = document.querySelector('#category');
-    const savedKey = 'hm-public-feed-view-v1';
-    let events = [], generated = '', ready = false;
+    const more = document.querySelector('#more');
+    let cursor = '', loading = false, version = 0, timer;
     function el(tag, text, cls) { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; }
     function date(value) {
       if (!value || value === '发布时间未披露') return '时间未披露';
@@ -62,17 +62,10 @@
       const parsed = new Date(value); if (Number.isNaN(parsed.getTime())) return '时间未披露';
       return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(parsed);
     }
-    function save() { if (!ready) return; try { sessionStorage.setItem(savedKey, JSON.stringify({ q: search.value, category: category.value, y: scrollY })); } catch (_) {} }
     function safeUrl(value) { try { const url = new URL(value); return url.protocol === 'https:' ? url.href : ''; } catch (_) { return ''; } }
-    function render() {
-      list.replaceChildren();
-      const query = search.value.trim().toLocaleLowerCase(); let count = 0;
+    function append(events) {
       for (const event of events) {
-        const sources = Array.isArray(event.sources) ? event.sources : [];
-        if (category.value && event.category !== category.value) continue;
-        const searchable = [event.title, event.category, ...sources.flatMap(s => [s.title, s.summary, s.source])].join(' ').toLocaleLowerCase();
-        if (query && !searchable.includes(query)) continue;
-        count++;
+        const sources = event.sources;
         const card = el('article');
         card.append(el('span', [event.category || '未分类', '收录 ' + date(event.collected)].join(' · '), 'meta'), el('h2', event.title || '未命名事件'));
         sources.forEach((source, index) => {
@@ -95,25 +88,60 @@
         if (!sources.length) card.append(el('p', '暂无来源信息。', 'notice'));
         list.append(card);
       }
-      state.textContent = (count ? count + ' 个事件' : (events.length ? '没有符合条件的事件。' : '暂无读报内容。')) + ' · 更新 ' + date(generated) + '（北京时间）';
     }
     async function load() {
-      state.textContent = '正在加载…';
+      if (loading) return;
+      const request = version;
+      loading = true;
+      more.textContent = '正在加载…';
+      const params = new URLSearchParams({ q: search.value.trim(), category: category.value, before: cursor });
       try {
-        const response = await fetch('/api/data', { cache: 'no-store' }); if (!response.ok) throw new Error();
-        const data = await response.json(); if (!Array.isArray(data.events)) throw new Error();
-        events = data.events.filter(event => event && typeof event === 'object'); generated = data.generated;
-        category.replaceChildren(el('option', '全部分类')); category.firstChild.value = '';
-        for (const item of [...new Set(events.map(event => event.category).filter(Boolean))].sort()) category.append(el('option', item));
-        let view = {}; try { view = JSON.parse(sessionStorage.getItem(savedKey) || '{}') || {}; } catch (_) {}
-        if (!ready) { search.value = typeof view.q === 'string' ? view.q : ''; category.value = typeof view.category === 'string' ? view.category : ''; }
-        render();
-        if (!ready && Number.isFinite(view.y)) requestAnimationFrame(() => scrollTo(0, view.y));
-        ready = true;
-      } catch (_) { state.textContent = '加载失败，请检查连接后'; const retry = el('button', '重试', 'retry'); retry.type = 'button'; retry.onclick = load; state.append(' ', retry, '。'); }
+        const response = await fetch('/api/data?' + params, {cache: 'no-store'});
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (request !== version) return;
+        if (!cursor) {
+          const selected = category.value;
+          category.replaceChildren(new Option('全部分类', ''));
+          for (const item of data.categories) category.add(new Option(item, item));
+          category.value = selected;
+          state.textContent = (data.total ? data.total + ' 个事件' : '暂无符合条件的事件') + ' · 更新 ' + date(data.generated) + '（北京时间）';
+        }
+        append(data.events);
+        cursor = data.next;
+        more.replaceChildren();
+        if (cursor) {
+          const next = el('button', '加载更多', 'retry');
+          next.onclick = load;
+          more.append(next);
+          requestAnimationFrame(checkEnd);
+        } else if (list.childElementCount) more.textContent = '已看到最早一条';
+      } catch (_) {
+        if (request !== version) return;
+        const retry = el('button', '重试', 'retry');
+        retry.onclick = load;
+        more.replaceChildren('加载失败，', retry);
+      } finally {
+        if (request === version) loading = false;
+      }
     }
-    search.addEventListener('input', () => { render(); save(); }); category.addEventListener('change', () => { render(); save(); });
-    addEventListener('pagehide', save); load();
+    function checkEnd() {
+      if (cursor && more.getBoundingClientRect().top < innerHeight + 450) load();
+    }
+    function reset(delay) {
+      version++;
+      cursor = '';
+      loading = false;
+      clearTimeout(timer);
+      list.replaceChildren();
+      more.replaceChildren();
+      state.textContent = '正在加载…';
+      timer = setTimeout(load, delay);
+    }
+    search.addEventListener('input', () => reset(200));
+    category.addEventListener('change', () => reset(0));
+    addEventListener('scroll', checkEnd, {passive:true});
+    load();
   </script>
 </body>
 </html>

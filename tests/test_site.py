@@ -63,7 +63,11 @@ def test_public_build_has_no_reader_data_or_local_workspace_storage(snapshot, tm
     site.build(snapshot, public_dir)
     site.build(snapshot, demo_dir, include_demo=True)
 
-    public_page = (public_dir / "index.html").read_text(encoding="utf-8")
+    index = (public_dir / "index.html").read_text(encoding="utf-8")
+    assert index == (public_dir / "models.html").read_text(encoding="utf-8")
+    assert '榜单目录' in index and 'products.html' in index
+    assert '榜单目录' in (public_dir / "products.html").read_text(encoding="utf-8")
+    public_page = (public_dir / "archive.html").read_text(encoding="utf-8")
     public_data = (public_dir / "benchmarks.json").read_text(encoding="utf-8")
     demo_reader = (demo_dir / "index.html").read_text(encoding="utf-8")
     demo_archive = (demo_dir / "benchmarks.html").read_text(encoding="utf-8")
@@ -99,7 +103,7 @@ def test_build_escapes_inline_data_without_changing_raw_json(snapshot, tmp_path)
     text = "条件 </script> & <样例>"
     raw = dict(snapshot["rows"][0], conditions=text)
     site.build(dict(snapshot, rows=[raw]), tmp_path)
-    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    page = (tmp_path / "archive.html").read_text(encoding="utf-8")
     data = (tmp_path / "benchmarks.json").read_text(encoding="utf-8")
     assert text not in page
     inline = page.split("window.HM_DATA = ", 1)[1]

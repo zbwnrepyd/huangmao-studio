@@ -90,6 +90,20 @@ def test_sensitive_url_and_unknown_source_rejected():
     )["events"]
 
 
+def test_old_history_keeps_only_automatic_public_rows():
+    from datetime import timedelta
+    old = (NOW - timedelta(days=90)).isoformat()
+    snapshot = mobile.export([
+        row(采集时间=old),
+        row(编号='manual', 采集时间=old, 采集方式='人工'),
+        row(编号='private', 采集时间=old, 备注='保密'),
+        row(编号='attachment', 采集时间=old, 附件='private-file'),
+        row(编号='secret', 采集时间=old, 原始链接='https://example.com/?token=secret'),
+    ], NOW)
+    assert sum(len(e['sources']) for e in snapshot['events']) == 1
+    assert 'private-file' not in json.dumps(snapshot)
+
+
 def test_expired_snapshot_is_not_served():
     from datetime import timedelta
 

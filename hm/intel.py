@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 from urllib.parse import urlsplit
 from collections import defaultdict
 
-from . import events
+from . import events, screen
 
 KINDS = ("跑分数据", "评测研究", "厂商发布", "观点解读", "实测与争议", "商业信号")
 TRIAL = re.compile(
@@ -96,7 +96,7 @@ CLAIM = re.compile(r"声称|宣称|据称|自称|号称|\b(?:claims?|claimed|acc
 MEASURED = re.compile(r"(?:得分|成绩|准确率|解决率|排名)\s*[:：为达]?\s*\d|\b(?:score|accuracy|rank(?:ed)?)\s*(?:of|is|:)?\s*\d", re.I)
 
 
-def labels(row, source):
+def _labels(row, source):
     """给出两个独立标签；无法判断或线索冲突时留空。"""
     title = row.get("标题") or ""
     summary = re.split(r"\n\s*\n", row.get("摘要") or "", maxsplit=1)[0]
@@ -135,6 +135,13 @@ def labels(row, source):
     else:
         nature = ""
     return {"研究对象": subject, "内容性质": nature}
+
+
+def labels(row, source):
+    result = _labels(row, source)
+    if kind := screen.assessment_type(row):
+        result["评测类型"] = kind
+    return result
 
 
 MODEL = re.compile(

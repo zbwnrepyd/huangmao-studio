@@ -33,20 +33,20 @@ def test_english_research_before_cutoff_and_repeat():
     assert not work.propose(db)
 
 
-def test_overflow_and_backoff(monkeypatch):
+def test_overflow_and_manual_interval(monkeypatch):
     d = Store()
     intake.seed(d)
     monkeypatch.setenv("HM_MAX_INTAKE", "1")
     feed = [
-        dict(标题="Eval", 原始链接="https://example.org/" + str(i)) for i in range(2)
+        dict(标题="Eval", 原始链接="https://example.org/" + str(i), 发布时间=intake.now()) for i in range(2)
     ]
     with patch("hm.collect.fetch", return_value=(feed, [])):
         assert intake.collect(d, only="metr-blog") == ["metr-blog"]
     assert not d.rows("情报库")
     assert not d.require("信源库", "metr-blog").get("最近成功")
     row = dict(最近成功="2026-12-10T00:00:00", 间隔小时=6, 连续无更新=3)
-    assert not intake.due(row, "2026-12-10T08:00:00")
-    assert intake.due(row, "2026-12-10T12:00:00")
+    assert not intake.due(row, "2026-12-10T05:59:00")
+    assert intake.due(row, "2026-12-10T06:00:00")
 
 
 def test_budget_across_saves():

@@ -7,7 +7,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [bootstrap, upgrade, workspace, status, reminders, column-diff, sync-sources, views, audit, check, check-write, init, form, cycle, board, review]
+        options: [bootstrap, upgrade, workspace, status, reminders, column-diff, expand-sources, sync-sources, views, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
     - cron: '43 11 * * 0'
@@ -80,6 +80,7 @@ jobs:
               python -m hm --online upgrade
               audit
               python -m hm --online workspace ;;
+            expand-sources) python -m hm --online sync-sources --enable-only ;;
             views) python -m hm --online views ;;
             audit) audit ;;
             check|check-write|init|form|cycle|workspace|status|reminders|column-diff|sync-sources) python -m hm --online "$ACTION" ;;

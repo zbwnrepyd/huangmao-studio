@@ -39,6 +39,8 @@ def cli():
         "schema",
     ):
         cmds.add_parser(cmd)
+    c = cmds.add_parser("cases", help="只读查找勾选为经典案例的情报")
+    c.add_argument("keyword", nargs="?", default="")
     c = cmds.add_parser("today")
     c.add_argument("--with-columns", action="store_true", help="附上开工时的栏目启用版本")
     c.add_argument("--offset", type=int, default=0, help="从第几条标记开始，默认 0")
@@ -76,6 +78,7 @@ def cli():
     c.add_argument("--only")
     c.add_argument("--force", action="store_true")
     c = cmds.add_parser("sync-sources", help="一次性按目录切换信源开关")
+    c.add_argument("--enable-only", action="store_true", help="只开启默认订阅，保留手选的其他源")
     c.add_argument("--dry-run", action="store_true", help="只预览，不写入")
     c = cmds.add_parser("inbox")
     for k in ("url", "note", "benchmark"):
@@ -172,6 +175,9 @@ def execute(a):
     day = ingest.now()[:10]
     failed = []
     coverage = None
+    if cmd == "cases":
+        dump(reading.saved_cases(db, a.keyword))
+        return
     if cmd == "status":
         from .workspace import summary
         dump(summary(api, work.local(ingest.now())))
@@ -321,7 +327,7 @@ def execute(a):
             if layout.NAMES["信源库"] not in api.tables():
                 raise ValueError("信源库不存在，请先初始化")
             api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
-        summary = ingest.sync_sources(db, preview=a.dry_run)
+        summary = ingest.sync_sources(db, preview=a.dry_run, enable_only=a.enable_only)
         if a.dry_run:
             print("预览信源切换")
             dump(summary)

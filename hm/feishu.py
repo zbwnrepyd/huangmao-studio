@@ -207,6 +207,7 @@ class Feishu:
                 for name, value in row.items()
                 if not name.startswith("_")
                 and fields.get(name, {}).get("type") != 17
+                and (name not in {"信源分类", "主要价值", "评测类型", "经典案例"} or name in fields)
                 and (name != "阅读链接" or fields.get(name, {}).get("type") == 15)
             }
             if not values:
