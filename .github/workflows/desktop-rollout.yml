@@ -5,7 +5,7 @@ on:
       operation:
         description: split-preview 只读检查，split-apply 拆分创作中心并在核验后删除旧表
         type: choice
-        options: [audit, setup, column-preview, columns, split-preview, split-apply]
+        options: [audit, setup, column-preview, columns, split-preview, split-apply, align-operations]
         default: audit
 permissions:
   contents: read
@@ -40,5 +40,6 @@ jobs:
             columns) python -m hm.column_switch --apply ;;
             split-preview) python -m hm.rollout --split ;;
             split-apply) python -m hm.rollout --split --apply ;;
+            align-operations) python -m hm.rollout --align-operations --apply ;;
             *) exit 2 ;;
           esac

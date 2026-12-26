@@ -1,4 +1,5 @@
 """隔离暂存表的合成流程演练；只在完整核验后清除本轮记录。"""
+import re
 import secrets
 import tempfile
 from pathlib import Path
@@ -14,6 +15,10 @@ _KEYS = ("选题库", "选题素材", "作品库")
 
 def _normalized(row):
     def norm(key, value):
+        if key in {"H", "K", "R"} and isinstance(value, str) and re.fullmatch(r"[123](?:\.0+)?", value):
+            return int(value[0])
+        if key == "原始链接" and value == "https://example.org":
+            return "https://example.org/"
         if key == "插图" and isinstance(value, list):
             return [item.get("file_token") for item in value]
         return value
@@ -84,6 +89,8 @@ class _Isolated:
                     row.pop(k, None)
             expected[rid] = row
         if expected != after:
+            for rid, values in after.items():
+                _diagnose(expected.get(rid, {}), values)
             raise ValueError("写入回读内容不符")
         self.expected[table] = after
 
@@ -117,23 +124,79 @@ class _Isolated:
         self._check()
 
 
+def _sample(db, key, capture=None):
+    db.put("选题库", key, 题目="演练选题", 状态="待处理", 情报编号="演练")
+    db.save()
+    if capture:
+        capture(db)
+    def step(stage, **data):
+        result = pitch.apply(db, stage, {"栏目": "AI选型指导", **data})
+        db.save()
+        if capture:
+            capture(db)
+        return result
+    points = step("takeaways", 条目={key: ["演练判断甲", "演练判断乙"]})
+    example = step("example", 原始链接="https://example.org/", 低粉爆文拆解="演练拆解", 情绪钩子="演练钩子", 爆点="演练亮点", 行文范式="演练范式")
+    match = step("match", 判断编号=points[0], 爆文编号=example, H=3, K=2, R=2, 匹配理由="演练匹配", 理由="演练评分")
+    step("meeting", 匹配编号=match, 题目="演练标题", 单一主线="演练主线", 行文大纲="演练大纲", 主编定题=True)
+    step("schedule", 选题编号=key, 载体平台="公众号", 排期="2030-01-01 10:00", 主编确认排期=True)
+    return step
+
+def _diagnose(expected, actual):
+    # 输出受管字段名和类型，不记录单元格内容、标识和 URL。
+    known = set().union(*(layout.FIELDS[k] for k in _KEYS))
+    diff = [(k if k in known else "其他", type(expected.get(k)).__name__, type(actual.get(k)).__name__)
+            for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k)]
+    if diff:
+        print("演练字段差异", diff, flush=True)
+
+
+def recover(api, names):
+    """只回收被中断的固定样例。按随机题号在本地重放，逐字段匹配任一步的完整快照。"""
+    if set(names) != set(_KEYS) or not all(t.startswith("98 演练 · ") for t in names.values()):
+        raise ValueError("演练表名称异常")
+    rows = {k: api.read(t) for k, t in names.items()}
+    if len(rows["选题库"]) != 1 or rows["作品库"]:
+        return
+    key = rows["选题库"][0].get("编号", "")
+    if not re.fullmatch(r"rehearsal-[0-9a-f]{24}", key):
+        return
+    def snapshot(records):
+        return {k: sorted([_normalized({f:v for f,v in r.items() if f != "_rid"}) for r in records[k]],
+                          key=lambda r:r.get("编号", "")) for k in _KEYS}
+    checks = []
+    def capture(db):
+        checks.append(snapshot({k: [dict(r, 记录类型=layout.TYPES[k]) for r in db.rows(k)] for k in _KEYS}))
+    _sample(Store(), key, capture)
+    current = snapshot(rows)
+    print("中断样例行数", [len(rows[k]) for k in _KEYS], flush=True)
+    if current not in checks:
+        for k in _KEYS:
+            for row in current[k]:
+                candidates = [r for state in checks for r in state[k] if r["编号"] == row.get("编号")]
+                if candidates:
+                    _diagnose(min(candidates, key=lambda r:sum(r.get(f) != row.get(f) for f in r.keys() | row.keys())), row)
+        raise ValueError("中断样例不匹配")
+    for k in ("选题素材", "选题库"):
+        table = names[k]
+        before = {r["_rid"]: _normalized(r) for r in rows[k]}
+        for rid in list(before):
+            if {r["_rid"]: _normalized(r) for r in api.read(table)} != before:
+                raise ValueError("演练记录已变更")
+            api._call("DELETE", api._table_path(table) + "/records/" + quote(rid, safe=""))
+            del before[rid]
+    if any(api.read(t) for t in names.values()):
+        raise ValueError("演练记录回收失败")
+    print("上轮演练与固定样例完全一致，已回收", flush=True)
+
+
 def run(api, names):
     """对三个空暂存表进行完整合成演练；失败时保留记录供人工核对。"""
     try:
         isolated = _Isolated(api, names)
         db = Store(remote=layout.Remote(isolated))
         key = "rehearsal-" + secrets.token_hex(12)
-        db.put("选题库", key, 题目="演练选题", 状态="待处理", 情报编号="演练")
-        db.save()
-        def step(stage, **data):
-            result = pitch.apply(db, stage, {"栏目": "AI选型指导", **data})
-            db.save()
-            return result
-        points = step("takeaways", 条目={key: ["演练判断甲", "演练判断乙"]})
-        example = step("example", 原始链接="https://example.org/", 低粉爆文拆解="演练拆解", 情绪钩子="演练钩子", 爆点="演练亮点", 行文范式="演练范式")
-        match = step("match", 判断编号=points[0], 爆文编号=example, H=3, K=2, R=2, 匹配理由="演练匹配", 理由="演练评分")
-        step("meeting", 匹配编号=match, 题目="演练标题", 单一主线="演练主线", 行文大纲="演练大纲", 主编定题=True)
-        step("schedule", 选题编号=key, 载体平台="公众号", 排期="2030-01-01 10:00", 主编确认排期=True)
+        step = _sample(db, key)
         runtime = Path("runtime").resolve()
         runtime.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="rehearse-", dir=runtime) as folder:
