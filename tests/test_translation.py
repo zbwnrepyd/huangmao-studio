@@ -23,6 +23,15 @@ def test_fresh_must_be_from_public_fetch(monkeypatch):
     assert len(rows) == 1 and rows[0]["标题"] == ARTICLE["标题"]
 
 
+def test_chinese_source_excerpt_without_chinese_title_still_needs_translation(monkeypatch):
+    monkeypatch.setattr(intake, "now", lambda: "2026-12-18T15:00:00+08:00")
+    db = Store()
+    article = {**ARTICLE, "摘要": "研究人员使用公开基准数据集评测多个模型，并报告各模型在不同任务中的表现和评估方法。"}
+    collect(db, monkeypatch, article)
+    rows = translation.candidates(db)
+    assert len(rows) == 1 and rows[0]["标题"] == article["标题"]
+
+
 @pytest.mark.parametrize("field", ["备注", "我的想法", "晚上聊", "附件", "收件编号", "跑分编号", "笔记待聊"])
 def test_old_private_markers_block(monkeypatch, field):
     monkeypatch.setattr(intake, "now", lambda: "2026-12-19T20:00:00+08:00")

@@ -1,7 +1,6 @@
 """本次公开采集载荷的翻译资格与旧条目核对。"""
 
 from datetime import datetime, timedelta
-import re
 from urllib.parse import urlsplit
 
 from . import digest, editor, intake, intel
@@ -223,12 +222,11 @@ def candidates(db, featured=()):
     public = [r for r in db.rows("情报库") if r.get("标题") and reading._public(r)
               and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"]
     def has_chinese(row):
-        summary = str(row.get("中文摘要") or "").strip()
-        raw = str(row.get("摘要") or "").strip()
-        return bool((digest.chinese(summary) and len(summary) >= 4)
-                    or (digest.chinese(raw) and len(raw) >= 4
-                        and len(re.findall(r"[\u4e00-\u9fff]", raw)) >= len(re.findall(r"[A-Za-z]", raw)))
-                    or reading._reading_note(row))
+        note = reading._reading_note(row)
+        if note and digest.ready(note.get("标题"), note.get("正文")):
+            return True
+        return (row.get("摘要状态") in ("机器摘录，待核实", "本地编译，待核实")
+                and digest.ready(row.get("中文标题") or row.get("标题"), row.get("中文摘要")))
     representatives = {max(group, key=lambda r: (reading._collected(r) or datetime.min.replace(tzinfo=intake.CN), r["编号"]))["编号"]
                        for group in intel.clusters(public) if not any(has_chinese(r) for r in group)}
     return [r for r in result if r["编号"] in representatives]

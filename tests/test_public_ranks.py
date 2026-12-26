@@ -35,3 +35,78 @@ def test_static_navigation(monkeypatch):
     html = public_ranks.rank_html('products', static=True)
     assert 'href="https://read.aistartups.cn/"' in html
     assert 'href="models.html"' in html and 'href="products.html"' in html
+
+
+def test_cards_and_details_show_interpretation_and_verified_update(monkeypatch):
+    board = dict(id='sample', name='榜单甲', summary='简介甲', meaning='用途甲',
+                 takeaway='结论甲', change='更新甲', updated='2025-02-01',
+                 evidence='https://example.com/update', url='https://example.com/')
+    monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [board])
+    for kind in ('models', 'products'):
+        html = public_ranks.rank_html(kind)
+        card, detail = html.split('<article class="detail"', 1)
+        for value in ('榜单甲', '简介甲', '用途甲', '结论甲', '更新甲', '2025-02-01', 'https://example.com/update'):
+            assert value in card and value in detail
+        assert ('选底层模型' if kind == 'models' else '选现成工具') in html
+
+
+def test_missing_card_fields_are_explicit(monkeypatch):
+    monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [dict(id='empty', name='空榜')])
+    card = public_ranks.rank_html('models').split('<article class="detail"', 1)[0]
+    assert '测评内容未披露' in card
+    assert '尚无可核实的更新' in card
+    assert 'class="update-ref"' not in card
+    assert '<dt>用途</dt><dd>未披露</dd>' in card
+    assert '<dt>看结论</dt><dd>未披露</dd>' in card
+
+
+def test_all_real_cards_show_catalog_content_without_search_attributes():
+    from html.parser import HTMLParser
+    from hm import directory
+
+    class CardParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.cards = []
+            self.card = None
+            self.depth = 0
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == 'article' and 'board' in attrs.get('class', '').split():
+                self.card = {'text': [], 'links': []}
+                self.depth = 1
+            elif self.card is not None:
+                if tag not in {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}:
+                    self.depth += 1
+                if tag == 'a':
+                    self.card['links'].append(attrs.get('href'))
+
+        def handle_endtag(self, tag):
+            if self.card is not None:
+                self.depth -= 1
+                if self.depth == 0:
+                    self.cards.append(self.card)
+                    self.card = None
+
+        def handle_data(self, data):
+            if self.card is not None:
+                self.card['text'].append(data)
+
+    total = 0
+    for kind in ('models', 'products'):
+        boards = directory.boards(kind)
+        parser = CardParser()
+        parser.feed(public_ranks.rank_html(kind))
+        assert len(parser.cards) == len(boards)
+        total += len(boards)
+        for board, card in zip(boards, parser.cards):
+            text = ' '.join(card['text'])
+            for field in ('name', 'summary', 'meaning', 'takeaway', 'change'):
+                assert board[field] and board[field] in text, (board['id'], field)
+            assert board['evidence'] in card['links'], board['id']
+            if board['updated']:
+                assert board['updated'] in text and '最新更新' in text, board['id']
+            else:
+                assert '日期未披露' in text and '已知进展' in text, board['id']
+    assert total >= 13

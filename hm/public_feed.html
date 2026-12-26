@@ -24,6 +24,9 @@
     input, select { min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #dce2d9; border-radius: 9px; color: #34483b; background: #fff; font-size: 16px; }
     input { flex: 1; } select { width: 125px; }
     #state { margin: 20px 0 12px; color: #52665a; font-size: 12px; line-height: 1.6; }
+    #state small { display:block; font-size:12px; color:#65766a; }
+    #refresh { display:block; margin-top:5px; padding:7px 12px; border:1px solid #c9dbcc; border-radius:8px; background:#eff6ee; color:#245636; cursor:pointer; }
+    #refresh[hidden] { display:none; }
     article { margin-bottom: 12px; padding: 21px; border: 1px solid #e4e9df; border-radius: 14px; background: #fff; box-shadow: 0 3px 14px #273b2a08; }
     .meta { display: block; margin-bottom: 10px; color: #75877a; font-size: 12px; line-height: 1.5; }
     h2 { margin: 0; color: #23392b; font-size: 19px; line-height: 1.5; letter-spacing: -.02em; }
@@ -48,10 +51,12 @@
     <h1>读报</h1>
     <p class="intro">AI 评测与实验，按收录时间从新到旧排列。部分摘要由 AI 整理。</p>
     <div class="controls"><input id="search" type="search" placeholder="搜索标题、来源或摘要" aria-label="搜索标题、来源或摘要"><select id="category" aria-label="分类"><option value="">全部分类</option></select></div>
-    <div id="state" role="status">正在加载…</div><div id="list"></div><div id="more" role="status" class="notice"></div>
+    <div id="state" role="status"><span id="latest">正在加载…</span><small id="sync"></small><button id="refresh" type="button" hidden>内容有更新，点击刷新</button></div>
+    <div id="list"></div><div id="more" role="status" class="notice"></div>
   </main>
   <script>
-    const list = document.querySelector('#list'), state = document.querySelector('#state');
+    const list = document.querySelector('#list'), state = document.querySelector('#latest');
+    const sync = document.querySelector('#sync'), refresh = document.querySelector('#refresh');
     const search = document.querySelector('#search'), category = document.querySelector('#category');
     const more = document.querySelector('#more');
     let cursor = '', loading = false, version = 0, timer;
@@ -88,23 +93,52 @@
         list.append(card);
       }
     }
+    let firstPage = '', checking = false, lastCheck = 0;
+    function signature(data) { return JSON.stringify([data.total, data.categories, data.events]); }
+    function showTime(data) {
+      sync.textContent = '数据刷新 ' + date(data.generated) + '（北京时间）';
+    }
+    async function page(before) {
+      const params = new URLSearchParams({ q: search.value.trim(), category: category.value, before });
+      const response = await fetch('/api/data?' + params, {cache: 'no-store'});
+      if (!response.ok) throw new Error();
+      return response.json();
+    }
+    async function checkUpdates() {
+      if (document.hidden || checking || loading || !firstPage || Date.now() - lastCheck < 60000) return;
+      const request = version;
+      checking = true;
+      try {
+        const data = await page('');
+        if (request !== version) return;
+        lastCheck = Date.now();
+        refresh.hidden = signature(data) === firstPage;
+        if (refresh.hidden) showTime(data);
+      } catch (_) {
+        if (request === version) {
+          sync.textContent = '暂时无法检查更新，已保留当前内容。';
+          refresh.hidden = false;
+          refresh.textContent = '重新加载';
+        }
+      } finally { checking = false; }
+    }
     async function load() {
       if (loading) return;
       const request = version;
       loading = true;
       more.textContent = '正在加载…';
-      const params = new URLSearchParams({ q: search.value.trim(), category: category.value, before: cursor });
       try {
-        const response = await fetch('/api/data?' + params, {cache: 'no-store'});
-        if (!response.ok) throw new Error();
-        const data = await response.json();
+        const data = await page(cursor);
         if (request !== version) return;
         if (!cursor) {
           const selected = category.value;
           category.replaceChildren(new Option('全部分类', ''));
           for (const item of data.categories) category.add(new Option(item, item));
           category.value = selected;
-          state.textContent = (data.total ? data.total + ' 个事件' : '暂无符合条件的事件') + ' · 更新 ' + date(data.generated) + '（北京时间）';
+          state.textContent = data.events.length ? data.total + ' 个事件 · 最新收录 ' + date(data.events[0].collected) : '暂无符合条件的事件';
+          showTime(data);
+          firstPage = signature(data);
+          lastCheck = Date.now();
         }
         append(data.events);
         cursor = data.next;
@@ -117,6 +151,7 @@
         } else if (list.childElementCount) more.textContent = '已看到最早一条';
       } catch (_) {
         if (request !== version) return;
+        if (!cursor) state.textContent = '暂时无法加载读报';
         const retry = el('button', '重试', 'retry');
         retry.onclick = load;
         more.replaceChildren('加载失败，', retry);
@@ -129,6 +164,10 @@
     }
     function reset(delay) {
       version++;
+      firstPage = '';
+      sync.textContent = '';
+      refresh.hidden = true;
+      refresh.textContent = '内容有更新，点击刷新';
       cursor = '';
       loading = false;
       clearTimeout(timer);
@@ -139,6 +178,10 @@
     }
     search.addEventListener('input', () => reset(200));
     category.addEventListener('change', () => reset(0));
+    refresh.onclick = () => reset(0);
+    setInterval(checkUpdates, 15 * 60 * 1000);
+    document.addEventListener('visibilitychange', checkUpdates);
+    addEventListener('pageshow', checkUpdates);
     addEventListener('scroll', checkEnd, {passive:true});
     load();
   </script>

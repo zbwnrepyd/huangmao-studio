@@ -26,7 +26,9 @@ def rank_html(kind, *, static=False):
     if kind not in ("models", "products"):
         raise ValueError("未知榜单")
     title = "模型榜" if kind == "models" else "产品榜"
-    intro = "按能力找榜单，看看模型擅长什么。" if kind == "models" else "按任务找榜单，看看工具能完成哪些工作。"
+    intro = ("想选底层模型？按能力找测试，在相同条件下比较模型表现。"
+             if kind == "models" else
+             "想选现成工具？按任务找测试，看哪套方案能把工作做完、要花多少成本。")
     try:
         boards = directory.boards(kind)
     except (OSError, ValueError, KeyError, TypeError):
@@ -41,19 +43,26 @@ def rank_html(kind, *, static=False):
 
         ident = get("id")
         category = _esc(b.get("category") or "未分类")
-        rows.append(f'''<article class="board" data-category="{category}" data-search="{get('name')} {get('summary')} {get('publisher')} {category}" data-updated="{get('updated')}" data-added="{get('added')}" data-featured="{'true' if b.get('featured') else 'false'}">
+        update = "尚无可核实的更新"
+        if b.get("change") and b.get("evidence"):
+            when = get("updated") or "日期未披露"
+            update = f'{get("change")} <span class="update-ref">{when} · {_link(b["evidence"], "依据")}</span>'
+        rows.append(f'''<article class="board" data-category="{category}" data-search="{get('name')} {get('summary')} {get('publisher')} {get('meaning')} {get('takeaway')} {get('change')} {category}" data-updated="{get('updated')}" data-added="{get('added')}" data-featured="{'true' if b.get('featured') else 'false'}">
           <div class="board-main">
         <div class="board-title"><h2><a href="#{ident}">{get('name')}</a></h2>{'<span class="pick">黄毛精选</span>' if b.get('featured') else ''}</div><p>{get('summary') or '测评内容未披露'}</p>
-        <div class="meta"><span>{get('publisher') or '机构未披露'}</span><span>{category}</span><span>更新 {get('updated') or '未披露'}</span>
+        <dl class="board-facts"><div><dt>用途</dt><dd>{get('meaning') or '未披露'}</dd></div>
+        <div class="takeaway"><dt>看结论</dt><dd>{get('takeaway') or '未披露'}</dd></div>
+        <div><dt>{'最新更新' if b.get('updated') else '已知进展'}</dt><dd>{update}</dd></div></dl>
+        <div class="meta"><span>{get('publisher') or '机构未披露'}</span><span>{category}</span>
         <span class="added">收录 {get('added') or '未披露'}</span></div></div>
         <div class="actions">{_link(b.get('url', ''), '官方榜单')}
         <a class="detail-link" href="#{ident}">查看详情 <span aria-hidden="true">→</span></a></div>
         </article>''')
-        fields = (("测试对象", "subjects"), ("评测方法", "method"), ("榜单意义", "meaning"), ("局限", "limits"), ("已知实质更新", "change"))
+        fields = (("测试对象", "subjects"), ("评测方法", "method"), ("用途", "meaning"), ("能得出什么结论", "takeaway"), ("局限", "limits"), ("最新更新" if b.get("updated") else "已知进展", "change"))
         sections = ''.join(f'<section><h3>{label}</h3><p>{get(key) or "未披露"}</p></section>' for label, key in fields)
         details.append(f'''<article class="detail" id="{ident}">
         <a class="back" href="#">← 返回榜单目录</a>
-        <div class="detail-head"><span class="eyebrow">{category} · {get('publisher') or '机构未披露'}</span><h2>{get('name')}</h2><p>{get('summary')}</p>
+        <div class="detail-head"><span class="eyebrow">{category} · {get('publisher') or '机构未披露'}</span><h2>{get('name')}</h2><p>{get('summary') or '测评内容未披露'}</p>
         <div class="meta"><span>有效更新 {get('updated') or '未披露'}</span><span>入库 {get('added') or '未披露'}</span></div></div>
         <div class="detail-body">{sections}<section><h3>来源</h3><p>官方榜单 · {_link(b.get('url', ''), '打开来源')}</p><p>更新依据 · {_link(b.get('evidence', ''), '查看依据')}</p></section></div>
         </article>''')
@@ -67,9 +76,9 @@ def rank_html(kind, *, static=False):
         <a href="{nav[1]}"{' aria-current="page"' if kind == 'models' else ''}>模型榜</a>
         <a href="{nav[2]}"{' aria-current="page"' if kind == 'products' else ''}>产品榜</a></nav></header>
         <main><div class="directory">
-        <section class="intro"><span class="eyebrow">黄毛 BENCHMARK · 榜单目录</span><h1>{title}</h1><p>{intro}</p><p>默认按已核实的成绩或规则更新排序，日期不明的排在最后。</p></section>
+        <section class="intro"><span class="eyebrow">黄毛 BENCHMARK · 榜单目录</span><h1>{title}</h1><p>{intro}</p></section>
         <div class="toolbar">
-        <input id="search" type="search" placeholder="搜索榜单、机构或评测内容" aria-label="搜索榜单">
+        <input id="search" type="search" placeholder="搜索榜单、用途、模型或更新" aria-label="搜索榜单">
         <select id="category" aria-label="分类"><option value="">全部分类</option>{options}</select>
         <select id="sort" aria-label="排序与筛选"><option value="updated">最近更新</option>
         <option value="featured">黄毛精选</option>
