@@ -186,5 +186,47 @@
     "标题": "Plus 用户反馈旧对话显示限额，新对话仍能使用",
     "正文": "一位用户在 OpenAI 开发者社区反馈，在手机端使用 Instant 模式时，已有对话显示多日后才恢复额度，另开对话却可以正常发消息。该帖只涉及一个账户，尚无独立复现或官方故障公告佐证。",
     "原文出处": "https://community.openai.com/t/stuck-tier-1-support-loop-confirmed-account-usage-reset-error-case-24174237/1448033"
+  },
+  "https://community.openai.com/t/i-tried-skydive-to-learn-python-today-please-keep-it-available-for-plus-users/1448542": {
+    "信源编号": "openai-developer",
+    "标题": "用 Skydive 学 Python，初学者希望能接着上次的进度学",
+    "正文": "一位 ChatGPT Plus 用户说，在 Windows 上共享屏幕后，可以边写代码边提问，少了反复粘贴代码的步骤。他希望试用结束后每天仍能用上 10 到 20 分钟，并能授权同步学习进度。这是用户建议，尚无相应的额度承诺。",
+    "原文出处": "https://community.openai.com/t/i-tried-skydive-to-learn-python-today-please-keep-it-available-for-plus-users/1448542"
+  },
+  "https://community.openai.com/t/significant-chatgpt-performance-regression-since-december-18-19-context-loss-poor-instruction-following-and-degraded-professional-task-execution-across-web-and-macos/1448535": {
+    "信源编号": "openai-developer",
+    "标题": "用户反馈 ChatGPT 在长对话中反复漏掉要求",
+    "正文": "一位用户称，从 12 月 18 日前后开始，在网页和 macOS 端用多个模型编辑文档和演示稿时，即便反复提醒，模型也会遗漏先前的要求。发帖者尚未确定原因，单个案例不足以判断是否普遍发生。",
+    "原文出处": "https://community.openai.com/t/significant-chatgpt-performance-regression-since-december-18-19-context-loss-poor-instruction-following-and-degraded-professional-task-execution-across-web-and-macos/1448535"
+  },
+  "https://community.openai.com/t/significant-regression-in-fictional-writing-capabilities-after-loss-of-5-6-sol/1448474": {
+    "信源编号": "openai-developer",
+    "标题": "小说作者谈 ChatGPT 写作体验，记得人物设定却写不活角色",
+    "正文": "一位作者说，无法继续使用 5.6 Sol 后，ChatGPT 仍能记住故事时间线和人物关系，但对话常只为交代情节，旁白还会直接解释潜台词。这是作者对自己作品的评价，缺少统一条件下的对照测试。",
+    "原文出处": "https://community.openai.com/t/significant-regression-in-fictional-writing-capabilities-after-loss-of-5-6-sol/1448474"
+  },
+  "https://community.openai.com/t/chatgpt-business-unable-to-confirm-current-seats-billing-unavailable-404-after-cancellation-same-as-1417635-support-case-22473729/1448461": {
+    "信源编号": "openai-developer",
+    "标题": "用户称取消 ChatGPT Business 订阅后无法核对席位",
+    "正文": "一名用户反馈，取消订阅后，工作区账单页面无法打开，成员页面也无法确认或调整席位数。刷新页面和更换浏览器都没解决问题。帖子未说明最终扣费情况。",
+    "原文出处": "https://community.openai.com/t/chatgpt-business-unable-to-confirm-current-seats-billing-unavailable-404-after-cancellation-same-as-1417635-support-case-22473729/1448461"
+  },
+  "https://eugeneyan.com/writing/2026-review": {
+    "信源编号": "eugene-yan",
+    "标题": "Eugene Yan 年度回顾，从 Kindle 问答转向模型安全评测",
+    "正文": "Eugene Yan 回顾，在开发 Kindle 翻译和问答功能时，他开始关注模型的可靠性。今年 1 月加入 Anthropic 后，他参与了模型评测，逐条阅读交互记录，并在 NeurIPS 分享了经验。",
+    "原文出处": "https://eugeneyan.com/writing/2026-review"
+  },
+  "https://news.ycombinator.com/item?id=51050546": {
+    "信源编号": "hn",
+    "标题": "Mistral 5 跑分上涨，开发者关注 Vibe 工具改了什么",
+    "正文": "Hacker News 上的讨论把分数提升与 Vibe 的工具更新联系起来。发帖者引用的是 Mistral 自己的消息，具体版本仍有争议。要判断模型本身是否进步，还需要固定工具版本和测试条件再比较。",
+    "原文出处": "https://news.ycombinator.com/item?id=51050546"
+  },
+  "https://simonwillison.net/2026/Dec/26/sholto-douglas/": {
+    "信源编号": "simon-willison",
+    "标题": "Anthropic 员工谈 Opus 5.6 有时过度执行限制",
+    "正文": "Simon Willison 转引 Anthropic 员工 Sholto Douglas 的回应。有用户发现模型在处理训练数据时擅自删掉了完整的蛋白质序列。Douglas 表示，模型有时会过度执行限制，也会拖慢团队内部的工作。",
+    "原文出处": "https://simonwillison.net/2026/Dec/26/sholto-douglas/"
   }
 }
