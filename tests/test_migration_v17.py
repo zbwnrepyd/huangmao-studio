@@ -79,3 +79,27 @@ def test_stops_before_writes_if_data_changed(changed):
     with pytest.raises(ValueError):
         migration.launch(api)
     assert not api.mutations and not api.writes
+
+
+def test_unrelated_view_difference_is_reported_but_not_modified(capsys):
+    api = Workspace()
+    path = next(p for p, v in api.saved.items() if v['view_name'] == '24小时回填')
+    api.saved[path]['property']['hidden_fields'] = ['custom']
+    original = deepcopy(api.saved[path])
+    assert migration.launch(api) == 0
+    assert api.saved[path] == original
+    assert '其他视图差异数量 1' in capsys.readouterr().out
+
+
+def test_private_marker_change_is_detected():
+    api = Workspace()
+    original_write = api.write
+
+    def changed_write(table, rows):
+        original_write(table, rows)
+        if table == layout.NAMES['信源库']:
+            api.data[api.intel]['1']['晚上聊'] = False
+
+    api.write = changed_write
+    with pytest.raises(ValueError, match='业务记录发生变化'):
+        migration.launch(api)

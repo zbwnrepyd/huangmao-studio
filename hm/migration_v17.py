@@ -51,6 +51,7 @@ def _retire(api, table, names):
     if table == "情报库":
         if not any(v["view_name"] == "丢一条灵感" and v["view_type"] == "form" for v in current):
             raise ValueError("缺少新表单")
+    removed = 0
     for name in sorted(names):
         hits = [v for v in current if v["view_name"] == name]
         if not hits:
@@ -58,22 +59,39 @@ def _retire(api, table, names):
         if len(hits) != 1 or hits[0]["view_type"] != ("form" if name == "随手记" else "grid"):
             raise ValueError("旧入口重名或类型不符")
         url = base + "/" + quote(hits[0]["view_id"], safe="")
-        print("撤下", name, flush=True)
         api._call("DELETE", url)
+        removed += 1
+    print(table, "撤下旧视图", removed, flush=True)
     if any(v["view_name"] in names for v in api._pages(base)):
         raise ValueError("旧入口残留")
+
+
+def _snapshot(api, table):
+    """忽略附件临时下载地址，以及新增空字段与未勾选字段的表示差异。"""
+    def normalize(k, value):
+        if k in {"附件", "插图", "截图"} and isinstance(value, list):
+            return [(f.get("file_token"), f.get("name"), f.get("size")) for f in value]
+        return value
+    return {r["_rid"]: {k: normalize(k, v) for k, v in r.items()
+                        if k != "接着看" and v is not False and v not in (None, "", [])}
+            for r in api.read(table)}
 
 
 def launch(api):
     tables = api.tables()
     if not set(layout.ACTIVE.values()) <= tables.keys():
         raise ValueError("工作室表不全")
-    column_switch.catalog()
     if COMPANY in tables and api.read(COMPANY):
         raise ValueError("公司表已非空")
     intel = layout.NAMES["情报库"]
     topics = layout.NAMES["选题库"]
-    before = {t: {r["_rid"] for r in api.read(t)} for t in (intel, topics)}
+    sources = layout.NAMES["信源库"]
+    knowledge = layout.NAMES["知识库"]
+    # 保存完整记录而非仅保存编号，以发现正文、私有标记或其他项目被改动。
+    before = {t: _snapshot(api, t) for t in (intel, topics)}
+    source_before = {r["_rid"]: r for r in api.read(sources)}
+    knowledge_before = {r["_rid"]: r for r in api.read(knowledge)}
+    _, known = column_switch.catalog()
     if any(r.get("接着看") for r in api.read(intel)):
         raise ValueError("接着看已有内容，未执行迁移")
     if not any(v["view_name"] == "丢一条灵感" and v["view_type"] == "form"
@@ -82,7 +100,7 @@ def launch(api):
     print("核对业务字段", flush=True)
     api.setup({layout.NAMES[t]: layout.FIELDS[t] for t in ("选题库", "信源库", "知识库")})
     _sources(api)
-    print("栏目投影", column_switch.sync(api, True), flush=True)
+    print("栏目配置", column_switch.sync(api, True), flush=True)
     specs = views.daily_specs()
     for table in ("知识库", "选题库", "信源库", "情报库"):
         print("核对视图", table, flush=True)
@@ -114,10 +132,40 @@ def launch(api):
             else:
                 api._call("DELETE", api._table_path(workspace.TABLE) + "/records/" + quote(old["_rid"], safe=""))
         workspace.sync(api, datetime.now(BEIJING))
-    for t, ids in before.items():
-        if not ids <= {r["_rid"] for r in api.read(t)}:
-            raise ValueError("业务记录数异常")
-    print("原记录保留", len(before[intel]), len(before[topics]), "栏目复核", column_switch.sync(api))
+    for t, rows in before.items():
+        after = _snapshot(api, t)
+        if rows != after:
+            raise ValueError("业务记录发生变化")
+    source_after = {r["_rid"]: r for r in api.read(sources)}
+    if set(source_before) != set(source_after) or any(
+        {k: v for k, v in row.items() if k != "信源简介"} !=
+        {k: v for k, v in source_after[rid].items() if k != "信源简介"}
+        or (row.get("信源简介") and row["信源简介"] != source_after[rid].get("信源简介"))
+        for rid, row in source_before.items()
+    ):
+        raise ValueError("信源记录发生变化")
+    knowledge_after = {r["_rid"]: r for r in api.read(knowledge)}
+    managed = {"编号", "标题", "版本", "分类", "品牌", "载体平台", "关联编号",
+               "启用", "写作技能", "成稿视图", "链接"}
+    for rid, row in knowledge_before.items():
+        if rid not in knowledge_after:
+            raise ValueError("知识库记录丢失")
+        entry = known.get(row.get("编号"))
+        allowed = managed if entry and entry.default else ({"启用"} if entry else set())
+        if {k: v for k, v in row.items() if k not in allowed} != {
+            k: v for k, v in knowledge_after[rid].items() if k not in allowed
+        }:
+            raise ValueError("知识库记录发生变化")
+    check = column_switch.sync(api)
+    if any(check[k] for k in ("新增视图", "撤下视图", "停用旧配置")):
+        raise ValueError("栏目同步未收敛")
+    print("保留情报", len(before[intel]), "创作", len(before[topics]), "启用栏目", check["活动栏目"])
     status = views.rollout(api)
-    print("全量回读", status)
-    return int(any(status[k] for k in ("missing", "conflicts", "failed")))
+    relevant = {name for table in ("知识库", "选题库", "信源库", "情报库")
+                for name in specs[table]}
+    failures = sum(status["各视图"].get(name) != "回读通过" for name in relevant)
+    other_differences = sum(value != "回读通过" for name, value in status["各视图"].items()
+                            if name not in relevant)
+    print("业务记录核验数量", sum(map(len, before.values())), flush=True)
+    print("迁移视图异常数量", failures, "其他视图差异数量", other_differences, flush=True)
+    return int(bool(failures))
