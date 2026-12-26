@@ -1,6 +1,7 @@
 """独立栏目与飞书之间的登记接口。只在明确操作时写入，不自动发布。"""
 from datetime import datetime
 import hashlib
+import json
 from pathlib import Path
 
 from . import columns, desk, editor, intake, layout
@@ -54,6 +55,8 @@ def apply(db, stage, data):
         if not isinstance(groups, dict) or not groups:
             raise ValueError("至少选择一条待处理记录")
         available = {t["编号"]: t for t in pending(db)}
+        if name == "AI选型指导" and set(groups) != set(available):
+            raise ValueError("AI选型指导须覆盖全部可用待处理记录")
         batch = []
         for key, points in groups.items():
             if key not in available or not isinstance(points, list):
@@ -77,17 +80,33 @@ def apply(db, stage, data):
     if stage == "meeting":
         match = linked("匹配编号", "匹配")
         t = db.require("选题库", match["选题编号"])
-        values = _fields(data, "题目 单一主线 行文大纲 载体平台 排期")
-        if "\n" in values["单一主线"] or values["载体平台"] not in entry.platforms:
-            raise ValueError("请确认单一主线和栏目载体")
-        datetime.strptime(values["排期"], "%Y-%m-%d %H:%M")
+        values = _fields(data, "题目 单一主线 行文大纲")
+        if "\n" in values["单一主线"]:
+            raise ValueError("请确认单一主线")
         if data.get("主编定题") is not True:
-            raise ValueError("等待主编定题并锁定主线、结构、平台和排期")
-        values.update(栏目=name, 平台=values["载体平台"], 素材编号=match["编号"], 状态="已选")
-        if t.get("状态") == "已选" and all(t.get(k) == v for k,v in values.items()):
+            raise ValueError("等待主编定题并锁定主线和结构")
+        values.update(栏目=name, 素材编号=match["编号"], 状态="选题会")
+        if t.get("状态") == "选题会" and all(t.get(k) == v for k,v in values.items()):
             return t["编号"]
         if t.get("状态") != "待处理" or t.get("当前稿件"):
             raise ValueError("请核对原选题状态，不覆盖已有决定")
+        db.put("选题库", t["编号"], **values, 下一步="等待确认平台和排期")
+        return t["编号"]
+    if stage == "schedule":
+        t = db.require("选题库", _text(data.get("选题编号")))
+        if t.get("栏目") != name or data.get("主编确认排期") is not True:
+            raise ValueError("等待主编确认平台和排期")
+        platform = _text(data.get("载体平台") or t.get("载体平台"))
+        date = _text(data.get("排期") or t.get("排期"))
+        if platform not in entry.platforms:
+            raise ValueError("请确认栏目载体")
+        datetime.strptime(date, "%Y-%m-%d %H:%M")
+        values = {"载体平台": platform, "平台": platform, "排期": date, "状态": "已选"}
+        if t.get("状态") == "已选" and all(t.get(k) == v for k,v in values.items()):
+            return t["编号"]
+        if t.get("状态") != "选题会" or t.get("当前稿件"):
+            raise ValueError("请核对原选题状态，不覆盖已有决定")
+        _fields(t, "题目 单一主线 行文大纲 素材编号")
         db.put("选题库", t["编号"], **values, 下一步="调用 humanwriting，审稿与插图")
         return t["编号"]
     if stage == "final":
@@ -103,34 +122,47 @@ def apply(db, stage, data):
         if not isinstance(paths, list) or not paths:
             raise ValueError("缺少已审插图")
         images = [_image(p) for p in paths]
+        positions = data.get("插图位置")
         if name == "AI选型指导":
             length = len("".join(values["正文"].split()))
-            if not len(images)*200 <= length < (len(images)+1)*300:
-                raise ValueError("请核对每 200–300 字一幅插图")
+            if (not isinstance(positions, list) or len(positions) != len(images)
+                    or any(type(p) is not int for p in positions)):
+                raise ValueError("请提供与插图对应的正文非空白字位置数组")
+            gaps = [positions[0]] + [b-a for a,b in zip(positions, positions[1:])]
+            if any(g < 200 or g > 300 for g in gaps) or not 0 <= length - positions[-1] <= 300:
+                raise ValueError("插图间隔须为 200–300 字，尾段不得超过 300 字")
+        elif positions is not None:
+            if (not isinstance(positions, list) or len(positions) != len(images)
+                    or any(type(p) is not int for p in positions)):
+                raise ValueError("插图位置须与图片对应")
+        if positions is not None:
+            values["插图位置"] = json.dumps(positions, ensure_ascii=False)
         key = uid("W", t["编号"], name, platform, values, [hashlib.sha256(b).hexdigest() for b in images])
         old = db.get("作品库", key)
         if old:
+            if t.get("当前稿件") not in (None, "", key):
+                raise ValueError("已有其他当前稿件，请先核对")
             if any(old.get(k) != v for k,v in values.items()) or len(old.get("插图", [])) != len(images):
                 raise ValueError("同版本云稿已修改，请先核对")
             if not t.get("当前稿件"):
                 db.put("选题库", t["编号"], 当前稿件=key, 状态="写作中", 下一步="核实后登记发布")
             return key
-        if t.get("已核实") or t.get("云稿链接"):
+        if t.get("当前稿件") or t.get("已核实") or t.get("云稿链接"):
             raise ValueError("已有已审稿或云稿，请先从原稿另开选题")
         values.update(编号=key, 记录类型="稿件", 制作模式="栏目成稿", 栏目=name, 栏目版本=rule["版本"], 栏目指纹=uid("C",rule["规范"]),
                       选题编号=t["编号"], 平台=platform, 载体平台=platform, 状态="已定稿", 是否发布=False,
                       创建时间=intake.now())
         api = db.remote.api
-        base = api._table_path(layout.NAMES["选题库"])
+        base = api._table_path(layout.NAMES["作品库"])
         if api._fields(base).get("插图",{}).get("type") != 17:
             raise ValueError("请核对插图附件字段")
         values["插图"] = [{"file_token":api.upload_illustration(b)} for b in images]
         # 一次写入正文和附件，避免上传中途失败留下半篇成稿。
         api._call("POST", base + "/records", {"fields":values})
-        db.remote.cache.pop("选题库", None)
+        db.remote.cache.pop("作品库", None)
         db.data.pop("作品库", None)
         saved = db.require("作品库", key)
-        if len(saved.get("插图",[])) != len(images) or saved.get("正文") != values["正文"]:
+        if len(saved.get("插图",[])) != len(images) or saved.get("正文") != values["正文"] or saved.get("插图位置") != values.get("插图位置"):
             raise ValueError("成稿回读不符，请先核对原记录")
         db.put("选题库", t["编号"], 当前稿件=key, 状态="写作中", 下一步="核实后登记发布")
         return key

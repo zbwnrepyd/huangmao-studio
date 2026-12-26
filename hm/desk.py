@@ -212,7 +212,7 @@ def decide(db, topic, values):
     if (
         t.get("当前稿件")
         and db.get("作品库", t["当前稿件"])
-        and db.require("作品库", t["当前稿件"]).get("状态") == "已核实"
+        and db.require("作品库", t["当前稿件"]).get("状态") in ("已核实", "已定稿")
     ):
         raise ValueError("已审核版本请保留，修订或跨平台改编使用 derive")
     db.put(
@@ -270,7 +270,7 @@ def refresh(db):
             t.get("常青")
             and t.get("已核实")
             and t.get("状态") in ("写作中", "已核实")
-            and w.get("状态") == "已核实"
+            and (w.get("状态") == "已核实" or (w.get("状态") == "已定稿" and w.get("审核指纹")))
             and key not in reserved
         )
         if ready != bool(t.get("可发存稿")):

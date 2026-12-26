@@ -313,6 +313,8 @@ def execute(a):
             tables = api.tables()
             if "情报库" in tables and layout.NAMES["情报库"] not in tables:
                 raise ValueError("发现可能的旧情报库，请核对后使用 upgrade")
+            if "02 创作中心" in tables:
+                raise ValueError("请先迁移旧创作中心")
             api.setup(layout.PHYSICAL)
         ingest.seed(db)
         flash.provision(db)
@@ -393,7 +395,7 @@ def execute(a):
         w = db.require("作品库", a.id)
         t = db.require("选题库", w["选题编号"])
         if work.document_url(w, t):
-            print("已有文档，请在创作中心查看")
+            print("已有文档，请在成稿库查看")
             return
         url = api.doc(w["标题"], cloud.document_body(w))
         db.put("作品库", a.id, 文档链接=url)

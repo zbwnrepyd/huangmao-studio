@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: 默认只读。迁移会撤旧视图和空公司表，日常栏目拔插用 columns
+        description: split-preview 只读检查，split-apply 拆分创作中心并在核验后删除旧表
         type: choice
-        options: [audit, setup, column-preview, columns, migrate-v17]
+        options: [audit, setup, column-preview, columns, split-preview, split-apply]
         default: audit
 permissions:
   contents: read
@@ -38,6 +38,7 @@ jobs:
             setup) python -m hm.rollout --apply ;;
             column-preview) python -m hm.column_switch ;;
             columns) python -m hm.column_switch --apply ;;
-            migrate-v17) python -m hm.rollout --migrate-v17 --apply ;;
+            split-preview) python -m hm.rollout --split ;;
+            split-apply) python -m hm.rollout --split --apply ;;
             *) exit 2 ;;
           esac

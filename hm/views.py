@@ -95,9 +95,12 @@ def daily_specs():
         },
         "选题库": {
             "今日待处理": spec("选题库", "状态", "待处理", "题目 评测 情报编号 黄毛切入角度 亮点 视觉抓手 推荐平台 状态 下一步"),
-            "选题素材": spec("选题库", "记录类型", "素材", "题目 标题 takeaways 栏目归属 低粉爆文拆解 情报编号 情绪钩子 爆点 行文范式 匹配理由 H K R 理由 原始链接 素材编号 素材类型 选题编号 状态"),
-            "选题会": spec("选题库", "记录类型", "选题", "题目 栏目 载体平台 排期 单一主线 行文大纲 素材编号 下一步 状态"),
+            "选题会": spec("选题库", "状态", "选题会", "题目 栏目 载体平台 排期 单一主线 行文大纲 素材编号 下一步 状态"),
         },
+        "选题素材": {
+            "选题素材": spec("选题素材", None, None, "takeaways 栏目归属 低粉爆文拆解 情报编号 情绪钩子 爆点 行文范式 匹配理由 H K R 理由 原始链接 素材编号 素材类型 选题编号"),
+        },
+        "作品库": {},
         "发布记录": {
             "待发布": spec("发布记录", "状态", "待发布", "稿件标题 账号 平台 计划时间 状态 作品编号"),
             "待填数据": spec("发布记录", "待填数据", True, "稿件标题 账号 实际时间 链接 回填提示 " + " ".join(k for k in FIELDS["发布记录"] if k.startswith(("24小时", "7天")))),
@@ -113,7 +116,7 @@ def daily_specs():
         groups["发布记录"][period + "回填"] = spec("发布记录", "状态", "已发布", "稿件标题 账号 实际时间 链接 " + " ".join(k for k in FIELDS["发布记录"] if k.startswith(period)))
     for column in _catalog():
         if column.default:
-            groups["选题库"][column.name] = spec("选题库", "记录类型", "稿件", "文案 插图 标题 是否发布 载体平台 正文 平台 文档链接 状态 选题编号 栏目")
+            groups["作品库"][column.name] = spec("作品库", "栏目", column.name, "文案 插图 插图位置 标题 是否发布 载体平台 正文 平台 文档链接 状态 选题编号 栏目")
     return groups
 
 def desired_properties(table, name, fields, spec):
@@ -122,20 +125,14 @@ def desired_properties(table, name, fields, spec):
     extra = None
     if table == "情报库" and name == "今晚聊":
         extra = ("筛选反馈", 1, "isNot", "不相关")
-    elif table == "选题库" and name == "选题会":
-        extra = ("状态", 1, "isNot", "待处理")
-    elif table == "选题库" and spec[0] == "记录类型" and spec[2] == "稿件":
-        extra = ("栏目", 1, "is", name)
+    elif table == "作品库" and spec[0] == "栏目":
+        extra = ("状态", 1, "is", "已定稿")
     elif table == "知识库" and name == "栏目管理":
         extra = ("启用", 7, "is", True)
     if extra:
         field, kind, op, value = extra
         condition = _properties(fields, field, kind, value, "")["filter_info"]["conditions"][0]
         condition["operator"] = op
-        desired["filter_info"]["conditions"].append(condition)
-    if table == "选题库" and spec[0] == "记录类型" and spec[2] == "稿件":
-        condition = _properties(fields, "状态", 1, "本地预览", "")["filter_info"]["conditions"][0]
-        condition["operator"] = "isNot"
         desired["filter_info"]["conditions"].append(condition)
     return desired
 

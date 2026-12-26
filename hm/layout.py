@@ -12,19 +12,20 @@ from .store import SCHEMA
 
 NAMES = {
     "情报库": "01 情报中心",
-    "选题库": "02 创作中心",
+    "选题库": "02 选题库",
+    "选题素材": "02 素材库",
+    "作品库": "02 成稿库",
     "发布记录": "03 运营中心",
     "跑分档案": "04 研究档案 · 跑分",
     "知识库": "90 设置 · 栏目",
     "信源库": "90 系统 · 信源",
     "工作台": "90 系统 · 预算",
 }
-ARCHIVE = {t: "99 封存 · " + t for t in SCHEMA if t not in NAMES and t != "选题素材"}
+ARCHIVE = {t: "99 封存 · " + t for t in SCHEMA if t not in NAMES}
 FIELDS = {k: SCHEMA[k].copy() for k in NAMES}
 FIELDS["情报库"].update(附件=17, 原文摘要=1, 阅读链接=15)
-# 每个稿件版本独立成行，避免多轮改稿挤占单个文本字段或覆盖旧稿。
-FIELDS["选题库"].update(SCHEMA["选题素材"])
-FIELDS["选题库"].update(SCHEMA["作品库"], 记录类型=1)
+for table in ("选题库", "选题素材", "作品库"):
+    FIELDS[table]["记录类型"] = 1
 FIELDS["发布记录"].update(SCHEMA["复盘"], 记录类型=1)
 for period in PERIODS:
     for metric in (*METRICS, "备注"):
@@ -35,7 +36,7 @@ FIELDS["选题库"].update(TOPIC_FIELDS)
 ACTIVE = NAMES.copy()
 PHYSICAL = {v: FIELDS[k] for k, v in ACTIVE.items()}
 TYPES = {"选题素材": "素材", "选题库": "选题", "作品库": "稿件", "发布记录": "发布", "复盘": "复盘"}
-PARENT = {"选题素材": "选题库", "作品库": "选题库", "运营快照": "发布记录", "复盘": "发布记录"}
+PARENT = {"运营快照": "发布记录", "复盘": "发布记录"}
 
 
 def accounts():
@@ -205,6 +206,8 @@ def _index(rows):
 def migrate(api):
     """原位升级，先补字段、复制与比对，再改名。旧表保留，重复运行不重放封存数据。"""
     tables = api.tables()
+    if "02 创作中心" in tables:
+        raise ValueError("请先迁移旧创作中心，避免分流写入")
     # 已经使用当前结构的共享底座中，旧版同名表也可能属于其他项目。
     if set(ACTIVE.values()) <= tables.keys():
         api.setup(PHYSICAL)
@@ -237,7 +240,7 @@ def migrate(api):
         ]
         if patches:
             api.write(current[name], patches)
-    for source in ("作品库", "复盘", "运营快照"):
+    for source in ("复盘", "运营快照"):
         if source not in tables:
             continue
         src = _index(api.read(source))

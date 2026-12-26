@@ -63,6 +63,7 @@ def refresh(api, now):
         pending = sum(p.get("状态") == "待发布" for p in posts)
         stage = {
             "待处理": "想写",
+            "选题会": "想写",
             "已选": "想写",
             "写作中": "正在写",
             "已发布": "已发布",

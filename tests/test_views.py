@@ -65,14 +65,18 @@ def test_daily_specs_filters_and_deprecated_views():
     assert {'今日读报', '今晚聊', '全部情报'} == set(specs['情报库'])
     assert not {'写作看板', '栏目看板', '存稿库', '稿件历史', '继续创作'} & set(specs['选题库'])
     assert '公司生死簿' not in specs
-    for table, name in [('情报库', '今晚聊'), ('选题库', '选题会'), ('知识库', '栏目管理')]:
+    for table, name in [('情报库', '今晚聊'), ('知识库', '栏目管理')]:
         fields = {k: {'field_id': k, 'type': v} for k, v in layout.FIELDS[table].items()}
         assert len(views.desired_properties(table, name, fields, specs[table][name])['filter_info']['conditions']) == 2
+    assert specs['选题库']['选题会'][:3] == ('状态', 1, '选题会')
+    assert specs['选题库']['今日待处理'][:3] == ('状态', 1, '待处理')
+    assert specs['选题素材']['选题素材'][0] is None
     for column in columns._catalog():
         if column.default:
-            fields = {k: {'field_id': k, 'type': v} for k, v in layout.FIELDS['选题库'].items()}
-            filters = views.desired_properties('选题库', column.name, fields, specs['选题库'][column.name])['filter_info']['conditions']
-            assert [(x['field_id'], x['operator']) for x in filters] == [('记录类型', 'is'), ('栏目', 'is'), ('状态', 'isNot')]
+            fields = {k: {'field_id': k, 'type': v} for k, v in layout.FIELDS['作品库'].items()}
+            filters = views.desired_properties('作品库', column.name, fields, specs['作品库'][column.name])['filter_info']['conditions']
+            assert [(x['field_id'], x['operator']) for x in filters] == [('栏目', 'is'), ('状态', 'is')]
+            assert [__import__('json').loads(x['value'])[0] for x in filters] == [column.name, '已定稿']
 
 
 def test_deprecated_learning_does_not_create():

@@ -7,7 +7,7 @@ from . import columns, layout, views
 from .feishu import Feishu
 
 TABLE = layout.NAMES["知识库"]
-TOPICS = layout.NAMES["选题库"]
+TOPICS = layout.NAMES["作品库"]
 RESERVED = set("表格 今日待处理 选题素材 选题会 稿件历史 继续创作 存稿库 栏目看板 写作看板".split())
 
 
@@ -64,14 +64,14 @@ def sync(api, apply=False):
     records = _rows(api, known)
     path = api._table_path(TOPICS)
     fields = api._fields(path)
-    if any(fields.get(k, {}).get("type") != v for k, v in layout.FIELDS["选题库"].items()):
+    if any(fields.get(k, {}).get("type") != v for k, v in layout.FIELDS["作品库"].items()):
         raise ValueError("请先核对创作字段")
     base = path + "/views"
     listed = list(api._pages(base))
-    specs = views.daily_specs()["选题库"]
+    specs = views.daily_specs()["作品库"]
     wanted, existing, retire = {}, {}, {}
     for name, e in active.items():
-        wanted[name] = views.desired_properties("选题库", name, fields, specs[name])
+        wanted[name] = views.desired_properties("作品库", name, fields, specs[name])
         matches = [v for v in listed if v["view_name"] == name]
         if len(matches) > 1:
             raise ValueError("成稿视图重名")
@@ -97,7 +97,8 @@ def sync(api, apply=False):
         url = base + "/" + quote(vid, safe="")
         view = api._call("GET", url)["view"]
         sample = specs[next(iter(active))]
-        prop = views.desired_properties("选题库", e.name, fields, sample)
+        sample = (sample[0], sample[1], e.name, sample[3])
+        prop = views.desired_properties("作品库", e.name, fields, sample)
         if not views._strict_matches(view, e.name, prop):
             raise ValueError("已停栏目视图被改动，保留并停止")
         retire[url] = (e.name, prop)

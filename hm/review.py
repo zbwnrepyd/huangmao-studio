@@ -398,7 +398,7 @@ def report(data: dict[str, list[dict]], day: str, window: str = "7天") -> str:
         if post.get("状态") in {"已发布", "待发布"}
     }
     backlog = sum(
-        work.get("状态") == "已核实"
+        (work.get("状态") == "已核实" or (work.get("状态") == "已定稿" and work.get("审核指纹")))
         and work.get("常青") is True
         and key not in reserved
         for key, work in works.items()

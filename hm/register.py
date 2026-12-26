@@ -110,7 +110,7 @@ def main(argv=None):
     rules.add_argument("--platform", required=True)
     sub.add_parser("reports")
     sub.add_parser("pending")
-    for action in ("takeaways", "example", "match", "meeting", "final"):
+    for action in ("takeaways", "example", "match", "meeting", "schedule", "final"):
         sub.add_parser(action).add_argument("--confirmed", action="store_true", required=True)
     discussed = sub.add_parser("discussed")
     discussed.add_argument("intel_id")
@@ -137,7 +137,7 @@ def main(argv=None):
     if args.action == "pending":
         from .pitch import pending
         return pending(db)
-    if args.action in ("takeaways", "example", "match", "meeting", "final"):
+    if args.action in ("takeaways", "example", "match", "meeting", "schedule", "final"):
         from .pitch import apply
         result = apply(db, args.action, json.load(sys.stdin))
         db.save()
