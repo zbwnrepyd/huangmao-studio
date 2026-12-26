@@ -27,7 +27,7 @@ class Workspace(API):
                            {"view_name":name,"view_type":"form" if name=="随手记" else "grid"})
         self._call("POST","/" + self.intel + "/views",{"view_name":"丢一条灵感","view_type":"form"})
         specs = views.daily_specs()
-        result = views.setup(self, True, specs_override={k:v for k,v in specs.items() if k in ("跑分档案","发布记录","工作台")})
+        result = views.setup(self, True, specs_override={k:v for k,v in specs.items() if k in ("跑分档案","发布记录","工作台","选题素材")})
         assert result["failed"] == 0
         self.writes.clear()
         self.mutations.clear()

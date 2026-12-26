@@ -248,7 +248,7 @@ def setup(api):
     api.setup(
         {
             layout.NAMES["发布记录"]: {"编号": 1, **operations.POST_FIELDS},
-            layout.NAMES["选题库"]: layout.FIELDS["选题库"],
+            **{layout.NAMES[k]: layout.FIELDS[k] for k in ("选题库", "选题素材", "作品库")},
             layout.NAMES["信源库"]: {"编号": 1, "信源简介": 1},
             layout.NAMES["知识库"]: layout.FIELDS["知识库"],
         }

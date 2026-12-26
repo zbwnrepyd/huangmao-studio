@@ -258,6 +258,8 @@ def signature(w, t):
     parts = [w.get(k) or "" for k in fields]
     if w.get("制作模式") == "栏目成稿":
         parts.extend([w.get("文案"), w.get("栏目"), [f.get("file_token") for f in w.get("插图", [])]])
+        if w.get("插图位置"):
+            parts.append(w["插图位置"])
     return uid("V", *parts, t.get("评测"), t.get("情报编号"))
 
 
@@ -308,7 +310,7 @@ def approve(db, key):
         raise ValueError("小红书正文请去除外链和公众号引导")
     db.put("作品库", key, 标注已检查=True)
     sign = signature({**w, "标注已检查": True}, t)
-    db.put("作品库", key, 状态="已核实", 审核指纹=sign)
+    db.put("作品库", key, 状态="已定稿" if is_column else "已核实", 审核指纹=sign)
     if t.get("状态") != "已发布":
         db.put(
             "选题库",
@@ -327,7 +329,7 @@ def checked(db, key):
         t.get("状态") == "弃用"
         or ((t.get("制作模式") or w.get("制作模式") == "栏目成稿") and t.get("当前稿件") != key)
         or not t.get("已核实")
-        or w.get("状态") != "已核实"
+        or w.get("状态") != ("已定稿" if w.get("制作模式") == "栏目成稿" else "已核实")
         or sig != w.get("审核指纹")
     ):
         raise ValueError("稿件未核实或内容已变，请重新审核")

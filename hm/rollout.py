@@ -52,17 +52,18 @@ def run(api, apply=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--migrate-v17", action="store_true", help="单独执行一次飞书工作室迁移，需同时指定 --apply")
+    parser.add_argument("--migrate-v17", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--split", action="store_true", help="创作三表核验，指定 --apply 才迁移")
     args = parser.parse_args()
-    if args.migrate_v17 and not args.apply:
-        parser.error("迁移须显式指定 --apply")
-    if args.migrate_v17 and os.getenv("GITHUB_EVENT_NAME") and (
+    if args.migrate_v17:
+        parser.error("旧版迁移已退役")
+    if args.split and os.getenv("GITHUB_EVENT_NAME") and (
             os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.getenv("GITHUB_REF") != "refs/heads/main"):
         parser.error("线上迁移仅接受主分支手动任务")
     try:
-        if args.migrate_v17:
-            from .migration_v17 import launch
-            return launch(Feishu())
+        if args.split:
+            from .migration_v18 import launch
+            return launch(Feishu(), args.apply)
         report = run(Feishu(), args.apply)
     except Exception as exc:
         import traceback

@@ -147,3 +147,26 @@ def test_partial_feed_failure():
     assert broken == ["swe-verified", "metr-horizon"]
     assert len(db.rows("情报库")) == 1
     assert "最近成功" not in db.require("信源库", "swe-verified")
+
+
+def test_column_approved_work_stays_visible_and_guarded():
+    db = Store()
+    db.put("选题库", "t", 状态="写作中", 当前稿件="w", 制作模式="栏目成稿",
+           栏目="AI选型指导", 载体平台="公众号", 素材编号="m", 评测="测试", 情报编号="i")
+    db.put("作品库", "w", 选题编号="t", 制作模式="栏目成稿", 状态="已定稿",
+           栏目="AI选型指导", 平台="公众号", 标题="标题", 文案="文案", 正文="正文",
+           出处="https://example.org/a")
+    db.data["作品库"]["w"]["插图"] = [{"file_token": "image"}]
+    with patch("hm.work.brief", return_value={"items": [{"原始链接": "https://example.org/a"}]}):
+        work.approve(db, "w")
+    assert db.require("作品库", "w")["状态"] == "已定稿"
+    work.checked(db, "w")
+    db.put("账号库", "account", 名称="测试账号", 平台="公众号", 启用=True)
+    with patch("hm.work.columns.active", return_value=[]):
+        post = work.schedule(db, "w", "account", "2027-01-03T10:30:00")
+    work.published(db, post, "https://example.org/published")
+    assert db.require("作品库", "w")["状态"] == "已定稿"
+    assert db.require("作品库", "w")["是否发布"] is True
+    db.put("作品库", "w", 正文="改动")
+    with pytest.raises(ValueError, match="重新审核"):
+        work.checked(db, "w")

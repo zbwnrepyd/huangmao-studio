@@ -10,7 +10,6 @@ class Backend(MemoryRemote):
     def __init__(self):
         super().__init__()
         self.data = self.tables
-        self.data.pop("选题素材")  # 逻辑记录类型，从未独立建表
         del self.tables
         self.ids = {k: str(i) for i, k in enumerate(self.data)}
         self.reads = []
@@ -64,7 +63,7 @@ def test_migrate_repeated():
     n = api.writes
     layout.migrate(api)
     assert api.writes == n
-    assert len(layout.PHYSICAL) == 7
+    assert len(layout.PHYSICAL) == 9
     assert layout.NAMES["知识库"] in layout.PHYSICAL
     api.reads.clear()
     db = Store(remote=layout.Remote(api))
@@ -125,7 +124,7 @@ def test_compact_views():
     result = views.setup(api, compact=True)
     assert result["verified"] == result["created"] == 20
     assert views.setup(api, compact=True)["created"] == 0
-    assert len(layout.ARCHIVE) + len(layout.NAMES) + 1 == len(SCHEMA)
+    assert len(layout.ARCHIVE) + len(layout.NAMES) == len(SCHEMA)
 
 
 def test_rename_failure_restores_original_tables():
@@ -198,3 +197,20 @@ def test_mobile_reading_link_projection():
                 'https://news.com/\n私密', 'https://internal.local/', 'https://news.com:8080/'):
         assert layout.public_link(url) is None
     assert layout.FIELDS['情报库']['阅读链接'] == 15
+
+
+def test_separate_tables_and_legacy_guard():
+    api, db = migrated()
+    db.put("选题库", "t", 题目="选题")
+    db.put("选题素材", "m", 选题编号="t")
+    db.put("作品库", "w", 选题编号="t", 插图位置="[1, 3]")
+    db.save()
+    assert db.require("作品库", "w")["插图位置"] == "[1, 3]"
+    for logical, key in (("选题库", "t"), ("选题素材", "m"), ("作品库", "w")):
+        assert {row["编号"] for row in api.read(layout.NAMES[logical])} == {key}
+    api.data["02 创作中心"] = {}
+    api.ids["02 创作中心"] = "legacy"
+    before = api.writes
+    with pytest.raises(ValueError, match="迁移旧创作中心"):
+        layout.migrate(api)
+    assert api.writes == before

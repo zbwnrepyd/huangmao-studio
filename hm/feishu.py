@@ -123,6 +123,8 @@ class Feishu:
             current = {v: k for k, v in result.items()}
             for key, table_id in bindings.items():
                 name = keys[key]
+                if key == "topics" and current.get(table_id) in {"02 创作中心", "98 待核验 · 创作中心"}:
+                    raise FeishuError("旧创作中心仍绑定 topics，请在拆表前更新绑定")
                 if (table_id not in current or result.get(name, table_id) != table_id
                         or (current[table_id] != name and current[table_id] in keys.values())):
                     raise FeishuError("已绑定数据表缺失或名称冲突，请核对表标识")

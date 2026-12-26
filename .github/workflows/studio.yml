@@ -50,7 +50,7 @@ jobs:
           print('已建业务表', len(NAMES)-len(missing), '/', len(NAMES))
           if missing:
               raise SystemExit('缺表 ' + ','.join(sorted(missing)))
-          for t in ('信源库','跑分档案','情报库','选题库','账号库','复盘','工作台'):
+          for t in ('信源库','跑分档案','情报库','选题库','选题素材','作品库','账号库','复盘','工作台'):
               rows = db.read(t)
               print(t, len(rows), '条')
               keys = [r['编号'] for r in rows if r.get('编号')]

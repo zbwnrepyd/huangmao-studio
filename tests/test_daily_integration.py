@@ -10,7 +10,7 @@ class FakeAPI:
     def __init__(self):
         self.tables = {
             '01 情报中心': [{'编号': 'I-1', '采集方式': '自动', '我的想法': 'private-note', '_rid': 'intel'}],
-            '02 创作中心': [{'编号': 'T-1', '记录类型': '选题', '情报编号': 'I-1',
+            '02 选题库': [{'编号': 'T-1', '记录类型': '选题', '情报编号': 'I-1',
                          '状态': '已选', '当前稿件': 'old', '_rid': 'topic'}],
             '90 设置 · 栏目': [],
         }
@@ -52,10 +52,10 @@ def test_two_previews_register_in_creation_center_without_private_content(tmp_pa
     assert register.draft(db, short['本地编号'], 2, 'T-1') == first
     assert register.draft(db, long['本地编号'], 2, 'T-1') == second
     assert len(api.writes) == count
-    writes = [rows for table, rows in api.writes if table == '02 创作中心']
+    writes = [rows for table, rows in api.writes if table == '02 成稿库']
     assert len(writes) == 2 and all(row[0]['记录类型'] == '稿件' for row in writes)
     assert {row[0]['平台'] for row in writes} == {'小红书', '公众号'}
     serialized = json.dumps(api.writes, ensure_ascii=False)
     assert all(s not in serialized for s in ('private-note', 'secret-title', 'secret-body', 'secret-caption', 'STATE.md'))
     assert api.tables['01 情报中心'][0]['我的想法'] == 'private-note'
-    assert api.tables['02 创作中心'][0]['当前稿件'] == 'old'
+    assert api.tables['02 选题库'][0]['当前稿件'] == 'old'
