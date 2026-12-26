@@ -28,6 +28,8 @@ class Feishu:
         if missing:
             raise FeishuError("缺少飞书配置 " + "、".join(missing))
         self._app_id, self._secret, app_token = values
+        self._base_token = app_token
+        self._media_node = None
         self._tables_path = f"/bitable/v1/apps/{quote(app_token, safe='')}/tables"
         self._token = ""
         self._expires = 0.0
@@ -198,11 +200,11 @@ class Feishu:
                     continue
                 if fields.get(name, {}).get("type") == 1 and isinstance(value, list):
                     value = "".join(part.get("text", "") for part in value)
-                if name in {"H", "K", "R"} and fields.get(name, {}).get("type") == 2 and isinstance(value, str):
+                if name in {"H", "K", "R", "总分"} and fields.get(name, {}).get("type") == 2 and isinstance(value, str):
                     try:
                         number = float(value)
-                        if number.is_integer() and 1 <= number <= 3:
-                            value = int(number)
+                        if -1e12 < number < 1e12:
+                            value = int(number) if number.is_integer() else number
                     except ValueError:
                         pass
                 row[name] = value
@@ -346,14 +348,38 @@ class Feishu:
 
     def upload_illustration(self, content):
         """将主编已审插图上传到当前多维表格，不开放外链。"""
+        if not self._media_node:
+            try:
+                meta = self._call("GET", self._tables_path.rsplit("/", 1)[0])
+                node = meta.get("app", {}).get("app_token")
+            except FeishuError:
+                node = None
+            self._media_node = node or self._base_token
+        try:
+            return self._upload_to_base(content, self._media_node)
+        except MediaUploadError as exc:
+            if "业务码 1061044" not in str(exc) or self._media_node != self._base_token:
+                raise
+            # 部分知识库链接可直接读表，云盘上传要求同一节点的多维表格对象标识。
+            try:
+                result = self._call("GET", "/wiki/v2/spaces/get_node", query={"token": self._base_token})
+            except FeishuError:
+                raise exc from None
+            node = result.get("node", {})
+            target = node.get("obj_token")
+            if node.get("obj_type") != "bitable" or not target or target == self._base_token:
+                raise
+            self._media_node = target
+            return self._upload_to_base(content, target)
+
+    def _upload_to_base(self, content, node):
         import secrets
-        from urllib.parse import unquote
         boundary = secrets.token_hex(16)
         ext = "png" if content.startswith(b"\x89PNG") else "webp" if content.startswith(b"RIFF") else "jpeg"
         filename = "illustration." + ext
         parts = []
-        for key, value in {"file_name":filename, "parent_type":"bitable_file",
-                           "parent_node":unquote(self._tables_path.split("/")[-2]), "size":len(content)}.items():
+        for key, value in {"file_name":filename, "parent_type":"bitable_image",
+                           "parent_node":node, "size":len(content)}.items():
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
         parts.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: image/{ext}\r\n\r\n'.encode(),
                       content, f"\r\n--{boundary}--\r\n".encode()])

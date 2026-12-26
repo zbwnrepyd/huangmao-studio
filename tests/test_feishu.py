@@ -364,11 +364,33 @@ def test_media_upload_only_discloses_code():
     with patch.dict(os.environ, ENV, clear=True):
         api = Feishu()
         api._expires = float("inf")
+        api._media_node = "base"
         with patch("hm.feishu.urlopen", return_value=io.BytesIO(b'{"code":0,"data":{"file_token":"ok"}}')) as request:
             assert api.upload_illustration(b"test") == "ok"
             payload = request.call_args.args[0].data
-            assert b'bitable_file' in payload and b'base' in payload
+            assert b'bitable_image' in payload and b'base' in payload
         with patch("hm.feishu.urlopen", side_effect=HTTPError("",403,"",{},io.BytesIO(b'{"code":99991672,"msg":"private"}'))):
             with pytest.raises(MediaUploadError, match="99991672") as caught:
                 api.upload_illustration(b"test")
             assert "private" not in str(caught.value)
+
+
+def test_resolve_canonical_media_target():
+    from hm.feishu import MediaUploadError
+    with patch.dict(os.environ, ENV, clear=True):
+        api = Feishu()
+        with patch.object(api, "_call", return_value={"app":{"app_token":"canonical"}}), patch.object(api, "_upload_to_base", return_value="token") as upload:
+            assert api.upload_illustration(b"image") == "token"
+            upload.assert_called_once_with(b"image", "canonical")
+        api = Feishu()
+        with patch.object(api, "_call", side_effect=[{}, {"node":{"obj_type":"bitable","obj_token":"object"}}]), patch.object(api, "_upload_to_base", side_effect=[MediaUploadError("业务码 1061044"), "ok"]) as upload:
+            assert api.upload_illustration(b"image") == "ok"
+            assert upload.call_args_list == [call(b"image","base"),call(b"image","object")]
+
+
+def test_feishu_score_strings_can_be_written_as_numbers():
+    with patch.dict(os.environ, ENV, clear=True):
+        api = Feishu()
+        api._table_ids = {"table":"id"}
+        with patch.object(api, "_fields", return_value={k:{"type":2} for k in ("H","总分")}), patch.object(api, "_pages", return_value=[{"record_id":"rid","fields":{"H":"0","总分":"8.0","正文":"8.0"}}]):
+            assert api.read("table") == [{"_rid":"rid","H":0,"总分":8,"正文":"8.0"}]
