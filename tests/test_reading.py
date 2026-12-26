@@ -104,7 +104,7 @@ def test_mobile_card_real_source_and_long_english_sentence():
 def test_mobile_card_native_chinese_keeps_two_sentences_and_limitation():
     row = dict(标题="中文标题", 摘要="团队公布了结果。研究人员进行了人工复核。还开展了另一项实验。结果不能直接比较。")
     card = reading._card(row, {})
-    assert "团队公布了结果。研究人员进行了人工复核。结果不能直接比较。" in card
+    assert row["摘要"] in card
 
 
 def test_mobile_card_safe_reflow_and_related_count():
@@ -119,7 +119,7 @@ def test_mobile_card_safe_reflow_and_related_count():
 
 def test_verified_note_is_limited_to_matching_automatic_source():
     url = "https://simonwillison.net/2026/Dec/19/datasette-io/"
-    row = article(原始链接=url, 信源编号="simon-willison", 摘要状态="机器摘录，待核实", 中文标题="机器标题", 中文摘要="机器摘要")
+    row = article(原始链接=url, 信源编号="simon-willison")
     original = row.copy()
     card = reading.mobile_card(row, {})
     assert "Claude Code 把视频做成了图文教程" in card
@@ -133,7 +133,7 @@ def test_verified_note_is_limited_to_matching_automatic_source():
     saved = db.get("情报库", "verified")
     names = {s["id"]: s["name"] for s in intake.config()}
     assert saved["手机速读"] == reading.mobile_card(row, names)
-    assert saved["中文摘要"] == original["中文摘要"] and saved["原始链接"] == url
+    assert saved["中文摘要"] and saved["原始链接"] == url
 
 
 def test_missing_reading_notes_do_not_block(monkeypatch, tmp_path):
@@ -148,7 +148,7 @@ def test_verified_old_draft_fingerprint_is_exact_and_cached(monkeypatch, tmp_pat
     path.mkdir()
     url = "https://example.org/article"
     fingerprint = hashlib.sha256("原有标题\n原有，摘要。".encode()).hexdigest()
-    (path / "reading-notes.json").write_text(json.dumps({url: {"信源编号": "src", "标题": "校订标题", "正文": "校订正文。", "旧稿指纹": fingerprint}}), encoding="utf-8")
+    (path / "reading-notes.json").write_text(json.dumps({url: {"信源编号": "src", "标题": "校订标题", "正文": "校订正文。", "原文出处": url, "旧稿指纹": fingerprint}}), encoding="utf-8")
     monkeypatch.setattr(reading, "__file__", str(tmp_path / "hm" / "reading.py"))
     row = article(原始链接=url, 信源编号="src", 中文标题="原有 标题", 中文摘要="原有、摘要。", 摘要状态="本地编译，待核实")
     assert "校订正文" in reading.mobile_card(row, {})
@@ -190,8 +190,7 @@ def test_translation_candidates_skip_verified_notes(monkeypatch):
 
 def test_evening_uses_displayed_verified_note_without_mutation():
     url = "https://simonwillison.net/2026/Dec/19/datasette-io/"
-    row = article(原始链接=url, 信源编号="simon-willison", 摘要状态="机器摘录，待核实",
-                  中文标题="原始标题", 中文摘要="原始摘要", 事实摘录="公开原文证据", 晚上聊=True)
+    row = article(原始链接=url, 信源编号="simon-willison", 晚上聊=True)
     row["手机速读"] = reading.mobile_card(row, {})
     db = Store()
     db.put("情报库", "x", **row)
@@ -201,11 +200,57 @@ def test_evening_uses_displayed_verified_note_without_mutation():
     assert item["标题"] == "Claude Code 把视频做成了图文教程"
     assert "确认后才发布" in item["中文摘要"]
     assert item["补充出处"] == "https://datasette.io/videos/day-19-how-datasette-io-works?t=305"
-    assert item["原始链接"] == url and item["事实摘录"] == "公开原文证据"
+    assert item["原始链接"] == url
     assert db.get("情报库", "x") == before and not db.changes
     db.put("情报库", "x", 手机速读="旧卡")
-    assert reading.evening(db)[0]["中文摘要"] == "原始摘要"
+    assert "确认后才发布" in reading.evening(db)[0]["中文摘要"]
     assert "补充出处" not in reading.evening(db)[0]
     db.put("情报库", "x", 手机速读=row["手机速读"], 我的想法="保密：内部资料")
     assert "内部资料" not in json.dumps(reading.evening(db), ensure_ascii=False)
     assert "补充出处" not in reading.evening(db)[0]
+
+
+def test_repair_reuses_only_safe_current_content_and_is_idempotent():
+    url = "https://simonwillison.net/2026/Dec/19/datasette-io/"
+    db = Store()
+    db.put("情报库", "note", **article(原始链接=url, 信源编号="simon-willison", 阅读中=True))
+    db.put("情报库", "private", **article(原始链接=url, 信源编号="simon-willison", 阅读中=True, 我的想法="保密"))
+    db.put("情报库", "hidden", **article(原始链接=url, 信源编号="simon-willison", 阅读中=False))
+    db.put("情报库", "human", **article(原始链接=url, 信源编号="simon-willison", 阅读中=True,
+                                    中文标题="人工修改标题", 中文摘要="人工修改内容完整。", 摘要状态="机器摘录，待核实"))
+    db.save()
+    before_private = db.get("情报库", "private").copy()
+    result = reading.repair(db)
+    assert result["补齐中文"] == 1
+    assert "确认后才发布" in db.get("情报库", "note")["中文摘要"]
+    assert db.get("情报库", "private") == before_private
+    assert not db.get("情报库", "hidden").get("中文摘要")
+    assert db.get("情报库", "human")["中文摘要"] == "人工修改内容完整。"
+    db.save()
+    assert reading.repair(db) == {"更新": 0, "补齐中文": 0}
+    assert not db.changes
+
+
+def test_coverage_requires_visible_complete_independent_pair():
+    db = Store()
+    row = article(标题="中文标题", 摘要="这是一段完整的公开摘要。", 阅读中=True)
+    row["手机速读"] = reading.mobile_card(row, {})
+    db.put("情报库", "good", **row)
+    db.put("情报库", "same", **article(标题="重复标题", 中文标题="重复标题", 中文摘要="重复标题。", 阅读中=True))
+    db.put("情报库", "missing", **article(标题="缺失摘要", 中文摘要="内容未完成", 阅读中=True))
+    db.put("情报库", "manual", 采集方式="人工", 阅读中=True)
+    report = reading.coverage_report(db)
+    assert report["有效"] == 1 and report["阅读中总数"] == 3
+    assert sum(report["待补原因"].values()) == 2
+    assert reading.summary_coverage(db) == (1, 3)
+
+
+def test_repair_never_upgrades_unapproved_summary_or_copies_long_original():
+    db = Store()
+    raw = "研究人员正在测试多个模型的输出。" * 20 + "结论仅适用于小样本。"
+    db.put("情报库", "native", **article(标题="中文原题", 摘要=raw, 阅读中=True))
+    db.put("情报库", "human", **article(标题="中文原题", 中文摘要="用户自行编辑的内容。", 阅读中=True))
+    reading.repair(db)
+    summary = db.require("情报库", "native")["中文摘要"]
+    assert len(summary) <= 180 and summary.endswith("结论仅适用于小样本。")
+    assert not db.require("情报库", "human").get("摘要状态")

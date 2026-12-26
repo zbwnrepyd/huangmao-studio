@@ -7,9 +7,9 @@ from urllib.parse import quote
 
 from PIL import Image
 
-from . import layout, pitch
-from .store import Store
-from .feishu import MediaUploadError
+from hm import layout, pitch
+from hm.store import Store
+from hm.feishu import MediaUploadError
 
 _KEYS = ("选题库", "选题素材", "作品库")
 
@@ -215,7 +215,7 @@ def run(api, names):
         raise
     except Exception as exc:
         import traceback
-        from .views import _api_error, FeishuError
+        from hm.views import _api_error, FeishuError
         print("演练异常", type(exc).__name__, _api_error(exc) if isinstance(exc, FeishuError) else "",
               [(Path(f.filename).name, f.lineno) for f in traceback.extract_tb(exc.__traceback__)[-4:]], flush=True)
         raise ValueError("暂存表演练未完成，记录保留供核对") from None

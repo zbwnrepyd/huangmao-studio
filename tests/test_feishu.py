@@ -21,6 +21,24 @@ class FeishuTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, ENV, clear=True))
         self.api = Feishu()
 
+    def test_illustration_download_only_uses_media_identifier(self):
+        with patch("hm.feishu.build_opener") as opener, patch.object(self.api, "_authenticate") as auth:
+            for bad in ("", "..", "../abc", "https://example.org/a", "x?y", "a%2fb", None):
+                with self.assertRaises(FeishuError):
+                    self.api.download_illustration(bad)
+            auth.assert_not_called()
+            self.api._token = "tenant"
+            opener.return_value.open.return_value = io.BytesIO(b"image")
+            self.assertEqual(self.api.download_illustration("abc123"), b"image")
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url, "https://open.feishu.cn/open-apis/drive/v1/medias/abc123/download")
+            self.assertEqual(request.get_header("Authorization"), "Bearer tenant")
+            self.assertIsNone(opener.call_args.args[0]().redirect_request(None))
+            opener.return_value.open.side_effect = HTTPError(request.full_url, 403, "abc123", {}, io.BytesIO())
+            with self.assertRaisesRegex(FeishuError, "403") as err:
+                self.api.download_illustration("abc123")
+            self.assertNotIn("abc123", str(err.exception))
+
     def test_credentials_required(self):
         del os.environ["FEISHU_APP_SECRET"]
         with self.assertRaisesRegex(FeishuError, "FEISHU_APP_SECRET"):

@@ -111,7 +111,7 @@ def cli():
             )
         if k == "schedule":
             c.add_argument("account")
-            c.add_argument("at")
+            c.add_argument("at", nargs="?")
         if k == "published":
             c.add_argument("url")
             c.add_argument("--at")

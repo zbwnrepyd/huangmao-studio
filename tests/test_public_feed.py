@@ -39,6 +39,11 @@ def test_raw_and_private_text_never_shown():
     assert result['events'] == []
 
 
+def test_long_original_is_not_published_as_summary():
+    original = '研究人员公布了结果。' * 25
+    assert not public_feed(feed(source(summary=original, original=original)), NOW)['events']
+
+
 def test_reject_bad_urls_future_and_malformed_entries():
     bad = ['https://127.0.0.1/', 'https://metr.org.evil.test/', 'https://user@metr.org/',
            'https://metr.org:444/', 'https://metr.org/token/abc', 'https://foo.feishu.cn/']

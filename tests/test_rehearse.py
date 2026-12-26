@@ -2,7 +2,8 @@ from copy import deepcopy
 from urllib.parse import unquote
 
 import pytest
-from hm import layout, rehearse
+from hm import layout
+from tests import rehearse
 from tests.test_workspace import API
 
 NAMES = {k: '98 演练 · ' + k for k in ('选题库', '选题素材', '作品库')}

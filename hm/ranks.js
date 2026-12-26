@@ -7,14 +7,16 @@
   const sort = document.querySelector('#sort');
   const count = document.querySelector('.count');
   const empty = document.querySelector('.empty');
-  const params = new URLSearchParams(location.search);
-  search.value = params.get('q') || '';
-  category.value = params.get('category') || '';
-  if (!category.value) category.value = '';
-  sort.value = params.get('sort') || 'updated';
-  if (!sort.value) sort.value = 'updated';
+  function restore() {
+    const params = new URLSearchParams(location.search);
+    search.value = params.get('q') || '';
+    category.value = params.get('category') || '';
+    sort.value = params.get('sort') || 'updated';
+    if (!sort.value) sort.value = 'updated';
+  }
+  restore();
 
-  function update() {
+  function update(write = false, replace = false) {
     const query = search.value.trim().toLocaleLowerCase();
     const mode = sort.value;
     list.classList.toggle('show-added', mode === 'added');
@@ -43,12 +45,16 @@
     if (mode !== 'updated') state.set('sort', mode);
     const suffix = state.toString();
     try {
-      history.replaceState(null, '', location.pathname + (suffix ? '?' + suffix : '') + location.hash);
+      if (write) {
+        const url = location.pathname + (suffix ? '?' + suffix : '') + location.hash;
+        if (url !== location.pathname + location.search + location.hash) history[replace ? 'replaceState' : 'pushState'](null, '', url);
+      }
     } catch (error) {
       // Some browsers prohibit changing the query of a file: URL.
     }
   }
 
+  let directoryScroll = null, wasDetail = false;
   function route() {
     let id = '';
     try { id = decodeURIComponent(location.hash.slice(1)); } catch (error) {}
@@ -56,11 +62,17 @@
     const detail = target && target.classList.contains('detail') ? target : null;
     document.querySelectorAll('.detail').forEach(item => item.classList.toggle('active', item === detail));
     root.classList.toggle('detail-open', !!detail);
-    if (detail) window.scrollTo(0, 0);
+    if (detail && !wasDetail) window.scrollTo(0, 0);
+    if (!detail && wasDetail && directoryScroll !== null) window.scrollTo(0, directoryScroll);
+    wasDetail = !!detail;
   }
 
   root.classList.add('js');
-  [search, category, sort].forEach(element => element.addEventListener('input', update));
+  document.querySelectorAll('.board a[href^="#"]').forEach(link => link.addEventListener('click', () => { directoryScroll = window.scrollY; }));
+  let searchTimer;
+  [category, sort].forEach(element => element.addEventListener('change', () => { clearTimeout(searchTimer); update(true); }));
+  search.addEventListener('input', () => { update(false); clearTimeout(searchTimer); searchTimer = setTimeout(() => update(true, true), 300); });
+  window.addEventListener('popstate', () => { clearTimeout(searchTimer); restore(); update(false); route(); });
   window.addEventListener('hashchange', route);
   update();
   route();

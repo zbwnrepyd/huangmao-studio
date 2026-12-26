@@ -96,6 +96,9 @@ def apply(db, stage, data):
         t = db.require("选题库", _text(data.get("选题编号")))
         if t.get("栏目") != name or data.get("主编确认排期") is not True:
             raise ValueError("等待主编确认平台和排期")
+        for field in ("载体平台", "排期"):
+            if data.get(field) and t.get(field) and data[field] != t[field]:
+                raise ValueError(f"{field}与已有人工填写不符，请先核对")
         platform = _text(data.get("载体平台") or t.get("载体平台"))
         date = _text(data.get("排期") or t.get("排期"))
         if platform not in entry.platforms:
@@ -107,7 +110,7 @@ def apply(db, stage, data):
         if t.get("状态") != "选题会" or t.get("当前稿件"):
             raise ValueError("请核对原选题状态，不覆盖已有决定")
         _fields(t, "题目 单一主线 行文大纲 素材编号")
-        db.put("选题库", t["编号"], **values, 下一步="调用 humanwriting，审稿与插图")
+        db.put("选题库", t["编号"], **values, 下一步="按已定提纲写稿，再确认正文和插图")
         return t["编号"]
     if stage == "final":
         t = db.require("选题库", _text(data.get("选题编号")))

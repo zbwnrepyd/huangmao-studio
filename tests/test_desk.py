@@ -176,3 +176,15 @@ def test_enable_extra_column_from_directory(tmp_path, monkeypatch):
     (new,) = work.propose(db, [{**pitch, "H": 2}])
     assert "总分" not in desk.today(db)["候选"][0]
     assert desk.plan(db, new, "深度", "公众号", "AI初创图鉴")["配置"]["版本"] == "1"
+
+
+def test_today_meeting_and_ongoing_carry_schedule_and_hide_private():
+    db = Store()
+    db.put("选题库", "m", 状态="选题会", 题目="讨论题", 栏目="AI选型指导", 载体平台="公众号", 排期="2027-01-03 10:30")
+    db.put("选题库", "o", 状态="已选", 题目="续写题", 栏目="AI选型指导", 载体平台="公众号", 排期="2027-01-04 10:30")
+    db.put("选题库", "p", 状态="选题会", 题目="公开题", 栏目="保密栏目", 排期="私密安排")
+    result = desk.today(db)
+    assert result["选题会总数"] == 2
+    assert result["选题会"][0]["载体平台"] == "公众号"
+    assert result["继续创作"][0]["排期"] == "2027-01-04 10:30"
+    assert result["选题会"][1] == {"编号": "p", "状态": "选题会", "题目": "保密内容，请在原记录查看"}

@@ -89,7 +89,7 @@ def test_mobile_pending_reasons_match_coverage(monkeypatch):
         db.put("情报库", key, 采集方式="自动", 阅读中=True, **fields)
     db.save()
     result = reader_setup.mobile(api)
-    assert result["仍待译"] == {"无正文": 1, "未通过校验": 1, "其他待译": 1}
+    assert result["仍待译"] == {"无正文": 2, "未通过校验": 1, "其他待译": 1}
     assert sum(result["仍待译"].values()) == result["中文覆盖"]["总数"] - result["中文覆盖"]["有效"]
 
 

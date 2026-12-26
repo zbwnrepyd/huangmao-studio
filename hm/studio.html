@@ -530,21 +530,8 @@
         .issue {
           display: none;
         }
-        .hero,
-        .cards,
-        .gate-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0 16px; }
-      .gate-item { border:1px solid var(--line); border-radius:6px; padding:10px; color:#68695e; font-size:13px; }
-      .gate-item strong,.gate-item span { display:block; }
-      .gate-item span { font-size:12px; margin-top:4px; }
-      .gate-item.current { border-color:#856915; background:#fff7d9; color:#292414; }
-      .primary-copy { display:inline-block; min-height:44px; padding:10px 18px; border:1px solid #37301a; border-radius:6px; background:#37301a; color:white; font-size:15px; font-weight:700; cursor:pointer; }
-      .primary-copy:hover { background:#5a4c20; }
-      .primary-copy:focus-visible { outline:3px solid #b58e12; outline-offset:3px; }
-      .gate-links { display:flex; flex-wrap:wrap; gap:18px; margin-top:12px; }
-      .prompt-details { margin-top:12px; font-size:13px; }
-      .prompt-details summary { cursor:pointer; }
-      @media(max-width:600px) { .gate-row { gap:4px; } .gate-item { padding:7px 5px; font-size:12px; } }
-      .output-grid {
+        .hero, .cards,
+        .output-grid {
           grid-template-columns: minmax(0, 1fr);
         }
         .output.wide {
@@ -598,11 +585,31 @@
         .hero > div {padding:10px 14px}
         .block {padding:14px 0}
       }
+      [hidden] {display:none!important}
+      :root {--ink:#182c26;--line:#dce6df;--muted:#53675e;--soft:#edf5f0;--cream:#f7faf8}
+      .primary-copy,.primary-copy:hover {background:#075e50;border-color:#075e50}
+      .gate-item.current,.side nav a.active {background:var(--soft);color:#075e50;border-color:#075e50}
+      .note-no,.eyebrow,.kicker,.section-label,.side nav a.active,.recap strong {color:#075e50}
+      .side-note,.side nav a,.tiny {color:#53675e}
+      .section-head p {max-width:48ch}
+      .side nav a,summary {min-height:44px}
+      .content,.card,.note,.section-head {overflow-wrap:anywhere}
+      #meeting .card {border-radius:8px;background:var(--cream);border-color:var(--line)}
+      #meeting .card h3 {font-size:17px}
+      .fold[open] > summary {color:#075e50}
+      @media (max-width:900px) {
+        .side nav {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+        .side nav a {padding:11px 0;text-align:center;font-size:13px}
+        .side nav:has([hidden]) {grid-template-columns:repeat(4,minmax(0,1fr))}
+        .shell {padding-inline:14px}
+        .topbar {padding-inline:14px}
+      }
+      @media (max-width:370px) {.side nav a {font-size:12px}}
     </style>
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="?key=home#works"
+      <a class="brand" href="?key=home"
         ><span class="mark">黄</span
         ><span><strong>黄毛编辑部</strong></span></a
       >
@@ -614,11 +621,12 @@
     <div class="shell">
       <aside class="side">
         <div class="eyebrow">工作台</div>
-        <nav>
-          <a href="#overview">当前工作</a>
-          <a href="?key=home#works">切换作品</a>
-          <a href="?key=home#tonight">白天标记</a>
-          <a href="#steps">操作目录</a>
+        <nav aria-label="主编台">
+          <a href="#overview">概览</a>
+          <a href="?key=home#tonight">今晚聊</a>
+          <a href="?key=home#meeting">选题会</a>
+          <a href="?key=home#works">本地稿</a>
+          <a href="#steps">步骤</a>
         </nav>
         <div class="side-note">在对话里做决定。<br />这里只显示已保存的进度。</div>
       </aside>
@@ -714,13 +722,22 @@
         const live = data.tonight?.["启用栏目"]?.find(r => r["品牌"] === work?.["品牌"] &&
           r["栏目"] === work?.["栏目"] && work?.["形式"]?.startsWith(r["平台"]))?.["版本"];
         const activeWorks = data.works.filter(w => !["已交接", "无法读取，请核对进度文件"].includes(w["阶段"]));
-        const preferWork = activeWorks.length && location.hash !== "#tonight";
-        document.querySelector(".issue").textContent = work ? "" : data.tonight?.["日期"] || "";
-        document.querySelector("h1").textContent = work ? val(title, "未命名作品") :
-          preferWork ? "继续哪一篇？" : "今晚聊什么？";
+        const snapshot = data.tonight;
+        const meetings = snapshot?.["选题会总数"] || snapshot?.["选题会"]?.length || 0;
+        const pinned = (snapshot?.["晚上聊"]?.length || 0) + (snapshot?.["其余标记数"] || 0);
+        const tab = location.hash.slice(1);
+        const primary = ["tonight","meeting","works"].includes(tab) ? tab :
+          meetings ? "meeting" : activeWorks.length ? "works" : "tonight";
+        const headlines = {tonight:"今晚聊什么？", meeting:"哪些选题等你决定？", works:"继续哪一篇？"};
+        document.querySelector(".issue").textContent = work ? "" : snapshot?.["日期"] || "";
+        const heading = work ? val(title, "未命名作品") : headlines[primary];
+        document.querySelector("h1").textContent = heading;
+        document.title = heading + " · 黄毛编辑部";
         document.querySelector(".intro p").textContent = work
           ? [work["栏目"], work["形式"], hasPreview && (stale ? "预览需更新" : "已有预览")].filter(Boolean).join("  ·  ")
-          : preferWork ? "选择要接着做的作品。白天的标记保留在下方。" : "只读白天的标记。没有合适的题目，可以到这里结束。";
+          : snapshot && !snapshot["错误"] && !snapshot["提示"]
+            ? `今晚聊 ${pinned} 条　选题会 ${meetings} 条　本地在写 ${activeWorks.length} 篇`
+            : snapshot?.["错误"] || snapshot?.["提示"] || "这里只显示本地稿。在对话里说「开工」可读取飞书。";
         const overview = el("section", "block");
         const left = el("div", "recap");
         const last = coll["确认"]?.at(-1)?.["内容"];
@@ -735,7 +752,7 @@
         const pending = sealed ? "已交接，请从最新云稿继续" :
           stop ? [stop["位置"], stop["原因"] || "请在本机核对"].filter(Boolean).join(" · ") :
           coll["待决定"] || work?.["待定"] || recap["回来先看"] || work?.["下一步"];
-        add(right, el("div", "section-label", stop ? "交付前必须处理" : "当前只看"),
+        add(right, el("div", "section-label", stop ? "交付前必须处理" : "下一步"),
           el("div", "headline", val(pending, "待决定事项未记录")));
         if (sealed && work["云稿"]) {
           let u; try { u = new URL(work["云稿"]); } catch (_) {}
@@ -744,7 +761,7 @@
             a.href = u.href; a.target = "_blank"; a.rel = "noopener noreferrer"; add(right, a);
           } else txt(right, "tiny", work["云稿"]);
         }
-        if (bound && live && bound !== live) txt(right, "tiny", "栏目已切版，本稿仍使用原规范。");
+        if (bound && live && bound !== live) txt(right, "tiny", "栏目规则已更新，本稿仍使用原规范。");
         if (work?.["标题"] && work?.["页面"]?.[0]?.title && work["标题"] !== title && !stale)
           txt(right, "tiny", "工作标题与首图不同，已保留原文。");
         if (stale) txt(right, "tiny", "旧预览仅供对照，请按最新决定复核。");
@@ -753,13 +770,13 @@
         add(overview, add(el("div", "hero"), left, right));
 
         let tonight = data.tonight;
-        let ts = section("tonight", "今晚聊什么", "保留白天原话 · 最多五条");
+        let ts = section("tonight", "今晚聊", "在今日读报勾选「晚上聊」后，这里会列出你选的内容。");
         if (tonight) {
           if (tonight["提示"]) txt(ts, "tiny", tonight["提示"]);
           if (tonight["错误"])
-            add(ts, el("div", "error copy", "今晚记录读取失败：" + fmt(tonight["错误"])));
+            add(ts, el("div", "error copy", "" + fmt(tonight["错误"])));
           if (tonight["推荐"])
-            add(ts, el("div", "recommend copy", "优先讨论  /  " + fmt(tonight["推荐"])));
+            add(ts, el("div", "recommend copy", "" + fmt(tonight["推荐"])));
           const notes = tonight["晚上聊"] || [];
           const recommended = (tonight["推荐序号"] || 1) - 1;
           if (notes.length) {
@@ -772,7 +789,7 @@
               add(row, el("div", "note-no", String(i + 1).padStart(2, "0")), body);
               if (typeof n === "string") add(body, el("h3", "copy", n));
               else {
-                add(body, el("h3", "copy", n["标题"] || n["题目"] || "随手记"));
+                add(body, el("h3", "copy", n["标题"] || n["题目"] || "灵感"));
                 if (n["中文摘要"]) txt(body, "tiny copy", n["中文摘要"]);
                 let thought = n["我的想法"] || n["备注"] || n["原话"] || n["内容"] || n["正文"];
                 if (thought) txt(body, "copy", thought);
@@ -809,9 +826,30 @@
           const extra = el("div");
           extra.id = label;
           for (const r of rows) txt(extra, "copy", [r["标题"], r["我的想法"] || r["备注"]].filter(Boolean).join(" · "));
-          if (rows.length) add(ts, fold(extra, label + " · 不计入待聊"));
+          if (rows.length) add(ts, fold(extra, (label === "近期随手记" ? "近期灵感" : "以往笔记") + " · 不计入晚上聊"));
         }
-        let ws = section("works", "本地作品", "选择一份作品继续查看");
+        const meeting = section("meeting", "选题会", "先定一个发布平台和时间，再开始写作。");
+        function topicList(label, count, hint) {
+          const items = snapshot?.[label] || [];
+          const box = el("div", "cards");
+          box.id = label === "选题会" ? "decisions" : label === "今日待处理" ? "pending" : "scheduled";
+          for (const item of items) {
+            const card = el("article", "card");
+            add(card, el("div", "tiny", [item["栏目"], item["载体平台"], item["排期"]].filter(Boolean).join(" · ")),
+                el("h3", "", item["题目"]), el("p", "", hint));
+            add(box, card);
+          }
+          if (count > items.length) add(box, el("p", "tiny", "其余 " + (count - items.length) + " 条请在飞书「选题库」查看。"));
+          return box;
+        }
+        if (meetings) add(meeting, topicList("选题会", meetings, "待你确认平台和排期"));
+        else add(meeting, el("p", "empty", snapshot && !snapshot["错误"] && !snapshot["提示"]
+          ? "暂无待排期选题。确认题目、主线和提纲后会出现在这里。" : "尚未读到飞书选题。"));
+        for (const [label, total, hint] of [["今日待处理","待处理数","从素材里选出值得写的角度"],["已定题","进行中总数","在对话中按题目继续"]]) {
+          const count = snapshot?.[total];
+          if (count) add(meeting, fold(topicList(label, count, hint), label + " · " + count));
+        }
+        let ws = section("works", "本地稿", "打开稿件查看进度，在对话中修改");
         let works = [...activeWorks, ...data.works.filter(w => !activeWorks.includes(w))];
         if (works.length) {
           let cards = el("div", "cards");
@@ -837,7 +875,7 @@
           add(ws, cards);
         } else add(ws, el("p", "empty", "还没有已保存的本地作品。"));
 
-        let ss = section("steps", "操作目录", "复制单步提示词，或直接说你想做到哪里");
+        let ss = section("steps", "写作步骤", "可以只做一步，完成后等你确认");
         let steps = el("div", "steps");
         prompts.forEach((p, i) => {
           let d = el("details", "step" + (work && step === i + 1 ? " current" : ""));
@@ -1043,10 +1081,15 @@
         } else if (!results[7])
           add(ds, el("p", "empty", "还没有本地稿件预览。确认提纲并要求制作后，最新稿件会显示在这里。"));
 
-        const menu = fold(ss, "操作目录 · 十步与单步提示词");
+        const menu = fold(ss, "查看全部写作步骤");
         if (!work) {
-          if (preferWork) root.replaceChildren(ws, fold(ts, "今晚的标记"), menu);
-          else root.replaceChildren(ts, fold(ws, "本地作品 · " + works.length), menu);
+          const panels = {meeting, tonight:ts, works:ws};
+          const labels = {meeting:"选题会", tonight:"今晚聊", works:"本地稿"};
+          add(root, panels[primary]);
+          for (const [id, panel] of Object.entries(panels)) {
+            if (id !== primary) add(root, fold(panel, labels[id]));
+          }
+          add(root, menu);
         } else if (sealed) root.replaceChildren(overview, fold(os, "历史决定"));
         else {
           const focus = section("focus", step ? prompts[step - 1][0] : "已存方案", "本地记录");
@@ -1062,7 +1105,7 @@
           const gateRow = el("div", "gate-row");
           gateNames.forEach((name, i) => {
             const card = el("div", "gate-item" + (i === gateIndex ? " current" : ""));
-            add(card, el("strong", "", name), el("span", "", i === gateIndex ? "当前关口" : i < gateIndex ? "已进入下一关" : "待进行"));
+            add(card, el("strong", "", name), el("span", "", i === gateIndex ? "进行中" : i < gateIndex ? "已完成" : "待进行"));
             add(gateRow, card);
           });
           add(gates, gateRow);
@@ -1099,15 +1142,22 @@
       }
       function reveal() {
         const node = $(location.hash.slice(1));
-        if (!node) return;
+        if (!node || !document.querySelector("main").contains(node)) {
+          history.replaceState(null, "", location.pathname + location.search);
+          updateNavigation();
+          window.scrollTo(0, 0);
+          return;
+        }
         const box = node.closest("details");
         if (box) box.open = true;
-        node.scrollIntoView();
+        if (["tonight", "meeting", "works", "overview"].includes(node.id)) window.scrollTo(0, 0);
+        else node.scrollIntoView();
       }
       function updateNavigation() {
         const hash = location.hash || "#overview";
         document.querySelectorAll(".side nav a").forEach(a => {
-          const active = new URL(a.href).hash === hash;
+          const group = ["#tonight", "#works", "#meeting", "#steps"].includes(hash) ? hash : "#overview";
+          const active = !a.hidden && new URL(a.href).hash === group;
           a.classList.toggle("active", active);
           if (active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
         });
@@ -1118,8 +1168,10 @@
         if (a && new URL(a.href).hash === location.hash && new URL(a.href).search === location.search) reveal();
       });
       let lastData = null;
+      let loading = false;
       async function refresh() {
-        if (document.hidden) return;
+        if (document.hidden || loading) return;
+        loading = true;
         try {
           let query = location.search;
           let r = await fetch("/api/studio" + query, { cache: "no-store" });
@@ -1151,7 +1203,7 @@
           $("connection").textContent = "连接中断";
           $("error").classList.remove("hidden");
           $("error").textContent = e.message.includes("入口已失效") ? e.message : "暂时无法读取本地工作台。请检查本地服务是否运行。";
-        }
+        } finally { loading = false; }
       }
       refresh();
       setInterval(refresh, 5000);

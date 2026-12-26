@@ -139,26 +139,7 @@ def mobile(api, apply=False):
     safe = cards_ok and preserved and current_links_ok
     checks = views.rollout(api, apply=apply and safe, mobile_only=True)
     coverage, total = reading.summary_coverage(fresh)
-    pending = {"无正文": 0, "未通过校验": 0, "其他待译": 0}
-    class OneRow:
-        def __init__(self, row):
-            self.row = row
-
-        def rows(self, name):
-            return [self.row]
-
-    for row in after:
-        if row.get("阅读中") is not True or row.get("采集方式") != "自动":
-            continue
-        if reading.summary_coverage(OneRow(row))[0]:
-            continue
-        if not str(row.get("摘要") or "").strip():
-            reason = "无正文"
-        elif "校验未通过" in str(row.get("摘要状态") or ""):
-            reason = "未通过校验"
-        else:
-            reason = "其他待译"
-        pending[reason] += 1
+    pending = reading.coverage_report(fresh)["待补原因"]
     notes = reading._reading_notes(Path(__file__).resolve().parents[1] / "registry" / "reading-notes.json")
     hits = successes = 0
     for row in rows:
@@ -288,16 +269,9 @@ def source_rollout(api):
     by_id = {r["编号"]: r for r in rows}
     private_preserved = all(key in by_id and tuple(by_id[key].get(k) for k in private_fields) == values
                             for key, values in private_before.items())
-    hints = ("待译", "摘要较长", "视频内容未译")
+    coverage = reading.summary_coverage(db)[0]
     def card_hint(row):
-        return any(hint in str(row.get("手机速读") or "") for hint in hints)
-    class OneRow:
-        def __init__(self, row):
-            self.row = row
-        def rows(self, name):
-            return [self.row]
-    coverage = sum(reading.summary_coverage(OneRow(row))[0] and not card_hint(row)
-                   for row in active)
+        return any(hint in str(row.get("手机速读") or "") for hint in ("待译", "摘要较长", "视频内容未译"))
     cards = sum(bool(str(r.get("手机速读") or "").strip()) for r in active)
     card_ok = cards == len(active) == groups
     host_ids = {s["id"] for s in catalog if "hosts" in s}

@@ -8,7 +8,7 @@ from hm import public_reader
 
 
 def event(title, timestamp='2024-01-01T00:00:00+00:00', category='评测'):
-    source = dict(title=title, summary='公开摘要', source='来源', published=timestamp,
+    source = dict(title=title, summary='这是公开的完整摘要。', source='来源', published=timestamp,
                   collected=timestamp, url='https://example.com/same')
     return dict(title=title, category=category, collected=timestamp, sources=[source])
 

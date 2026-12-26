@@ -78,14 +78,21 @@
     nav.parentElement.classList.add("hm-archive-wrap");
     document.querySelector("footer")?.classList.add("hm-archive-footer");
     nav.after(compare);
+    nav.prepend(nav.querySelector('a[href="#model-rank"]'));
     compare.classList.add("hm-compare-link");
-    nav.prepend(link("今日情报", "index.html"));
-    nav.append(link("待讨论", "index.html#discussion"));
+    nav.prepend(link("读报", "index.html"));
+    nav.append(link("今晚聊", "index.html#discussion"));
 
     function markCurrentPage() {
       const hash = location.hash;
       const active = !hash || /^#(model|product)-rank/.test(hash) ? null : hash.startsWith("#compare") ? compare
         : hash === "#models" || hash.startsWith("#model/") ? models : home;
+      for (const item of nav.querySelectorAll('a[href$="-rank"]')) {
+        const current = item.hash === (hash.split("?")[0] || "#product-rank");
+        item.classList.toggle("active", current);
+        if (current) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+      }
       for (const item of [home, models, compare]) {
         item.classList.toggle("active", item === active);
         if (item === active) item.setAttribute("aria-current", "page");
@@ -208,7 +215,7 @@
       localStorage.setItem(storageKey, JSON.stringify(notes));
       remove.hidden = !note;
       refreshIndex(notes);
-      report(note ? "已保存到本机，可在待讨论中查看。" : "已删除笔记。");
+      report(note ? "已保存到本机，可在「今晚聊 → 回看笔记」查看。" : "已删除笔记。");
       if (!note) {
         draft.value = "";
         draft.focus();

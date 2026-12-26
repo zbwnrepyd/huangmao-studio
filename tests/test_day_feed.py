@@ -139,7 +139,7 @@ def test_chinese_source_displays_locally_without_translation(monkeypatch):
     row = db.get("情报库", "zh")
     assert "研究团队公布了新的评测结果。" in row["手机速读"]
     assert "待译" not in row["手机速读"]
-    assert not row.get("摘要状态")
+    assert row.get("摘要状态") == "本地编译，待核实"
 
 
 def test_manual_placeholder_time_privacy_and_old_note(monkeypatch):
@@ -182,7 +182,7 @@ def test_summary_coverage_counts_only_visible_auto_and_valid_summaries():
     db.put("情报库", "manual", 阅读中=True, 采集方式="人工", 中文摘要="这是一条私人投稿。")
     db.put("情报库", "hidden", 阅读中=False, 采集方式="自动", 中文摘要="这是一条历史内容。")
     db.save()
-    assert reading.summary_coverage(db) == (2, 4)
+    assert reading.summary_coverage(db) == (0, 4)
     assert not db.changes
     assert reading.summary_coverage(Store()) == (0, 0)
 
@@ -228,6 +228,6 @@ def test_cycle_measures_before_first_save_without_extra_remote_read(monkeypatch,
     monkeypatch.setattr(__main__.ingest, "collect", lambda *a: [])
     monkeypatch.setattr(__main__.reading, "refresh", lambda *a, **kw: 1)
     __main__.main()
-    assert capsys.readouterr().out.count("中文摘要覆盖 1/1") == 1
+    assert capsys.readouterr().out.count("中文摘要覆盖 0/1") == 1
     assert len(saves) == 2
     assert "情报库" not in db.data

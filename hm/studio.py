@@ -16,6 +16,21 @@ def brief(data):
     if not isinstance(data, dict):
         raise ValueError("开工摘要须为 JSON 对象")
     result = {"日期": str(data.get("日期", "")), "晚上聊": [], "近期随手记": [], "旧笔记回看": []}
+    for source, label, total in (("选题会", "选题会", "选题会总数"),
+                                 ("候选", "今日待处理", "待处理数"),
+                                 ("继续创作", "已定题", "进行中总数")):
+        rows = data.get(source, [])
+        if not isinstance(rows, list):
+            raise ValueError("选题列表格式无效")
+        topics = []
+        for row in rows[:5]:
+            if isinstance(row, dict):
+                item = studio_server._take(row, "题目 栏目 载体平台 排期 状态")
+                if item.get("题目"):
+                    topics.append(item)
+        result[label] = topics
+        count = data.get(total)
+        result[total] = max(len(topics), count if type(count) is int else 0)
     shown = []
     if isinstance(data.get("启用栏目"), list):
         fields = ("品牌", "栏目", "平台", "版本")
@@ -40,7 +55,7 @@ def brief(data):
                     or not any(k in note for k in ("标题", "我的想法", "备注"))):
                 continue
             url = reader._safe_url(row.get("原始链接")) if isinstance(row.get("原始链接"), str) else ""
-            if url:
+            if url and studio_server._take({"出处": url}, "出处"):
                 note["原始链接"] = url
             note.setdefault("追问", "原始材料能回答你的问题吗？" if note.get("我的想法")
                             else "哪条原始证据值得核对？")
@@ -78,7 +93,7 @@ def read_tonight():
         return {"错误": "飞书读取超时，仍可继续本地稿。"}
     except (ValueError, OSError):
         pass
-    return {"错误": "未能读取飞书线索。可运行 bash scripts/desktop.sh 核对原因，仍可继续本地稿。"}
+    return {"错误": "飞书暂时未连接。请在对话里说「重新读取飞书」，本地稿仍可打开。"}
 
 
 def main(argv=None):

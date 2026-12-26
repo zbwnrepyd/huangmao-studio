@@ -48,7 +48,7 @@ def test_translation_only_latest_event_representative(monkeypatch):
     assert translation.candidates(db) == []
 
 
-def test_chinese_prior_round_suppresses_new_translation(monkeypatch):
+def test_old_translation_does_not_hide_new_representative(monkeypatch):
     monkeypatch.setattr(intake, 'now', lambda: '2026-12-19T20:00:00+08:00')
     db = Store()
     base = {'采集方式': '自动', '事件编号': 'same', '标题': 'Public benchmark study',
@@ -60,7 +60,7 @@ def test_chinese_prior_round_suppresses_new_translation(monkeypatch):
     db._translation_collected = [{**db.get('情报库', 'new'), '_old': False}]
     assert [item['编号'] for item in translation.candidates(db)] == ['new']
     db.put('情报库', 'old', 中文标题='多款模型接受公开测试', 摘要状态='机器摘录，待核实')
-    assert translation.candidates(db) == []
+    assert [item['编号'] for item in translation.candidates(db)] == ['new']
 
 
 def test_video_and_community_are_explicit(monkeypatch):
