@@ -153,8 +153,8 @@ def test_reminders_per_account_zeros_partial_missed_and_waiting():
     a, b, c, d = api.data[posts].values()
     assert a["回填提示"] == "24小时缺收藏"
     assert not any(x.get("待填数据") for x in (b, c, d))
-    assert api.data[topics]["1"]["写作阶段"] == "待发布"
-    assert "写作阶段" not in api.data[topics]["2"]
+    assert all("写作阶段" not in row and "发布进度" not in row for row in api.data[topics].values())
+    assert not {"写作阶段", "发布进度"}.intersection(api.schema[topics])
     a["24小时收藏"] = 0
     operations.refresh(api, NOW)
     assert not a["待填数据"]
@@ -228,3 +228,18 @@ def test_private_binding_survives_rename_without_following_an_impostor(monkeypat
     rows.append({"name": layout.NAMES["情报库"], "table_id": "tblAnother"})
     with pytest.raises(FeishuError, match="冲突"):
         api.tables()
+
+
+def test_legacy_board_fields_stay_hidden_without_recreating_them():
+    from hm import views
+    api = API()
+    table = layout.NAMES["选题库"]
+    api.schema[table].update(写作阶段=1, 发布进度=1)
+    fields = api._fields("/" + table)
+    for name, spec in views.daily_specs()["选题库"].items():
+        props = views.desired_properties("选题库", name, fields, spec)
+        assert {"写作阶段", "发布进度"} <= set(props["hidden_fields"])
+    api.write(table, [{"编号":"t", "状态":"选题会", "发布进度":"手动记录"}])
+    before = deepcopy(api.data[table])
+    assert operations.refresh(api, NOW) == {"回填更新": 0}
+    assert api.data[table] == before

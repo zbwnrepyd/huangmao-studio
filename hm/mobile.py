@@ -84,7 +84,15 @@ def export(rows, now=None):
             source = catalog.get(r.get("信源编号"), {})
             rid = str(r.get("_rid") or "")
             status = clean(r.get("摘要状态"), 120)
-            if summary and (note or structured or r.get("摘要状态") in COMPILED or (not r.get("中文摘要") and chosen_summary == raw)):
+            # 结构化成绩可重新计算。人工改写任一字段后，不沿用原来的自动整理标记。
+            if structured:
+                verified = (chosen_title, chosen_summary) == (structured["中文标题"], structured["中文摘要"])
+            else:
+                verified = r.get("摘要状态") in COMPILED or (
+                    not r.get("中文摘要") and chosen_summary == raw
+                    and chosen_title == str(r.get("标题") or "").strip()
+                )
+            if summary and (note or verified):
                 status = "已整理的来源摘要"
             elif summary:
                 status = "人工整理"

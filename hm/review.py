@@ -17,6 +17,11 @@ CSV_FIELDS = CSV_REQUIRED | {*METRICS, "备注"}
 COMMERCIAL_TYPES = ("商单", "置换", "分佣", "社群")
 
 
+def post_platform(post):
+    platform = post.get("平台")
+    return "公众号" if platform == "微信公众号" else platform
+
+
 def _count(value, field):
     if value is None or str(value).strip() == "":
         return None
@@ -123,7 +128,7 @@ def _snapshots(rows):
 def _platform_section(posts, snapshots, end):
     groups = defaultdict(list)
     for post, actual in posts:
-        groups[post.get("平台"), post.get("账号")].append((post, actual))
+        groups[post_platform(post), post.get("账号")].append((post, actual))
     lines = [
         "## 分平台与账号",
         "",
@@ -141,7 +146,7 @@ def _platform_section(posts, snapshots, end):
             )
             for period, duration in PERIODS.items()
         }
-        field = {"微信公众号": "分享", "公众号": "分享", "小红书": "收藏"}.get(platform)
+        field = {"公众号": "分享", "小红书": "收藏"}.get(platform)
         rate = "—"
         if field:
             pairs = []
@@ -171,16 +176,20 @@ def _topics_section(
 ):
     scores = defaultdict(list)
     column_counts = defaultdict(int)
+    wechat = defaultdict(list)
     attributions = defaultdict(set)
     for post, actual in posts:
         work = works.get(post.get("作品编号"), {})
-        topic = topics.get(work.get("选题编号"), {})
+        topic = topics.get(work.get("选题编号") or post.get("选题编号"), {})
         column = _cell(work.get("栏目") or topic.get("栏目"))
-        if post.get("平台") == "小红书":
+        if post_platform(post) == "小红书":
             column_counts[column] += 1
         fields = snapshots.get((post["编号"], "7天"), {})
+        if post_platform(post) == "公众号":
+            samples = wechat[_cell(post.get("账号")), column]
+            samples.append(fields if actual + PERIODS["7天"] <= end else {})
         if (
-            post.get("平台") == "小红书"
+            post_platform(post) == "小红书"
             and actual + PERIODS["7天"] <= end
             and {"收藏", "涨粉"} <= fields.keys()
         ):
@@ -223,6 +232,21 @@ def _topics_section(
                 "当前没有达到 3 篇有效样本的已命名栏目。下次选题保持试验，先补齐成熟记录的收藏与涨粉。",
             ]
         )
+    if not column_counts:
+        lines = []
+    if wechat:
+        lines.extend([
+            "", "## 公众号栏目反馈", "",
+            "| 账号 | 栏目 | 发布篇数 | 满 7 天且数据齐全 | 分享率 | 涨粉合计 |",
+            "| --- | --- | ---: | ---: | ---: | ---: |",
+        ])
+        for (account, column), entries in sorted(wechat.items()):
+            valid = [row for row in entries if {"阅读", "分享", "涨粉"} <= row.keys()]
+            reads = sum(row["阅读"] for row in valid)
+            shares = sum(row["分享"] for row in valid)
+            rate = f"{shares / reads:.2%}" if reads else "—"
+            gains = sum(row["涨粉"] for row in valid) if valid else "—"
+            lines.append(f"| {account} | {column} | {len(entries)} | {len(valid)} | {rate} | {gains} |")
     lines.extend(["", "## 信源追溯", ""])
     if attributions:
         lines.extend(["| 信源 | 对应作品数 |", "| --- | ---: |"])
@@ -374,6 +398,11 @@ def report(data: dict[str, list[dict]], day: str, window: str = "7天") -> str:
         lines.append(f"另有 {invalid_time} 条已发布记录缺失有效的实际发布时间。")
     lines.append("快照须满观察期才纳入。互动率采用同批有效记录的互动总数除以阅读总数。")
     snapshots = _snapshots(data.get("运营快照", []))
+    # 勾选缺测后，即使曾填过部分数字，也不能把该期计作有效观察。
+    for post, _ in recent:
+        for period in PERIODS:
+            if post.get(period + "缺测") is True:
+                snapshots.pop((post["编号"], period), None)
     lines += ["", *_platform_section(recent, snapshots, end)]
     lines += [
         "",

@@ -86,6 +86,9 @@ def daily_specs():
     from .columns import _catalog
     def spec(table, field, value, show):
         hidden = " ".join(k for k in FIELDS[table] if k not in show.split() and k != "编号")
+        # 旧看板退役。旧工作室继续隐藏已有列，新工作室不建这些列。
+        if table == "选题库":
+            hidden += " 写作阶段 发布进度"
         return field, FIELDS[table][field] if field else None, value, hidden
     groups = {
         "情报库": {

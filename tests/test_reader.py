@@ -201,3 +201,14 @@ def test_background_is_not_a_claim_about_the_benchmark():
     assert items["source"]["benchmark"] == ""
     assert items["source"]["background"] == "metr-horizon"
     assert not items["unrelated"]["background"]
+
+
+def test_private_excerpt_cannot_reappear_in_reader_or_related_links():
+    from hm import reader
+    from hm.store import Store
+    db = Store()
+    db.put("情报库", "a", 标题="公开标题", 中文摘要="保密内容", 事实摘录="不能外传的片段",
+           采集方式="自动", 原始链接="https://example.org/a")
+    result = reader.payload(db, "local")
+    assert result["items"][0]["private"]
+    assert "不能外传的片段" not in str(result)

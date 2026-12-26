@@ -128,3 +128,86 @@ def test_schedule_rejects_conflict_with_manually_entered_values():
     with pytest.raises(ValueError, match="已有人工填写"):
         pitch.apply(db, "schedule", {"栏目": "AI选型指导", "选题编号": "t", "主编确认排期": True, "排期": "2027-01-04 10:30"})
     assert not db.changes
+
+
+def test_editorial_round_trip_across_fresh_sessions(tmp_path, monkeypatch):
+    """跨进程恢复、重复交稿、发布、两次累计回填。只用模拟飞书。"""
+    from datetime import timedelta
+    from hm import desk, intake, operations, reading, studio, work
+
+    monkeypatch.chdir(tmp_path)
+    api = API()
+    uploads = {}
+
+    def upload(content):
+        token = f"img{len(uploads)}"
+        uploads[token] = content
+        return token
+
+    def create(method, path, body):
+        assert method == "POST" and path == "/" + layout.NAMES["作品库"] + "/records"
+        api.write(layout.NAMES["作品库"], [body["fields"]])
+
+    def fresh():
+        return Store(remote=layout.Remote(api))
+
+    def stage(action, **fields):
+        store = fresh()
+        key = pitch.apply(store, action, dict(栏目="AI选型指导", **fields))
+        store.save()
+        return key
+
+    api.upload_illustration = upload
+    api.download_illustration = uploads.__getitem__
+    api._call = create
+    url = "https://example.org/article"
+    stamp = work.local(intake.now()) - timedelta(days=9)
+    db = fresh()
+    db.put("情报库", "i", 采集方式="自动", 标题="模型性能公布", 摘要="研究人员发布了新一轮评估结果。",
+           原始链接=url, 晚上聊=True, 采集时间=intake.now(), 信源编号="metr-blog")
+    reading.refresh(db)
+    db.put("选题库", "t", 状态="待处理", 题目="选择哪一个", 情报编号="i", 评测="模型对比")
+    db.save()
+    assert studio.brief(desk.today(fresh()))["晚上聊"][0]["中文摘要"]
+    points = stage("takeaways", 条目={"t": ["效果需控制工具", "价格要计重试"]})
+    example = stage("example", 原始链接="https://example.org/ref", 低粉爆文拆解="误区",
+                    情绪钩子="焦虑", 爆点="反差", 行文范式="对比")
+    match = stage("match", 判断编号=points[0], 爆文编号=example, H=2, K=2, R=3, 匹配理由="样例", 理由="样例")
+    stage("meeting", 匹配编号=match, 题目="哪个更省", 单一主线="重试成本", 行文大纲="案例", 主编定题=True)
+    assert studio.brief(desk.today(fresh()))["选题会"][0]["题目"] == "哪个更省"
+    assert "哪个更省" in work.board(fresh(), intake.now()[:10])
+    stage("schedule", 选题编号="t", 主编确认排期=True, 排期=stamp.strftime("%Y-%m-%d %H:%M"), 载体平台="公众号")
+    assert studio.brief(desk.today(fresh()))["已定题"][0]["排期"]
+
+    image = tmp_path / "runtime" / "p.png"
+    image.parent.mkdir()
+    Image.new("RGB", (21, 21)).save(image)
+    args = dict(选题编号="t", 标题="对比", 文案="费用", 正文="样例" * 130, 出处=url,
+                插图=[str(image)], 插图位置=[250], 主编审定图文=True)
+    wid = stage("final", **args)
+    assert wid == stage("final", **args) and len(uploads) == 1
+    db = fresh()
+    work.approve(db, wid)
+    db.save()
+    folder = work.export(fresh(), wid, tmp_path)
+    assert (folder / "插图01.png").read_bytes() == image.read_bytes()
+
+    db = fresh()
+    pid = work.schedule(db, wid, "mirror")
+    db.save()
+    db = fresh()
+    work.published(db, pid, "https://example.org/published", stamp.isoformat())
+    db.save()
+    db = fresh()
+    assert db.require("作品库", wid)["是否发布"]
+    post = db.require("发布记录", pid)
+    assert len(operations.due(post, {}, work.local(intake.now()))) == 2
+    for period in ("24小时", "7天"):
+        db.put("运营快照", pid + "-" + period, 发布编号=pid, 观察期=period, 阅读=120, 分享=0, 涨粉=0)
+    db.save()
+    db = fresh()
+    snapshots = {r["观察期"]: r for r in db.rows("运营快照")}
+    assert len(snapshots) == 2 and not operations.due(post, snapshots, work.local(intake.now()))
+    assert "AI选型指导" in work.recap(db, intake.now()[:10])
+    db.save()
+    assert all(len(fresh().rows(table)) == 1 for table in ("复盘", "作品库", "发布记录"))

@@ -98,3 +98,18 @@ def test_retired_commands_and_push_cannot_write(monkeypatch, flag):
     monkeypatch.setattr('sys.argv', ['hm.rollout', flag])
     with pytest.raises(SystemExit):
         rollout.main()
+
+
+def test_rollout_counts_real_columns_and_source_descriptions_only():
+    api = RolloutAPI()
+    active = [{"编号": e.key, "标题": e.name, "分类": "栏目", "启用": True}
+              for e in rollout.columns._catalog() if e.default]
+    sources = [{"编号": str(n), "信源简介": "字" * n} for n in (0, 49, 50, 70, 71)]
+    api.read = lambda table: {layout.NAMES["知识库"]: active, layout.NAMES["信源库"]: sources}.get(table, [])
+    checked = rollout.run(api)
+    assert checked["信源简介"] == {"总数": 5, "符合长度": 2}
+    assert checked["栏目已启用"] and checked["启用数"] == len(active)
+    active[0]["标题"] = "未同步的栏目名"
+    mismatch = rollout.run(api)
+    assert not mismatch["栏目已启用"] and "未同步的栏目名" not in str(mismatch)
+    assert not api.mutations

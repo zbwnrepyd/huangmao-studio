@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from .review import METRICS, PERIODS
-from .operations import POST_FIELDS, TOPIC_FIELDS
+from .operations import POST_FIELDS
 from .store import SCHEMA
 
 NAMES = {
@@ -31,7 +31,6 @@ for period in PERIODS:
     for metric in (*METRICS, "备注"):
         FIELDS["发布记录"][period + metric] = SCHEMA["运营快照"][metric]
 FIELDS["发布记录"].update(POST_FIELDS)
-FIELDS["选题库"].update(TOPIC_FIELDS)
 # 栏目表仅投影仓库配置，写入由栏目拔插命令单独管理。
 ACTIVE = NAMES.copy()
 PHYSICAL = {v: FIELDS[k] for k, v in ACTIVE.items()}

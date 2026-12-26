@@ -16,6 +16,8 @@ def run(api, apply=False):
     intel = db.rows("情报库")
     sources = db.rows("信源库")
     active = [e for e in columns._catalog() if e.default]
+    enabled = [r for r in db.rows("知识库") if r.get("分类") == "栏目" and r.get("启用") is True]
+    aligned = {(e.key, e.name) for e in active} == {(r["编号"], r.get("标题")) for r in enabled}
     coverage = reading.coverage_report(db)
     try:
         desk.today(db)
@@ -26,9 +28,12 @@ def run(api, apply=False):
         "情报": len(intel),
         "阅读中": coverage["阅读中总数"],
         "启用源": sum(r.get("启用") is True for r in sources),
+        "信源简介": {"总数": len(sources), "符合长度": sum(
+            50 <= len(str(r.get("信源简介") or "").strip()) <= 70 for r in sources
+        )},
         "栏目": len(active),
-        "启用数": len(active),
-        "栏目已启用": bool(active),
+        "启用数": len(enabled),
+        "栏目已启用": bool(active) and aligned,
         "中文摘要覆盖": coverage,
         "开工只读成功": today_ok,
         "视图回读": views.rollout(api, apply=apply),

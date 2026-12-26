@@ -11,7 +11,7 @@ from ipaddress import ip_address
 from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
-from . import intake, intel, reading, digest, editor
+from . import intake, intel, reading, editor
 
 
 _TABLE = "情报库"
@@ -135,7 +135,7 @@ def payload(db, mode):
         manual = row.get("采集方式") in (None, "", "人工", "重复投稿")
         label = source.get("name") or ("人工收件箱" if manual else host or "来源未标注")
         original_title = _text(row, "标题")
-        title, selected_summary = reading.content(row)
+        title, _ = reading.content(row)
         title = title or original_title or _text(row, "评测")
         title = title or host or "未命名情报"
         # 有些人工收件的标题就是提交地址，避免展示含私密参数的原字符串。
@@ -152,7 +152,7 @@ def payload(db, mode):
             "评测": _text(row, "评测"),
             "备注": _text(row, "备注"),
         }
-        if editor.PRIVATE.search(" ".join(_text(row, k) for k in ("标题", "中文标题", "备注", "我的想法", "情报分类"))):
+        if editor.PRIVATE.search(" ".join(_text(row, k) for k in ("标题", "中文标题", "摘要", "中文摘要", "事实摘录", "备注", "我的想法", "情报分类"))):
             items[key] = {"id": key, "title": "保密标记，请在飞书原记录查看", "category": "", "source": "",
                           "date": "", "dateKind": "", "benchmark": "", "background": "", "summary": "",
                           "quote": "", "url": "", "related": [], "evening": row.get("晚上聊") is True,

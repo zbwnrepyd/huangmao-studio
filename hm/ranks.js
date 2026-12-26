@@ -8,7 +8,7 @@
   const count = document.querySelector('.count');
   const empty = document.querySelector('.empty');
   function restore() {
-    const params = new URLSearchParams(location.search);
+    const params = new URLSearchParams(location.protocol === 'file:' && history.state && typeof history.state.ranksQuery === 'string' ? history.state.ranksQuery : location.search);
     search.value = params.get('q') || '';
     category.value = params.get('category') || '';
     sort.value = params.get('sort') || 'updated';
@@ -47,10 +47,13 @@
     try {
       if (write) {
         const url = location.pathname + (suffix ? '?' + suffix : '') + location.hash;
-        if (url !== location.pathname + location.search + location.hash) history[replace ? 'replaceState' : 'pushState'](null, '', url);
+        if (url !== location.pathname + location.search + location.hash) history[replace ? 'replaceState' : 'pushState'](history.state, '', url);
       }
     } catch (error) {
       // Some browsers prohibit changing the query of a file: URL.
+      if (write && location.protocol === 'file:') {
+        try { history[replace ? 'replaceState' : 'pushState']({ ...(history.state || {}), ranksQuery: suffix }, '', location.href); } catch (ignored) {}
+      }
     }
   }
 
@@ -68,7 +71,34 @@
   }
 
   root.classList.add('js');
-  document.querySelectorAll('.board a[href^="#"]').forEach(link => link.addEventListener('click', () => { directoryScroll = window.scrollY; }));
+  document.querySelectorAll('.board a[href^="#"]').forEach(link => link.addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    clearTimeout(searchTimer);
+    update(true, true);
+    directoryScroll = window.scrollY;
+    try {
+      history.pushState({ ranksDirectory: true, scroll: directoryScroll }, '', link.hash);
+      event.preventDefault();
+      route();
+    } catch (error) {
+      // Let the browser follow the hash if history updates are unavailable.
+    }
+  }));
+  document.querySelectorAll('.detail .back').forEach(link => link.addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (history.state && history.state.ranksDirectory === true) {
+      directoryScroll = history.state.scroll;
+      history.back();
+    } else {
+      try {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        route();
+      } catch (error) {
+        location.replace('#');
+      }
+    }
+  }));
   let searchTimer;
   [category, sort].forEach(element => element.addEventListener('change', () => { clearTimeout(searchTimer); update(true); }));
   search.addEventListener('input', () => { update(false); clearTimeout(searchTimer); searchTimer = setTimeout(() => update(true, true), 300); });
