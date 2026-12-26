@@ -90,3 +90,14 @@ def test_recover_only_exact_interrupted_sample(monkeypatch, tmp_path):
     del row['人工备注']
     rehearse.recover(api, NAMES)
     assert len(api.deleted) == 5 and not any(api.read(name) for name in NAMES.values())
+
+
+def test_failed_upload_does_not_leave_records(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    api = Staging()
+    def denied(data):
+        raise rehearse.MediaUploadError("denied")
+    api.upload_illustration = denied
+    with pytest.raises(rehearse.MediaUploadError):
+        rehearse.run(api, NAMES)
+    assert not any(api.read(t) for t in NAMES.values())

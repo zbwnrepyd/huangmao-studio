@@ -73,3 +73,17 @@ def test_readback_detects_mutated_custom_settings():
     with pytest.raises(ValueError, match='回读不符'):
         operations_views.sync(api, True)
     assert len(api.mutations) == 1
+
+
+def test_unordered_readback_keeps_config():
+    api = Cloud()
+    call = api._call
+    def unordered(method, path, body=None):
+        result = call(method, path, body)
+        if method == "GET":
+            prop = api.saved[path]["property"]
+            prop["hidden_fields"].reverse()
+            prop["filter_info"]["conditions"][0]["condition_id"] = str(len(api.mutations))
+        return result
+    api._call = unordered
+    assert operations_views.sync(api, True)["已修复"] == 5
