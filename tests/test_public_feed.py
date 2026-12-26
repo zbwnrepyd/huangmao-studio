@@ -112,3 +112,25 @@ def test_local_digest_reaches_public_site_without_original_or_notes():
     # Unapproved overrides must stay private.
     row["摘要状态"] = ""
     assert not public_feed(mobile.export([row], NOW), NOW)["events"]
+
+
+def test_recomputed_score_does_not_authorize_edited_fields():
+    from hm import intake, mobile
+    url = next(s["url"] for s in intake.config() if s["id"] == "swe-verified")
+    row = dict(编号="one", 标题="SWE", 信源编号="swe-verified", 采集方式="自动",
+               原始链接=url, 采集时间=NOW.isoformat(), 跑分编号="sample",
+               摘要="Alpha · 解决率 50%。", 摘要状态="榜单字段整理，待核实")
+    assert public_feed(mobile.export([row], NOW), NOW)["events"]
+    for key in ("中文标题", "中文摘要"):
+        changed = dict(row, **{key: "这份改写尚未确认可以外发。"})
+        assert not public_feed(mobile.export([changed], NOW), NOW)["events"]
+
+
+def test_handwritten_title_does_not_inherit_raw_summary_status():
+    from hm import mobile
+    row = dict(编号="one", 标题="原版中文标题", 信源编号="metr-blog", 采集方式="自动",
+               原始链接="https://metr.org/blog/test", 采集时间=NOW.isoformat(),
+               摘要="研究人员对比了两个不同的版本。")
+    assert public_feed(mobile.export([row], NOW), NOW)["events"]
+    row["中文标题"] = "改写的中文标题"
+    assert not public_feed(mobile.export([row], NOW), NOW)["events"]
