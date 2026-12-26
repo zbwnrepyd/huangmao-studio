@@ -18,6 +18,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   editor:
+    # 导出包含未发布的图文和内部核查材料。公开仓库请使用本机命令。
+    if: github.event.repository.private == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

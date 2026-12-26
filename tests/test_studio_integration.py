@@ -162,3 +162,18 @@ def test_project_nested_material_is_allowlisted():
     assert result["研究资料"]["证据"] == [{"事实": "可查"}]
     assert result["页面"] == [{"title": "首图"}]
     assert not {"预览", "建议", "本篇要求", "本篇要求历史"} & result.keys()
+
+
+def test_brief_includes_only_safe_editorial_decisions():
+    brief = studio.brief({
+        "选题会": [{"题目": "怎样挑选？", "栏目": "AI选型指导", "单一主线": "内部全文", "编号": "hide-me"},
+                 {"题目": "保密笔记"}, {"题目": "路径 /tmp/private"}],
+        "选题会总数": 3,
+        "候选": [{"题目": "待处理题目", "素材编号": "hide-me"}],
+        "继续创作": [{"题目": "发布前", "排期": "2027-01-02 11:00"}],
+        "晚上聊": [{"标题": "公开标题", "原始链接": "https://example.org/?token=private"}],
+    })
+    assert brief["选题会"] == [{"题目": "怎样挑选？", "栏目": "AI选型指导"}]
+    assert brief["选题会总数"] == 3 and brief["今日待处理"] == [{"题目": "待处理题目"}]
+    assert brief["已定题"][0]["排期"] == "2027-01-02 11:00"
+    assert not any(value in str(brief) for value in ("hide-me", "private", "内部全文"))

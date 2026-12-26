@@ -63,7 +63,7 @@ def rank_html(kind, *, static=False):
         details.append(f'''<article class="detail" id="{ident}">
         <a class="back" href="#">← 返回榜单目录</a>
         <div class="detail-head"><span class="eyebrow">{category} · {get('publisher') or '机构未披露'}</span><h2>{get('name')}</h2><p>{get('summary') or '测评内容未披露'}</p>
-        <div class="meta"><span>有效更新 {get('updated') or '未披露'}</span><span>入库 {get('added') or '未披露'}</span></div></div>
+        <div class="meta"><span>更新 {get('updated') or '未披露'}</span><span>收录 {get('added') or '未披露'}</span></div></div>
         <div class="detail-body">{sections}<section><h3>来源</h3><p>官方榜单 · {_link(b.get('url', ''), '打开来源')}</p><p>更新依据 · {_link(b.get('evidence', ''), '查看依据')}</p></section></div>
         </article>''')
     archive = '<p><a href="archive.html">查看历史成绩快照</a></p>' if static else ''
@@ -80,8 +80,8 @@ def rank_html(kind, *, static=False):
         <div class="toolbar">
         <input id="search" type="search" placeholder="搜索榜单、用途、模型或更新" aria-label="搜索榜单">
         <select id="category" aria-label="分类"><option value="">全部分类</option>{options}</select>
-        <select id="sort" aria-label="排序与筛选"><option value="updated">最近更新</option>
-        <option value="featured">黄毛精选</option>
+        <select id="sort" aria-label="排序或筛选"><option value="updated">最近更新</option>
+        <option value="featured">只看黄毛精选</option>
         <option value="added">最新收录</option></select></div>
         <p class="count" aria-live="polite"></p>
         <div class="list">{''.join(rows)}<div class="empty" {'hidden' if rows else ''}>暂无可展示的榜单。</div></div>{archive}</div>{''.join(details)}</main>

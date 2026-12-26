@@ -161,12 +161,65 @@ def test_column_approved_work_stays_visible_and_guarded():
         work.approve(db, "w")
     assert db.require("作品库", "w")["状态"] == "已定稿"
     work.checked(db, "w")
-    db.put("账号库", "account", 名称="测试账号", 平台="公众号", 启用=True)
-    with patch("hm.work.columns.active", return_value=[]):
-        post = work.schedule(db, "w", "account", "2027-01-03T10:30:00")
+    db.put("账号库", "mirror", 名称="测试账号", 平台="公众号", 启用=True)
+    db.put("选题库", "t", 排期="2027-01-03 10:30")
+    with patch("hm.work.columns.active", return_value=[]), pytest.raises(ValueError, match="已停用"):
+        work.schedule(db, "w", "mirror")
+    post = work.schedule(db, "w", "mirror")
     work.published(db, post, "https://example.org/published")
     assert db.require("作品库", "w")["状态"] == "已定稿"
     assert db.require("作品库", "w")["是否发布"] is True
     db.put("作品库", "w", 正文="改动")
     with pytest.raises(ValueError, match="重新审核"):
         work.checked(db, "w")
+
+
+def test_column_export_downloads_images_in_order_and_preserves_positions(tmp_path):
+    from io import BytesIO
+    from PIL import Image
+    from types import SimpleNamespace
+    image = BytesIO()
+    Image.new("RGB", (2, 2)).save(image, format="PNG")
+    calls = []
+    remote = MemoryRemote()
+    remote.api = SimpleNamespace(download_illustration=lambda token: (calls.append(token), image.getvalue())[1])
+    db = Store(remote=remote)
+    db.put("选题库", "t", 状态="写作中", 当前稿件="w", 已核实=True, 评测="测试", 情报编号="i", 排期="2027-01-03 10:30", 载体平台="公众号")
+    db.put("作品库", "w", 选题编号="t", 制作模式="栏目成稿", 状态="已定稿", 平台="公众号", 栏目="AI选型指导", 标题="标题", 文案="文案", 正文="甲 乙\n丙丁", 出处="来源", 插图位置="[2, 4]")
+    db.data["作品库"]["w"]["插图"] = [{"file_token": "a"}, {"file_token": "b"}]
+    w, t = db.require("作品库", "w"), db.require("选题库", "t")
+    db.put("作品库", "w", 审核指纹=work.signature(w, t))
+    with patch("hm.work.brief", return_value={"items": []}):
+        folder = work.export(db, "w", tmp_path)
+        db.put("账号库", "mirror", 名称="测试账号", 平台="公众号", 启用=True)
+        with patch("hm.work.columns.active", return_value=["AI选型指导"]):
+            with pytest.raises(ValueError, match="栏目排期不符"):
+                work.schedule(db, "w", "mirror", "2027-01-04 10:30")
+            post = work.schedule(db, "w", "mirror")
+            assert work.schedule(db, "w", "mirror", "2027-01-03 10:30") == post
+    assert calls == ["a", "b"]
+    body = (folder / "正文.md").read_text()
+    assert body.index("乙") < body.index("![插图1]") < body.index("丙") < body.index("![插图2]")
+    assert (folder / "插图01.png").read_bytes() == image.getvalue()
+
+
+def test_column_export_failed_download_leaves_no_partial_folder(tmp_path):
+    from io import BytesIO
+    from PIL import Image
+    from types import SimpleNamespace
+    image = BytesIO()
+    Image.new("RGB", (2, 2)).save(image, format="PNG")
+    def download(token):
+        if token == "b":
+            raise ValueError("下载失败")
+        return image.getvalue()
+    remote = MemoryRemote()
+    remote.api = SimpleNamespace(download_illustration=download)
+    db = Store(remote=remote)
+    db.put("选题库", "t", 状态="写作中", 当前稿件="w", 已核实=True)
+    db.put("作品库", "w", 选题编号="t", 制作模式="栏目成稿", 状态="已定稿", 平台="公众号", 标题="标题", 文案="文案", 正文="甲乙", 出处="来源")
+    db.data["作品库"]["w"]["插图"] = [{"file_token": "a"}, {"file_token": "b"}]
+    db.put("作品库", "w", 审核指纹=work.signature(db.require("作品库", "w"), db.require("选题库", "t")))
+    with pytest.raises(ValueError, match="下载失败"):
+        work.export(db, "w", tmp_path)
+    assert not list(tmp_path.rglob("*"))

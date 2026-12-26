@@ -2,11 +2,12 @@
 
 import json
 import os
+import re
 import time
 from itertools import batched
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 
 
 class FeishuError(RuntimeError):
@@ -15,6 +16,11 @@ class FeishuError(RuntimeError):
 
 class MediaUploadError(FeishuError):
     """未得到可引用的附件令牌。"""
+
+
+class _NoMediaRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
 
 
 class Feishu:
@@ -71,7 +77,7 @@ class Feishu:
             raise FeishuError(f"飞书接口 {method} {path.split('/')[-1]} 业务码 {code}")
         return result
 
-    def _call(self, method, path, body=None, *, query=None):
+    def _authenticate(self):
         now = time.monotonic()
         if now >= self._expires:
             auth = self._request(
@@ -81,6 +87,9 @@ class Feishu:
             )
             self._token = auth["tenant_access_token"]
             self._expires = now + max(0, auth["expire"] - 60)
+
+    def _call(self, method, path, body=None, *, query=None):
+        self._authenticate()
         return (
             self._request(method, path, body, query=query, token=self._token).get(
                 "data"
@@ -345,6 +354,26 @@ class Feishu:
             raise FeishuError(
                 f"已创建飞书文档 {document_id}，后续步骤失败。{exc}"
             ) from None
+
+    def download_illustration(self, file_token):
+        """只取成稿附件。拒绝跳转，以免向外站转发应用凭据。"""
+        if not isinstance(file_token, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,256}", file_token):
+            raise FeishuError("成稿插图标识无效")
+        self._authenticate()
+        req = Request(self._api + "/drive/v1/medias/" + file_token + "/download",
+                      headers={"Authorization": "Bearer " + self._token})
+        limit = 20 * 1024**2
+        try:
+            with build_opener(_NoMediaRedirect).open(req, timeout=60) as response:
+                content = response.read(limit + 1)
+        except HTTPError as exc:
+            exc.close()
+            raise FeishuError(f"飞书插图下载失败（HTTP {exc.code}），请检查附件和权限") from None
+        except (OSError, ValueError):
+            raise FeishuError("飞书插图下载中断，请重试") from None
+        if not content or len(content) > limit:
+            raise FeishuError("插图为空或超过 20 MB")
+        return content
 
     def upload_illustration(self, content):
         """将主编已审插图上传到当前多维表格，不开放外链。"""

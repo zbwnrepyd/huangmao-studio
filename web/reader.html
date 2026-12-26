@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
-<title>今日情报 · 黄毛 Benchmark</title>
+<title>今日读报 · 黄毛 Benchmark</title>
 <style>
 :root {
   color-scheme: light;
@@ -263,6 +263,21 @@ svg { display: block; flex: none; }
  .nav-search {min-width:26px}
  .action-button {font-size:11px;padding:4px}
 }
+@media(max-width:779px){
+  .reader-nav,.reader-nav-buttons {display:flex;align-items:center;gap:8px}
+  .reader-nav {justify-content:space-between;font-size:13px;color:var(--muted)}
+  .reader-nav button {display:grid;place-items:center;background:var(--paper);border:1px solid var(--line);color:var(--teal);width:44px;height:44px;border-radius:8px}
+  .reader-nav button:disabled {opacity:.4}
+  .back-button,.action-button,.chip,.note-save {min-height:44px}
+  .note-box textarea {scroll-margin-block:75px 135px}
+  .filter-tools {grid-template-columns: minmax(0,1fr)}
+  .filter-strip[aria-label="按阅读状态筛选"] {border-left:0}
+  .nav-search {min-width:44px}
+  .views {gap:6px}
+  .view {font-size:13px}
+  .main-nav-inner {padding-inline:10px;gap:3px}
+  .evening-count {padding:1px 3px}
+}
 </style>
 </head>
 <body>
@@ -294,10 +309,10 @@ svg { display: block; flex: none; }
 <nav class="main-nav" aria-label="阅读视图">
   <div class="shell main-nav-inner">
     <div class="views" id="views">
-      <button class="view" type="button" data-view="featured" aria-pressed="true">今日情报</button>
-      <a class="view" href="benchmarks.html">双榜</a>
-      <a class="view" href="benchmarks.html#models">模型库</a>
-      <button class="view" type="button" data-view="evening" aria-pressed="false">待讨论<span class="evening-count" id="evening-count" hidden></span></button>
+      <button class="view" type="button" data-view="featured" aria-pressed="true">读报</button>
+      <a class="view" href="benchmarks.html#model-rank">模型榜</a>
+      <a class="view" href="benchmarks.html#product-rank">产品榜</a>
+      <button class="view" type="button" data-view="evening" aria-pressed="false">今晚聊<span class="evening-count" id="evening-count" hidden></span></button>
     </div>
     <button class="nav-search" type="button" id="search-toggle" aria-label="搜索情报" aria-controls="search-box" aria-expanded="false">
       <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>搜索</span>
@@ -306,7 +321,7 @@ svg { display: block; flex: none; }
 </nav>
 <main class="shell workspace" id="workspace">
   <header class="page-heading">
-    <div><h1 id="page-title">今日情报</h1></div>
+    <div><h1 id="page-title">今日读报</h1></div>
     <p class="issue" id="issue" hidden><time id="issue-date"></time><span id="issue-weekday"></span></p>
   </header>
   <div class="columns">
@@ -317,21 +332,21 @@ svg { display: block; flex: none; }
       </div>
       <div class="filter-tools" id="filter-tools">
         <div class="filter-strip" id="scope-filters" role="group" aria-label="情报范围">
-          <button class="chip" type="button" data-view="featured" aria-pressed="true">今日精选</button>
+          <button class="chip" type="button" data-view="featured" aria-pressed="true">今日读报</button>
           <button class="chip" type="button" data-view="all" aria-pressed="false">全部情报</button>
         </div>
         <div class="filter-strip" id="state-filters" role="group" aria-label="按阅读状态筛选">
           <button class="chip" type="button" data-filter="" aria-pressed="true">全部状态</button>
           <button class="chip" type="button" data-filter="unread" aria-pressed="false">未读</button>
-          <button class="chip" type="button" data-filter="starred" aria-pressed="false">已标星</button>
+          <button class="chip" type="button" data-filter="starred" aria-pressed="false">晚上聊</button>
         </div>
         <div class="filter-strip" id="category-filters" role="group" aria-label="按主题筛选"></div>
       </div>
       <div class="export-actions" id="export-actions" hidden>
         <button class="action-button" type="button" id="notes-view" aria-pressed="false">回看笔记</button>
         <button class="action-button primary" type="button" id="copy-export">复制给 Codex</button>
-        <button class="action-button" type="button" id="download-export">下载 Markdown</button>
-        <textarea class="export-preview" id="export-preview" aria-label="待讨论 Markdown" readonly hidden></textarea>
+        <button class="action-button" type="button" id="download-export">下载笔记</button>
+        <textarea class="export-preview" id="export-preview" aria-label="晚上聊 Markdown" readonly hidden></textarea>
       </div>
       <div class="feed-meta"><span id="feed-count" aria-live="polite"></span><button class="text-button" type="button" id="irrelevant-view" data-view="irrelevant">查看不相关</button></div>
       <ul id="story-list" aria-label="情报"></ul>
@@ -392,7 +407,7 @@ const dateLabels = {
   collected: "采集日期", collected_at: "采集日期",
   榜单记录: "榜单记录", 模型发布: "模型发布", 快照: "快照", 公布: "公布", 采集: "采集"
 };
-const viewTitle = {featured: "今日情报", all: "全部情报", evening: "待讨论", irrelevant: "不相关"};
+const viewTitle = {featured: "今日读报", all: "全部情报", evening: "今晚聊", irrelevant: "不相关"};
 const $ = id => document.getElementById(id);
 
 function getObject(key) {
@@ -475,7 +490,7 @@ const items = (Array.isArray(data.items) ? data.items : []).filter(item => item 
       evening: local.evening ?? item.evening, note: local.note ?? item.note,
       irrelevant: local.irrelevant ?? item.irrelevant
     } : {};
-    return {...item, ...marks, title: item.title || "未命名情报", read: local.read === true};
+    return {...item, ...marks, title: item.title || "未命名情报", read: false};
   });
 const drafts = new Map();
 const saving = new Set();
@@ -505,7 +520,7 @@ function researchItems() {
 }
 
 function isPending(item) {
-  return Boolean(item.evening && !item.irrelevant);
+  return Boolean(item.evening && !item.irrelevant && !item.private);
 }
 
 let reviewingNotes = false;
@@ -537,7 +552,7 @@ function listMeta(item) {
   const meta = element("span", "", "story-meta");
   if (item.source) meta.append(element("span", item.source));
   if (!item.research) meta.append(dateNode(item));
-  if (item.evening) meta.append(element("span", "★ 已标星", "story-marker"));
+  if (item.evening) meta.append(element("span", "晚上聊", "story-marker"));
   if (item.irrelevant) meta.append(element("span", "不相关", "warning"));
   return meta;
 }
@@ -564,9 +579,9 @@ function renderFeed() {
   const pending = discussion().length;
   const irrelevantCount = items.filter(item => item.irrelevant).length;
   $("page-title").textContent = reviewingNotes ? "笔记回看" : viewTitle[view];
-  $("notes-view").textContent = reviewingNotes ? "回到待讨论" : "回看笔记";
+  $("notes-view").textContent = reviewingNotes ? "回到今晚聊" : "回看笔记";
   $("notes-view").setAttribute("aria-pressed", reviewingNotes);
-  document.title = viewTitle[view] + " · 黄毛 Benchmark";
+  document.title = $("page-title").textContent + " · 黄毛 Benchmark";
   $("evening-count").textContent = pending;
   $("evening-count").hidden = !pending;
   $("scope-filters").hidden = view === "evening" || view === "irrelevant";
@@ -580,19 +595,20 @@ function renderFeed() {
   for (const button of $("state-filters").children) button.setAttribute("aria-pressed", button.dataset.filter === filter);
   for (const button of $("category-filters").children) button.setAttribute("aria-pressed", button.dataset.category === category);
   $("export-actions").hidden = view !== "evening";
-  $("copy-export").disabled = $("download-export").disabled = !reviewRows().length;
+  $("copy-export").disabled = $("download-export").disabled = !visible.length;
+  $("download-export").textContent = reviewingNotes ? "下载笔记" : "下载清单";
   if ($("export-preview").value) $("export-preview").value = exportMarkdown();
-  $("feed-count").textContent = visible.length + (reviewingNotes ? " 条笔记" : view === "evening" ? " 条待讨论" : " 条情报");
+  $("feed-count").textContent = visible.length + (reviewingNotes ? " 条笔记" : view === "evening" ? " 条待聊" : " 条情报");
   $("irrelevant-view").hidden = view === "evening";
   $("irrelevant-view").textContent = view === "irrelevant" ? "返回全部情报" : "不相关" + (irrelevantCount ? " (" + irrelevantCount + ")" : "");
   $("story-list").replaceChildren(...visible.map(drawStory));
   $("feed-empty").hidden = Boolean(visible.length);
   const filtered = Boolean(filter || category || $("search-input").value.trim());
   $("empty-title").textContent = filtered ? "没有匹配的情报" : {
-    featured: "今日暂无精选", all: "暂无情报", evening: reviewingNotes ? "暂无笔记" : "暂无待讨论", irrelevant: "暂无不相关情报"
+    featured: "今天还没有新内容", all: "暂无情报", evening: reviewingNotes ? "暂无笔记" : "还没选出想聊的内容", irrelevant: "暂无不相关情报"
   }[view];
   $("empty-message").textContent = filtered ? "调整搜索或筛选条件后再查看。" :
-    reviewingNotes ? "普通笔记不进入待讨论。" : view === "evening" ? "勾选「晚上聊」后，可在这里查看和导出。" :
+    reviewingNotes ? "笔记单独保存，勾选「晚上聊」才会进入讨论。" : view === "evening" ? "勾选「晚上聊」后，可在这里查看和导出。" :
     view === "featured" ? "可在「全部情报」查看已收录内容。" : "";
   $("clear-filters").hidden = !filtered;
 }
@@ -637,7 +653,7 @@ function drawNote(item) {
   const active = saving.has(item.id);
   const persisted = item.note || "";
   const draft = drafts.get(item.id);
-  if (input.dataset.story !== item.id) {
+  if (input.dataset.story !== item.id || (draft === undefined && input.value !== persisted)) {
     input.value = draft ?? persisted;
     input.dataset.story = item.id;
   }
@@ -688,11 +704,11 @@ function renderArticle() {
   drawNote(item);
   const evening = $("toggle-evening");
   evening.hidden = Boolean(item.research || item.private);
-  evening.replaceChildren(icon(item.evening ? "check" : "moon"), item.evening ? "已标星 · 晚上聊" : "晚上聊 · 标星");
+  evening.replaceChildren(icon(item.evening ? "check" : "moon"), item.evening ? "已选晚上聊" : "晚上聊");
   evening.setAttribute("aria-pressed", Boolean(item.evening));
   evening.disabled = saving.has(item.id);
   const irrelevant = $("toggle-irrelevant");
-  irrelevant.hidden = Boolean(item.research) || item.canMarkIrrelevant === false;
+  irrelevant.hidden = Boolean(item.research || item.private) || item.canMarkIrrelevant === false;
   irrelevant.replaceChildren(icon("hide"), item.irrelevant ? "恢复相关" : "不相关");
   irrelevant.disabled = saving.has(item.id);
 }
@@ -704,6 +720,9 @@ function showReader(open) {
 function render() {
   visible = selectRows();
   if (!visible.some(item => item.id === selected)) {
+    if (selected && location.hash.startsWith("#story/")) {
+      history.replaceState({readerList: listState()}, "", listUrl());
+    }
     const lostSelection = selected !== null;
     selected = visible[0]?.id ?? null;
     if (isMobile.matches && lostSelection && mobileOpen) {
@@ -728,7 +747,7 @@ function notify(message, error = false, undo = null) {
 function markRead(item) {
   if (item.read || item.research) return;
   item.read = true;
-  storeReader(item.id, {read: true});
+  // 已读仅用于本页筛选，不持久化阅读足迹。
 }
 
 function storeReader(id, fields) {
@@ -755,13 +774,17 @@ function openStory(item, focusDetail = true, recordHistory = true) {
   if (!mobileOpen && isMobile.matches) listPosition = window.scrollY;
   if (recordHistory && location.hash !== "#story/" + encodeURIComponent(item.id)) {
     if (!location.hash.startsWith("#story/")) history.replaceState({...history.state, readerList: listState()}, "");
-    history.pushState({readerStory: true, readerList: history.state?.readerList || listState()}, "", "#story/" + encodeURIComponent(item.id));
+    const fromStory = location.hash.startsWith("#story/");
+    const state = {readerStory: !fromStory || Boolean(history.state?.readerStory),
+      readerList: history.state?.readerList || listState()};
+    history[fromStory ? "replaceState" : "pushState"](state, "", "#story/" + encodeURIComponent(item.id));
   }
   selected = item.id;
   markRead(item);
   mobileOpen = isMobile.matches;
   render();
   if (mobileOpen) window.scrollTo(0, 0);
+  else document.querySelector(".read-pane").scrollTop = 0;
   if (focusDetail) $("article-title").focus({preventScroll: true});
 }
 
@@ -778,39 +801,78 @@ function changeView(next, notes = false) {
   render();
 }
 
-function readHash() {
-  const hash = location.hash.slice(1);
-  if (["discussion", "pending", "evening"].includes(hash)) changeView("evening");
-  else if (hash === "all") changeView("all");
-  else if (hash === "irrelevant") changeView("irrelevant");
-  else if (hash.startsWith("story/")) {
-    let id;
-    try {
-      id = decodeURIComponent(hash.slice(6));
-    } catch {}
-    const state = history.state?.readerList;
-    if (state?.reviewingNotes) loadResearch();
-    const item = [...items, ...researchItems()].find(entry => entry.id === id);
-    if (state) {
-      view = state.view; reviewingNotes = state.reviewingNotes; category = state.category; filter = state.filter;
-      $("search-input").value = state.search; listPosition = state.listPosition;
-      if (view === "evening") loadResearch();
-      render();
-    } else changeView(item?.irrelevant ? "irrelevant" : "all");
-    if (item) openStory(item, false, false);
-    else notify("找不到这条情报", true);
-  }
-  else changeView(items.some(item => item.featured && !item.irrelevant) ? "featured" : "all");
+function listUrl(next = view, notes = reviewingNotes) {
+  const hash = notes ? "#notes" : {featured:"", evening:"#discussion", all:"#all", irrelevant:"#irrelevant"}[next];
+  return location.pathname + location.search + hash;
 }
 
-function navigate(next) {
-  const hash = {featured: "", evening: "#discussion", all: "#all", irrelevant: "#irrelevant"}[next];
-  if (location.hash !== hash) history.pushState(null, "", hash || location.pathname + location.search);
-  changeView(next);
+function restoreList(state) {
+  view = state.view;
+  reviewingNotes = state.reviewingNotes;
+  category = state.category;
+  filter = state.filter;
+  $("search-input").value = state.search;
+  $("search-box").hidden = !state.search;
+  $("search-toggle").setAttribute("aria-expanded", Boolean(state.search));
+  listPosition = state.listPosition;
+  mobileOpen = false;
+  selected = null;
+  if (view === "evening") loadResearch();
+}
+
+function readHash() {
+  const hash = location.hash.slice(1);
+  const state = history.state?.readerList;
+  if (hash.startsWith("story/")) {
+    mobileOpen = false;
+    let id;
+    try { id = decodeURIComponent(hash.slice(6)); } catch {}
+    loadResearch();
+    const item = [...items, ...researchItems()].find(entry => entry.id === id);
+    if (state) restoreList(state);
+    else changeView(item?.research ? "evening" : item?.irrelevant ? "irrelevant" : "all", Boolean(item?.research));
+    if (item) {
+      selected = item.id;
+      if (selectRows().some(row => row.id === id)) return openStory(item, false, false);
+    }
+    history.replaceState(null, "", listUrl());
+    selected = null;
+    render();
+    notify("这条内容已移出当前列表", true);
+  } else if (state) {
+    restoreList(state);
+    render();
+    requestAnimationFrame(() => {
+      if (!mobileOpen) window.scrollTo(0, listPosition);
+    });
+  } else if (["discussion", "pending", "evening", "notes"].includes(hash)) {
+    changeView("evening", hash === "notes");
+  } else if (hash === "all" || hash === "irrelevant") changeView(hash);
+  else {
+    changeView(items.some(item => item.featured && !item.irrelevant) ? "featured" : "all");
+    if (hash) history.replaceState(null, "", listUrl());
+  }
+}
+
+function navigate(next, notes = false) {
+  const url = listUrl(next, notes);
+  if (url !== location.pathname + location.search + location.hash) {
+    if (!location.hash.startsWith("#story/")) history.replaceState({readerList:listState()}, "");
+    history.pushState(null, "", url);
+  } else history.replaceState(null, "", url);
+  changeView(next, notes);
+  window.scrollTo(0, 0);
+}
+
+function filterChanged() {
+  selected = null;
+  mobileOpen = false;
+  history.replaceState({readerList:listState()}, "", listUrl());
+  render();
 }
 
 async function saveMark(item, field, value) {
-  if (saving.has(item.id)) return;
+  if (saving.has(item.id) || item.private) return;
   const previous = field === "note" ? item.note || "" : Boolean(item[field]);
   if (value === previous) return;
   saving.add(item.id);
@@ -841,12 +903,12 @@ async function saveMark(item, field, value) {
     }
     item[field] = value;
     if (field === "note") {
-      drafts.delete(item.id);
+      if (drafts.get(item.id) === value) drafts.delete(item.id);
       if (!item.research) item.notePending = Boolean(value.trim());
     }
     if (field === "evening") item.pending = Boolean(value && !item.irrelevant);
     const message = field === "note" ? "已保存想法" :
-      field === "evening" ? value ? "已标记晚上聊" : "已取消标星" :
+      field === "evening" ? value ? "已标记晚上聊" : "已取消晚上聊" :
       value ? "已标为不相关" : "已恢复相关";
     notify(persisted ? message : message + "，仅在当前页面保留", !persisted,
       field === "irrelevant" && value ? () => saveMark(item, field, previous) : null);
@@ -864,9 +926,9 @@ function inline(value) {
 }
 
 function exportMarkdown() {
-  const header = [reviewingNotes ? "# 笔记回看" : "# 待讨论", "", mode === "demo" ? "本机样本 · 演示情报与研究笔记" : "黄毛编辑部 · 私人情报与研究笔记"];
+  const header = [reviewingNotes ? "# 笔记回看" : "# 晚上聊", "", mode === "demo" ? "本机样本 · 演示情报与研究笔记" : "黄毛编辑部 · 私人情报与研究笔记"];
   if (/^\d{4}-\d{2}-\d{2}$/.test(data.asOf)) header.push("情报截至 " + data.asOf);
-  const sections = reviewRows().map(item => {
+  const sections = visible.map(item => {
     const lines = ["## " + inline(item.title), ""];
     if (item.research) {
       lines.push("- 本机研究笔记");
@@ -877,7 +939,7 @@ function exportMarkdown() {
       lines.push("- " + [item.category, item.source, dateNode(item).textContent].filter(Boolean).map(inline).join(" · "));
       const url = safeExternal(item.url);
       if (url) lines.push("- 原文 <" + url + ">");
-      if (item.evening) lines.push("- 已标星 · 晚上聊");
+      if (item.evening) lines.push("- 已选晚上聊");
       if (item.irrelevant) lines.push("- 已标为不相关");
       if (item.conditions) lines.push("- 评测条件 " + inline(item.conditions));
     }
@@ -894,7 +956,7 @@ async function copyExport() {
   const markdown = exportMarkdown();
   try {
     await navigator.clipboard.writeText(markdown);
-    notify("已复制 Markdown");
+    notify("已复制内容");
   } catch {
     const preview = $("export-preview");
     preview.value = markdown;
@@ -931,15 +993,15 @@ function setSearch(open) {
   $("search-toggle").setAttribute("aria-expanded", open);
   if (open) {
     $("search-input").focus();
+    $("search-input").scrollIntoView({block:"nearest"});
   } else {
     $("search-input").value = "";
-    selected = null;
-    render();
+    filterChanged();
     $("search-toggle").focus();
   }
 }
 
-$("mode-label").textContent = {demo: "公开样本 · 标记仅本机", local: "本机工作室", online: "飞书工作室"}[mode];
+$("mode-label").textContent = {demo: "演示 · 仅本机", local: "本机工作室", online: "飞书工作室"}[mode];
 $("mode-label").dataset.mode = mode;
 $("demo-settings").hidden = mode !== "demo";
 if (/^\d{4}-\d{2}-\d{2}$/.test(data.asOf)) {
@@ -959,15 +1021,13 @@ $("state-filters").addEventListener("click", event => {
   const button = event.target.closest("button[data-filter]");
   if (!button) return;
   filter = button.dataset.filter;
-  selected = null;
-  render();
+  filterChanged();
 });
 $("category-filters").addEventListener("click", event => {
   const button = event.target.closest("button[data-category]");
   if (!button) return;
   category = button.dataset.category;
-  selected = null;
-  render();
+  filterChanged();
 });
 $("story-list").addEventListener("click", event => {
   const button = event.target.closest("button[data-story]");
@@ -975,16 +1035,15 @@ $("story-list").addEventListener("click", event => {
 });
 $("search-toggle").addEventListener("click", () => setSearch($("search-box").hidden));
 $("search-input").addEventListener("input", () => {
-  selected = null;
-  render();
+  filterChanged();
 });
 $("search-input").addEventListener("keydown", event => {
   if (event.key === "Escape") setSearch(false);
 });
-$("clear-filters").addEventListener("click", () => changeView(view, reviewingNotes));
+$("clear-filters").addEventListener("click", () => navigate(view, reviewingNotes));
 $("back-to-list").addEventListener("click", () => {
   if (history.state?.readerStory) { history.back(); return; }
-  if (location.hash.startsWith("#story/")) history.replaceState(null, "", view === "irrelevant" ? "#irrelevant" : "#all");
+  if (location.hash.startsWith("#story/")) history.replaceState(null, "", listUrl());
   mobileOpen = false;
   showReader(false);
   const current = $("story-list").querySelector('[aria-current="true"]');
@@ -1026,7 +1085,7 @@ $("toast-undo").addEventListener("click", () => {
   $("toast").hidden = true;
   if (undo) undo();
 });
-$("notes-view").addEventListener("click", () => changeView("evening", !reviewingNotes));
+$("notes-view").addEventListener("click", () => navigate("evening", !reviewingNotes));
 $("copy-export").addEventListener("click", copyExport);
 $("download-export").addEventListener("click", downloadExport);
 $("reset-demo").addEventListener("click", () => {
@@ -1046,14 +1105,7 @@ $("reset-demo").addEventListener("click", () => {
   render();
   notify(persisted ? "已重置样本标记" : "已重置当前页面的样本标记", !persisted);
 });
-window.addEventListener("popstate", event => {
-  const state = event.state?.readerList;
-  if (state && !location.hash.startsWith("#story/")) {
-    view = state.view; reviewingNotes = state.reviewingNotes; category = state.category; filter = state.filter;
-    $("search-input").value = state.search; listPosition = state.listPosition; selected = null; mobileOpen = false;
-    render(); requestAnimationFrame(() => window.scrollTo(0, listPosition));
-  } else readHash();
-});
+window.addEventListener("popstate", readHash);
 window.addEventListener("storage", event => {
   if (event.key === researchKey) {
     loadResearch();
@@ -1067,8 +1119,8 @@ window.addEventListener("pageshow", event => {
   }
 });
 isMobile.addEventListener("change", () => {
-  if (!isMobile.matches) mobileOpen = false;
-  showReader(false);
+  mobileOpen = isMobile.matches && location.hash.startsWith("#story/") && Boolean(currentItem());
+  showReader(mobileOpen);
 });
 </script>
 </body>

@@ -68,6 +68,8 @@ def ready(title, summary):
         return False
     if re.match(r"^(?:待译|待补|未命名|暂无标题)", title):
         return False
+    if not re.search(r"[。！？.!?][\"”’）)]*$", summary) or re.search(r"(?:\.{3,}|…|待译|待补|请查看原文)", summary):
+        return False
     normalize = lambda text: re.sub(r"[\W_]+", "", text).casefold()
     return normalize(title) != normalize(summary)
 

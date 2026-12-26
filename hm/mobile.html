@@ -36,14 +36,17 @@
     .primary, button { display: inline-block; border: 0; border-radius: 8px; background: #244f38; color: white; padding: 10px 14px; text-decoration: none; font-size: 14px; font-weight: 650; cursor: pointer; }
     button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #e6ad4d; outline-offset: 2px; }
     @media (max-width: 380px) { .shell { padding: 23px 15px 60px; } article { padding: 17px; } select { width: 110px; } }
+    input, select {font-size:16px;height:44px}
+    summary,button,.primary {min-height:44px}
+    summary {padding-block:10px}
   </style>
 </head>
 <body>
   <div class="shell">
     <header>
-      <p class="eyebrow">PERSONAL BRIEFING</p>
+      <p class="eyebrow">黄毛编辑部 · 个人读报</p>
       <h1>今日读报</h1>
-      <p class="intro">最近 24 小时的新事件，按来源保留原文条件。</p>
+      <p class="intro">打开飞书勾选「晚上聊」，晚上在电脑上说「开工」。</p>
       <div class="controls">
         <input id="search" type="search" placeholder="搜索标题、来源或正文" aria-label="搜索">
         <select id="category" aria-label="分类"><option value="">全部分类</option></select>
@@ -68,9 +71,9 @@
     const state = document.querySelector('#state');
     const search = document.querySelector('#search');
     const category = document.querySelector('#category');
-    const savedKey = 'hm-mobile-view-v1';
+
     let data;
-    let restored = false;
+
 
     function element(tag, text, cls) {
       const node = document.createElement(tag);
@@ -86,7 +89,7 @@
       return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
     }
     function saveView() {
-      try { sessionStorage.setItem(savedKey, JSON.stringify({ q: search.value, category: category.value, y: scrollY })); } catch (_) {}
+      history.replaceState({q:search.value, category:category.value}, "");
     }
     function render() {
       list.replaceChildren();
@@ -94,7 +97,8 @@
       let count = 0;
       for (const event of data.events) {
         if (category.value && event.category !== category.value) continue;
-        if (query && !JSON.stringify(event).toLowerCase().includes(query)) continue;
+        if (query && ![event.title, event.category, ...event.sources.flatMap(s => [s.source,s.title,s.summary,s.original])]
+            .some(v => (v || '').toLowerCase().includes(query))) continue;
         count++;
         const card = element('article');
         card.append(element('h2', event.title), element('span', event.category + ' · 收录 ' + beijing(event.collected, '时间未披露') + '（北京时间）', 'meta'));
@@ -112,7 +116,7 @@
           }
           const actions = element('div', '', 'actions');
           if (data.record_links && source.rid) {
-            const record = element('a', '去飞书标记 ↗', 'primary');
+            const record = element('a', '去飞书选「晚上聊」↗', 'primary');
             record.href = '/record/' + encodeURIComponent(source.rid);
             actions.append(record);
           } else {
@@ -142,12 +146,11 @@
         category.replaceChildren(element('option', '全部分类'));
         category.firstChild.value = '';
         for (const item of [...new Set(data.events.map(event => event.category))].sort()) category.append(element('option', item));
-        let view = {};
-        try { view = JSON.parse(sessionStorage.getItem(savedKey) || '{}'); } catch (_) {}
-        if (!restored) { search.value = view.q || ''; category.value = view.category || ''; }
+        const view = history.state || {};
+        search.value = view.q || "";
+        category.value = view.category || "";
+        if (category.selectedIndex < 0) category.selectedIndex = 0;
         render();
-        if (!restored && view.y) requestAnimationFrame(() => scrollTo(0, view.y));
-        restored = true;
       } catch (_) {
         state.textContent = '加载失败，请检查连接后重试。';
         const retry = element('button', '重试'); retry.onclick = load; state.append(' ', retry);
@@ -155,7 +158,7 @@
     }
     search.oninput = () => { render(); saveView(); };
     category.onchange = () => { render(); saveView(); };
-    addEventListener('pagehide', saveView);
+
     load();
   </script>
 </body>

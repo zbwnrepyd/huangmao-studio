@@ -60,7 +60,7 @@ def test_chinese_prior_round_suppresses_new_translation(monkeypatch):
     db._translation_collected = [{**db.get('情报库', 'new'), '_old': False}]
     assert [item['编号'] for item in translation.candidates(db)] == ['new']
     db.put('情报库', 'old', 中文标题='多款模型接受公开测试', 摘要状态='机器摘录，待核实')
-    assert translation.candidates(db) == []
+    assert [item['编号'] for item in translation.candidates(db)] == ['new']
 
 
 def test_video_and_community_are_explicit(monkeypatch):
@@ -92,11 +92,6 @@ def test_community_status_does_not_repeat_caution(monkeypatch):
 
 def test_long_chinese_summary_preserves_sentences_and_conditions():
     long_unpunctuated = '这是公开内容' * 500
-    assert reading._summary({'摘要': long_unpunctuated}) == '摘要较长，请查看原文及完整条件。'
+    assert reading._summary({'摘要': long_unpunctuated}) == '待译 · 请查看原文。'
     text = '研究团队发布了模型评测结果。' + '这是背景内容。' * 30 + '结果仅适用于公开测试。'
-    summary = reading._summary({'摘要': text})
-    assert '结果仅适用于公开测试。' in summary
-    assert '更多内容及条件请查看原文。' in summary
-    assert len(summary) < 220
-    too_many_limits = '这是主要结果。' + '结果仅适用于特定条件。' * 50
-    assert reading._summary({'摘要': too_many_limits}) == '摘要较长，请查看原文及完整条件。'
+    assert reading._summary({'标题': '研究团队公布结果', '摘要': text}) == text

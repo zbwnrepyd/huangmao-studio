@@ -353,8 +353,10 @@ def export(db, key, root, demo=False, preview=False):
 
     w, t, signature = (content if preview else checked)(db, key)
     folder = Path(root) / ("预览" if preview else "成稿") / signature
-    folder.mkdir(exist_ok=True, parents=True)
-    if w["平台"] == "小红书":
+    is_column = w.get("制作模式") == "栏目成稿"
+    if not is_column:
+        folder.mkdir(exist_ok=True, parents=True)
+    if w["平台"] == "小红书" and not is_column:
         render(
             w["标题"],
             t["评测"],
@@ -364,12 +366,57 @@ def export(db, key, root, demo=False, preview=False):
             preview=preview,
         )
     prefix = "【演示数据】" if demo else ("【待审核】" if preview else "")
+    body = w["正文"]
+    if is_column:
+        images = w.get("插图") or []
+        if images and not db.remote:
+            raise ValueError("栏目插图须连接飞书下载")
+        positions = json.loads(w["插图位置"]) if w.get("插图位置") else None
+        length = len("".join(body.split()))
+        if positions is not None and (not isinstance(positions, list) or len(positions) != len(images)
+                or any(type(p) is not int or p < 1 or p > length for p in positions)
+                or any(a >= b for a, b in zip(positions, positions[1:]))):
+            raise ValueError("插图位置无效")
+        from io import BytesIO
+        from PIL import Image
+        links, downloads = [], []
+        for i, item in enumerate(images, 1):
+            token = item.get("file_token") if isinstance(item, dict) else None
+            if not token:
+                raise ValueError("插图附件缺少文件标识")
+            data = db.remote.api.download_illustration(token)
+            if not isinstance(data, bytes) or len(data) > 20 * 1024**2:
+                raise ValueError("插图数据无效或过大")
+            with Image.open(BytesIO(data)) as image:
+                fmt = image.format
+                image.verify()
+            extension = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp"}.get(fmt)
+            if not extension:
+                raise ValueError("插图格式无效")
+            name = f"插图{i:02d}.{extension}"
+            downloads.append((name, data))
+            links.append(f"![插图{i}]({name})")
+        if positions is None:
+            body += "\n\n" + "\n\n".join(links) if links else ""
+        else:
+            offsets, count = [], 0
+            for index, char in enumerate(body):
+                if not char.isspace():
+                    count += 1
+                    if count in positions:
+                        offsets.append(index + 1)
+            for offset, link in reversed(list(zip(offsets, links))):
+                body = body[:offset] + "\n\n" + link + "\n\n" + body[offset:]
+    folder.mkdir(exist_ok=True, parents=True)
+    if is_column:
+        for name, data in downloads:
+            (folder / name).write_bytes(data)
     (folder / "正文.md").write_text(
         prefix
         + "# "
         + w["标题"]
         + "\n\n"
-        + w["正文"]
+        + body
         + "\n"
         + ("\n## 资料来源\n\n" + w["出处"] if w["平台"] == "公众号" else ""),
         encoding="utf8",
@@ -380,7 +427,7 @@ def export(db, key, root, demo=False, preview=False):
         + limits(db, t)
         + evidence.check(w, brief(db, t["编号"])["items"])
         + "\n\n"
-        + "\n\n".join(f"## {q}\n\n{w[q]}" for q in QUESTIONS + ["备选标题", "出处"]),
+        + "\n\n".join(f"## {q}\n\n{w[q]}" for q in (["文案", "出处"] if is_column else QUESTIONS + ["备选标题", "出处"])),
         encoding="utf8",
     )
     return folder
@@ -391,23 +438,33 @@ def local(value):
     return dt.astimezone(CN) if dt.tzinfo else dt.replace(tzinfo=CN)
 
 
-def schedule(db, key, account, at):
+def schedule(db, key, account, at=None):
     w, t, sig = checked(db, key)
     a = db.require("账号库", account)
-    if (w.get("栏目") in columns.active(db, w["平台"])
-            and account != desk.account_for(w["平台"], w["栏目"])):
+    enabled = w.get("栏目") in columns.active(db, w["平台"])
+    if w.get("制作模式") == "栏目成稿" and not enabled:
+        raise ValueError("该栏目已停用或不支持此平台，不能新增排期")
+    if enabled and account != desk.account_for(w["平台"], w["栏目"]):
         raise ValueError("账号与栏目不匹配")
     if not a.get("启用") or (
         w["平台"] != a["平台"] and not (account == "mirror" and w["平台"] == "小红书")
     ):
         raise ValueError("请核对账号和作品平台")
+    at = at or (t.get("排期") if w.get("制作模式") == "栏目成稿" else None)
+    if not at:
+        raise ValueError("请提供发布时间")
     at = local(at).isoformat(timespec="minutes")
+    if w.get("制作模式") == "栏目成稿":
+        if not t.get("排期") or t.get("载体平台") != w["平台"] or local(t["排期"]).isoformat(timespec="minutes") != at:
+            raise ValueError("发布安排与主编确认的栏目排期不符")
     pid = uid("P", key, account)
     for p in db.rows("发布记录"):
         if p.get("账号") != a["名称"]:
             continue
         if pid == p["编号"] and p.get("状态") == "已发布":
             raise ValueError("已登记发布")
+        if p["编号"] == pid and p.get("状态") == "待发布" and (p.get("计划时间") != at or p.get("审核指纹") != sig):
+            raise ValueError("已有发布安排不同，请先核对")
         if p["编号"] != pid and p.get("计划时间") == at and p.get("状态") == "待发布":
             raise ValueError("此账号档期已被占用")
     db.put(

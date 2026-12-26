@@ -8,7 +8,7 @@ from collections import Counter
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime, timezone
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote_to_bytes
 from pathlib import Path
 
 from .digest import ready
@@ -78,7 +78,11 @@ def _index(snapshot):
 
 def _page(index, query):
     generated, rows, categories = index
-    args = parse_qs(query, keep_blank_values=True, max_num_fields=5, strict_parsing=True)
+    import re
+    if re.search(r"%(?![0-9a-fA-F]{2})", query):
+        raise ValueError("invalid encoding")
+    unquote_to_bytes(query).decode("utf-8", errors="strict")
+    args = parse_qs(query, keep_blank_values=True, max_num_fields=5, strict_parsing=True, errors="strict")
     if any(k not in {"q", "category", "before"} or len(v) != 1 for k, v in args.items()):
         raise ValueError("invalid query")
     search = args.get("q", [""])[0].strip().casefold()
@@ -142,6 +146,8 @@ def handler(snapshot):
 
         def do_GET(self):
             path, _, query = self.path.partition("?")
+            if path in ("/models/", "/products/"):
+                path = path[:-1]
             if path in pages:
                 return self.reply(200, pages[path], "text/html")
             if path != "/api/data":

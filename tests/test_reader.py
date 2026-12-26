@@ -139,7 +139,7 @@ def test_loopback_navigation_and_mark_refresh(loopback):
     assert status == 200
     assert headers["Cache-Control"] == "no-store"
     assert headers["Referrer-Policy"] == "no-referrer"
-    assert 'href="benchmarks.html"' in page or 'href="/benchmarks.html"' in page
+    assert all(f'href="benchmarks.html#{kind}-rank"' in page for kind in ("model", "product"))
     data = _reader_data(page)
     assert data["items"][0]["note"] == "初始想法"
     status, _, archive = request("GET", "/benchmarks.html?benchmark=metr-horizon")

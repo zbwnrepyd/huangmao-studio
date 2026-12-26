@@ -74,26 +74,20 @@ def export(rows, now=None):
         sources = []
         for r in group:
             url = reader._safe_url(str(r.get("原始链接") or ""))
-            title = (
-                clean(r.get("中文标题"), 220) if r.get("摘要状态") in COMPILED else ""
-            ) or clean(r.get("标题"), 220)
+            chosen_title, chosen_summary = reading.content(r)
+            title = clean(chosen_title, 220) or clean(r.get("标题"), 220)
             raw = clean(r.get("摘要"))
             note = reading._reading_note(r)
             structured = digest.structured(r)
-            if note:
-                title = clean(note.get("标题"), 220) or title
-                summary = clean(note.get("正文"))
-            elif structured:
-                title = clean(structured.get("中文标题"), 220) or title
-                summary = clean(structured.get("中文摘要"))
-            else:
-                summary = clean(r.get("中文摘要")) if r.get("摘要状态") in COMPILED else ""
+            summary = clean(chosen_summary) if digest.ready(chosen_title, chosen_summary) else ""
             # 原文条件和局限独立展示，不依赖模型是否保留。
             source = catalog.get(r.get("信源编号"), {})
             rid = str(r.get("_rid") or "")
             status = clean(r.get("摘要状态"), 120)
-            if note:
+            if summary and (note or structured or r.get("摘要状态") in COMPILED or (not r.get("中文摘要") and chosen_summary == raw)):
                 status = "已整理的来源摘要"
+            elif summary:
+                status = "人工整理"
             elif structured:
                 status = structured["摘要状态"]
             elif not summary and digest.chinese(raw):

@@ -28,7 +28,9 @@ reader = (
                         "category": "测试",
                         "featured": True,
                         "note": "原笔记",
-                    }
+                    },
+                    {"id":"b","title":"测试后续","category":"测试","featured":True,"note":"其他笔记"},
+                    {"id":"c","title":"保密内容","private":True,"evening":True},
                 ],
             },
             ensure_ascii=False,
@@ -47,7 +49,7 @@ state = {
     "works": [work],
     "work": work,
     "steps": [{"name": a, "prompt": b} for a, b in workflow.STEPS],
-    "tonight": {"日期": "今天", "晚上聊": ["话题"]},
+    "tonight": {"日期": "今天", "晚上聊": ["话题"], "选题会": [{"题目":"哪套方案更省钱？","栏目":"AI选型指导"}], "选题会总数":1},
 }
 archive = site.archive(site.build_public(json.loads(site.SNAPSHOT.read_text())), site.demo()["items"])
 preview = local_pages._index([{"title": "一"}, {"title": "二"}])
@@ -61,6 +63,7 @@ def check_mobile_navigation_and_lightbox():
         b = p.chromium.launch(headless=True, executable_path=executable, args=["--no-sandbox"])
         page = b.new_page(viewport={"width": 390, "height": 844})
         errors = []
+        page.set_default_timeout(6000)
         page.on("pageerror", lambda e: errors.append(str(e)))
 
         def route(r):
@@ -116,8 +119,19 @@ def check_mobile_navigation_and_lightbox():
         page.locator('a[href="#steps"]').click()
         assert page.locator("details:has(#steps)").get_attribute("open") is not None
         page.goto("http://example.test/?key=home")
-        page.wait_for_selector("#works")
+        page.wait_for_selector("#works", state="attached")
         assert "key=home" in page.url
+        assert page.locator("#meeting").is_visible()
+        assert page.get_by_text("哪套方案更省钱？").is_visible()
+        page.locator('.side a[href="?key=home#works"]').click()
+        assert page.locator("#works").is_visible()
+        page.go_back()
+        assert page.locator("#meeting").is_visible()
+        page.set_viewport_size({"width":320,"height":700})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.goto("http://example.test/?key=home#bad-link")
+        page.wait_for_selector("#meeting")
+        assert page.locator(".side nav [aria-current]").count() == 1
         page.goto("http://example.test/?key=home#tonight")
         page.wait_for_selector("#tonight")
         assert "今晚聊什么" in page.locator("h1").inner_text()
@@ -132,9 +146,33 @@ def check_mobile_navigation_and_lightbox():
         assert page.url.endswith("#story/a")
         page.go_back()
         assert not page.locator("body").evaluate('(e)=>e.classList.contains("mobile-reading")')
+        page.go_forward()
+        page.locator("#note-input").fill("没有保存的笔记")
+        page.locator("#next-story").click()
+        assert page.url.endswith("#story/b")
+        page.locator("#back-to-list").click()
+        page.wait_for_selector("[data-story]")
+        page.locator("[data-story=a]").click()
+        assert page.locator("#note-input").input_value() == "没有保存的笔记"
+        page.locator("#toggle-irrelevant").click()
+        page.wait_for_selector("[data-story=b]")
+        assert "#story/" not in page.url
+        page.locator("#toast-undo").click()
+        page.wait_for_selector("[data-story=a]")
+        page.goto("http://example.test/reader#story/%FF")
+        page.wait_for_selector("[data-story]")
+        assert "#story/" not in page.url
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.goto("http://example.test/reader#discussion")
+        assert page.locator("[data-story]").count() == 0
         page.locator("#notes-view").click()
         page.locator("#search-toggle").click()
+        page.locator("#search-input").fill("原笔记")
+        assert page.locator("[data-story]").count() == 1
+        page.locator("[data-story]").first.click()
+        page.go_back()
+        assert page.locator("#search-input").input_value() == "原笔记"
+        assert page.url.endswith("#notes")
         page.locator("#search-input").fill("没有这条")
         page.locator("#clear-filters").click()
         assert page.locator("#page-title").inner_text() == "笔记回看"

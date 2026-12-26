@@ -203,7 +203,7 @@ def candidates(db, featured=()):
         current = db.get("情报库", row["编号"])
         if not matches(current, row, catalog):
             continue
-        if reading._reading_note(current) and reading._public(current):
+        if digest.ready(*reading.content(current)) and reading._public(current):
             continue
         if row["_old"]:
             stamp = _time(current.get("采集时间") or current.get("发布时间"))
@@ -221,14 +221,8 @@ def candidates(db, featured=()):
     # 先按完整账本聚类，再选最近采集的代表；避免旧版本随后重复翻译。
     public = [r for r in db.rows("情报库") if r.get("标题") and reading._public(r)
               and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"]
-    def has_chinese(row):
-        note = reading._reading_note(row)
-        if note and digest.ready(note.get("标题"), note.get("正文")):
-            return True
-        return (row.get("摘要状态") in ("机器摘录，待核实", "本地编译，待核实")
-                and digest.ready(row.get("中文标题") or row.get("标题"), row.get("中文摘要")))
     representatives = {max(group, key=lambda r: (reading._collected(r) or datetime.min.replace(tzinfo=intake.CN), r["编号"]))["编号"]
-                       for group in intel.clusters(public) if not any(has_chinese(r) for r in group)}
+                       for group in intel.clusters(public)}
     return [r for r in result if r["编号"] in representatives]
 
 

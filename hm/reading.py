@@ -34,26 +34,32 @@ def _spacing(text):
                    for part in re.split(r"(https?://\S+)", str(text or "")))
 
 
+def content(row):
+    """选择当前记录自己的中文内容，不从同题的其他文章借用。"""
+    title = str(row.get("中文标题") or "").strip()
+    summary = str(row.get("中文摘要") or "").strip()
+    note = _reading_note(row)
+    if note and _public(row):
+        title, summary = note["标题"], note["正文"]
+    else:
+        structured = digest.structured(row)
+        if not digest.chinese(title) or re.match(r"^(?:待译|待补|未命名|暂无标题)", title):
+            title = structured.get("中文标题") or str(row.get("标题") or "").strip()
+        if not summary:
+            raw = str(row.get("摘要") or "").strip()
+            summary = structured.get("中文摘要") or (raw if len(re.findall(r"[\u4e00-\u9fff]", raw)) >= len(re.findall(r"[A-Za-z]", raw)) else "")
+    return title, summary
+
+
 def _summary(row):
+    title, summary = content(row)
+    if digest.ready(title, summary):
+        raw = str(row.get("摘要") or "")
+        caution = digest.caution(raw) if summary != raw and not row.get("跑分编号") else ""
+        return "\n".join(filter(None, (summary, caution)))
     raw = str(row.get("摘要") or "").strip()
-    translated = str(row.get("中文摘要") or "").strip()
-    if digest.chinese(translated):
-        result = translated
-        caution = digest.caution(raw) if not row.get("跑分编号") else ""
-        return "\n".join(filter(None, (result, caution)))
     if not raw:
         return digest.caution(raw)
-    if digest.chinese(raw) and len(re.findall(r"[\u4e00-\u9fff]", raw)) >= len(re.findall(r"[A-Za-z]", raw)):
-        # 长篇只摘完整句；条件过多或句子过长时提示查看原文，不切断句子。
-        parts = [p.strip() for p in re.split(r"(?<=[。！？])", raw) if p.strip()]
-        if not parts or any(not re.search(r"[。！？]$", p) for p in parts):
-            return raw if len(raw) <= 180 else "摘要较长，请查看原文及完整条件。"
-        selected = parts[:2] + [p for p in parts[2:] if re.search(
-            r"局限|限制|不能|不可|不代表|不等于|尚未|未能|待核实|受.{0,20}影响|仅|条件|比较前", p)]
-        excerpt = "".join(selected)
-        if len(excerpt) > 180:
-            return "摘要较长，请查看原文及完整条件。"
-        return excerpt + ("更多内容及条件请查看原文。" if len(selected) < len(parts) else "")
     sentences = list(digest.sentences(" ".join(raw.split())))
     return "待译 · 原文片段：" + sentences[0] if sentences and len(sentences[0]) <= 180 else "待译 · 请查看原文。"
 
@@ -88,11 +94,9 @@ def _card(row, names, catalog=None):
     if role and source.endswith(" " + role):
         source = source[:-(len(role) + 1)]
     origin = " · ".join(dict.fromkeys(s for s in (source, role) if s))
-    title = row.get("中文标题") if digest.chinese(row.get("中文标题")) else row.get("标题", "")
+    title, _ = content(row)
     summary = _summary(row)
     note = _reading_note(row)
-    if note:
-        title, summary = note["标题"], note["正文"]
     if catalog is None:
         catalog = {s["id"]: s for s in intake.config()}
     source_config = catalog.get(row.get("信源编号"), {})
@@ -101,7 +105,7 @@ def _card(row, names, catalog=None):
                      or "社区" in str(row.get("类型", "")) or "社区" in str(row.get("信源角色", "")))
     if is_discussion and "未经核实" not in summary:
         summary = "社区反馈，未经核实。\n" + summary
-    if source_config.get("video") and not note and not digest.chinese(row.get("中文摘要")):
+    if source_config.get("video") and not note and not digest.ready(*content(row)):
         summary = "视频内容未译，请查看原视频。"
     return "\n\n".join(filter(None, (_spacing(title), _spacing(summary),
                                     "\n".join(filter(None, (_spacing(origin), _card_time(row)))))))
@@ -125,14 +129,16 @@ def _reading_note(row):
     path = Path(__file__).resolve().parents[1] / "registry" / "reading-notes.json"
     note = _reading_notes(path).get(row.get("原始链接"))
     if (not isinstance(note, dict) or note.get("信源编号") != row.get("信源编号")
-            or not all(isinstance(note.get(k), str) and note[k] for k in ("标题", "正文"))):
+            or note.get("原文出处") != row.get("原始链接")
+            or not digest.ready(note.get("标题"), note.get("正文"))
+            or editor.PRIVATE.search(note["标题"] + " " + note["正文"])):
         return None
     normalized = (re.sub(r"\s+", "", str(row.get(k) or "")).replace("、", "，")
                   for k in ("中文标题", "中文摘要"))
     fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
     failed = (empty and not row.get("事实摘录") and status in (
         "中文或证据校验未通过，原文已保留", "仅据来源片段整理，完整上下文请查看原文。"))
-    if (status == "机器摘录，待核实" or (empty and status in ("", "待补中文摘要", "详情已采集"))
+    if ((empty and status in ("", "待补中文摘要", "详情已采集", "机器摘录，待核实"))
             or failed
             or (status == "本地编译，待核实" and note.get("旧稿指纹")
                 and fingerprint == note["旧稿指纹"])):
@@ -262,8 +268,7 @@ def refresh(db, *, preview=False):
         for row in group:
             key = row["编号"]
             values = {}
-            if not row.get("中文摘要") and not row.get("中文标题"):
-                values.update(digest.structured(row))
+            values.update(_reusable_fields(row))
             display_row = {**row, **values}
             values["手机速读"] = _card(display_row, names, catalog)
             if (not display_row.get("中文摘要") and not row.get("摘要状态")
@@ -316,19 +321,68 @@ def _shown_note(row):
     return None
 
 
-def summary_coverage(db):
-    """只统计当前阅读中的自动情报；不返回原文或其他字段。"""
-    def valid(text, *, native=False):
-        text = str(text or "").strip()
-        if re.match(r"^(?:待译|待翻译|待补|无正文|无摘要|信源未提供正文|请查看原文|占位)", text):
-            return False
-        chinese = len(re.findall(r"[\u4e00-\u9fff]", text))
-        return chinese >= 4 and (not native or chinese >= len(re.findall(r"[A-Za-z]", text)))
+def coverage_report(db):
+    """只统计实际阅读中的自动记录，结果不包含原文或私人内容。"""
+    rows = [r for r in db.rows("情报库") if r.get("阅读中") is True and r.get("采集方式") == "自动"]
+    pending = {"无正文": 0, "未通过校验": 0, "其他待译": 0}
+    count = 0
+    for row in rows:
+        title, summary = content(row)
+        card = str(row.get("手机速读") or "")
+        if (_public(row) and digest.ready(title, summary) and
+                _spacing(title) in card and _spacing(summary) in card):
+            count += 1
+        elif not str(row.get("摘要") or "").strip():
+            pending["无正文"] += 1
+        elif "校验未通过" in str(row.get("摘要状态") or ""):
+            pending["未通过校验"] += 1
+        else:
+            pending["其他待译"] += 1
+    return {"有效": count, "阅读中总数": len(rows), "待补原因": pending}
 
-    rows = [r for r in db.rows("情报库") if r.get("阅读中") and r.get("采集方式") == "自动"]
-    count = sum(valid(r.get("中文摘要")) or valid(r.get("摘要"), native=True)
-                or bool(_shown_note(r)) for r in rows)
-    return count, len(rows)
+
+def summary_coverage(db):
+    report = coverage_report(db)
+    return report["有效"], report["阅读中总数"]
+
+
+def _reusable_fields(row):
+    if (row.get("采集方式") != "自动" or not _public(row)
+            or any(row.get(k) for k in ("收件编号", "附件", "备注", "我的想法"))):
+        return {}
+    title, summary = content(row)
+    if not digest.ready(title, summary):
+        return {}
+    values = {}
+    if not row.get("中文标题"):
+        values["中文标题"] = title
+    if not row.get("中文摘要"):
+        values["中文摘要"] = summary
+    if values and not row.get("摘要状态"):
+        values["摘要状态"] = "本地编译，待核实"
+    return values
+
+
+def repair(db):
+    """仅补当前阅读中的安全本地内容；不调用翻译服务。"""
+    names = {s["id"]: s["name"] for s in intake.config()}
+    updated = completed = 0
+    for row in db.rows("情报库"):
+        if (row.get("阅读中") is not True or row.get("采集方式") != "自动"
+                or not _public(row) or any(row.get(k) for k in ("收件编号", "附件", "备注", "我的想法"))):
+            continue
+        values = _reusable_fields(row)
+        if not digest.ready(*content(row)):
+            continue
+        display_row = {**row, **values}
+        card = mobile_card(display_row, names)
+        if card and card != row.get("手机速读"):
+            values["手机速读"] = card
+        if values:
+            db.put("情报库", row["编号"], **values)
+            updated += 1
+            completed += int("中文标题" in values or "中文摘要" in values)
+    return {"更新": updated, "补齐中文": completed}
 
 
 def evening(db):
@@ -347,9 +401,10 @@ def evening(db):
     peers = {r["编号"]: _distinct_articles((v for v in group if v["编号"] != r["编号"]), r)
              for group in intel.clusters(all_public) for r in group}
     for r in rows:
+        title, summary = content(r)
         item = {
             "情报编号": r["编号"],
-            "标题": r.get("中文标题") or r.get("标题") or r.get("评测", ""),
+            "标题": title or r.get("评测", ""),
         }
         if editor.PRIVATE.search(
             " ".join([_note(r), str(r.get("备注", "")), item["标题"]])
@@ -360,7 +415,7 @@ def evening(db):
                 我的想法=_note(r),
                 情报分类=r.get("情报分类", ""),
                 同题来源=_parallel(peers.get(r["编号"], []), names),
-                中文摘要=r.get("中文摘要", ""),
+                中文摘要=summary if digest.ready(title, summary) else "",
                 事实摘录=r.get("事实摘录", ""),
                 原始链接=r.get("原始链接", ""),
             )

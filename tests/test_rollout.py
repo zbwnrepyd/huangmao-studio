@@ -1,6 +1,8 @@
 from copy import deepcopy
 
+import pytest
 from hm import layout, rollout, views
+from tests.test_flash import article
 from tests.test_views import FakeFeishu
 
 
@@ -38,9 +40,10 @@ def test_summary_checks_reading_and_today_without_exposing_content(monkeypatch):
     api.saved['/' + layout.NAMES['情报库'] + '/views/form'] = {
         'view_id': 'form', 'view_name': '丢一条灵感', 'view_type': 'form'}
     rows = [
-        {'编号': 'a', '阅读中': True, '中文摘要': '待补中文摘要'},
-        {'编号': 'b', '阅读中': True, '中文摘要': '有效内容'},
-        {'编号': 'c', '阅读中': False, '中文摘要': '其他'},
+        article(编号='a', 阅读中=True, 中文摘要='待补中文摘要'),
+        article(1, 编号='b', 阅读中=True, 中文标题='中文标题', 中文摘要='有效内容完整。', 手机速读='中文标题\n\n有效内容完整。'),
+        article(2, 编号='c', 阅读中=False, 中文摘要='其他'),
+        {'编号':'d', '阅读中':True, '采集方式':'人工'},
     ]
     api.read = lambda table: rows if table == layout.NAMES['情报库'] else []
     called = []
@@ -48,6 +51,50 @@ def test_summary_checks_reading_and_today_without_exposing_content(monkeypatch):
     monkeypatch.setattr(rollout.columns, 'by_brand', lambda db: {})
     report = rollout.run(api)
     assert called == [True] and report['开工只读成功']
-    assert report['中文摘要覆盖'] == {'有效': 1, '阅读中总数': 2}
+    assert report['中文摘要覆盖']['有效'] == 1
+    assert report['中文摘要覆盖']['阅读中总数'] == 2
+    assert sum(report['中文摘要覆盖']['待补原因'].values()) == 1
     assert '有效内容' not in str(report)
     assert api.mutations == []
+
+
+def test_repair_reuses_current_card_without_mutating_notes_or_repeating():
+    rows = [article(编号='a', _rid='ra', 阅读中=True, 标题='中文原题', 摘要='研究团队公开了用于对比不同模型的数据。'),
+            article(1, 编号='b', _rid='rb', 阅读中=True, 我的想法='用户的私人想法', 标题='另一题', 摘要='一条有完整内容的消息。')]
+    api = RolloutAPI()
+    api.read = lambda table: deepcopy(rows)
+    api.setup = lambda *_: None
+    writes = []
+
+    def apply(table, changes):
+        assert table == layout.NAMES['情报库']
+        assert len(changes) == 1 and changes[0]['_rid'] == 'ra'
+        rows[0].update(changes[0])
+        writes.append(changes)
+
+    api.write = apply
+    result = rollout.repair_reading(api)
+    assert result['回读通过'] == 1 and '中文原题' not in str(result)
+    assert rows[0]['原文摘要'] == rows[0]['中文摘要']
+    assert rollout.repair_reading(api)['回读通过'] == 0
+    assert len(writes) == 1 and '手机速读' not in rows[1]
+
+
+def test_repair_stops_on_concurrent_author_change():
+    api = RolloutAPI()
+    original = article(编号='a', _rid='ra', 阅读中=True, 标题='中文原题', 摘要='研究团队公开了用于对比不同模型的数据。')
+    replies = iter([[original], [dict(original, 中文标题='作者手改标题')]])
+    api.read = lambda table: next(replies)
+    api.write = lambda *a: pytest.fail('并发变更不能覆盖')
+    with pytest.raises(ValueError, match="变化"):
+        rollout.repair_reading(api)
+
+
+@pytest.mark.parametrize("flag", ["--split", "--align-operations", "--migrate-v17", "--repair-reading"])
+def test_retired_commands_and_push_cannot_write(monkeypatch, flag):
+    monkeypatch.setattr(rollout, 'Feishu', lambda: pytest.fail('不应访问飞书'))
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'push')
+    monkeypatch.setenv('GITHUB_REF', 'refs/heads/main')
+    monkeypatch.setattr('sys.argv', ['hm.rollout', flag])
+    with pytest.raises(SystemExit):
+        rollout.main()

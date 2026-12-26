@@ -4,12 +4,12 @@ name: 黄毛编辑部
 enabled: true
 projects: [黄毛 Benchmark, AI Startups]
 purpose: 汇集公开情报，查证、创作并复盘
-guide: AGENTS.md
+guide: docs/工作流手册.md
 datasets:
   intel: [情报库, 一条来源或投稿。采集更新事实，主编保管标记与想法。]
-  topics: [选题库, 一项选题，关联原始情报与云稿。]
-  materials: [选题素材, 一条选题素材。]
-  works: [作品库, 一个作品版本。]
+  topics: [选题库, 从今日待处理到选题会，在这里定主线、平台和时间。]
+  materials: [选题素材, 每条记录保存一个判断、文章拆解或匹配理由。]
+  works: [作品库, 按栏目查看已审图文和发布状态。]
   posts: [发布记录, 一个账号的一次发布及两期累计数据，另存复盘报告。]
   scores: [跑分档案, 一条有来源和评测条件的成绩。]
   columns: [知识库, 本地活动栏目的写作规范和成稿入口。]

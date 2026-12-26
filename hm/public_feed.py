@@ -100,13 +100,13 @@ def public_feed(snapshot, now=None):
             summary = _text(source.get('summary'), 900)
             original = source.get('original')
             status = source.get('status')
-            if (not _CHINESE.search(summary) or (isinstance(original, str) and original.strip() and summary == original.strip())
-                    or status not in _SUMMARIZED):
+            if (not _CHINESE.search(summary) or status not in _SUMMARIZED
+                    or (isinstance(original, str) and summary == original.strip() and len(summary) > 180)):
                 summary = ''
             # 同一来源已有公开校订时，用它补充缺失的中文摘要。
             note = notes.get(url)
-            if (not digest.ready(title, summary) and isinstance(note, dict) and note.get('原文出处') == url
-                    and url == source.get('url')):
+            if (status != '人工整理' and not digest.ready(title, summary) and isinstance(note, dict) and note.get('原文出处') == url
+                    and url == source.get('url') and any(item.get('id') == note.get('信源编号') and item.get('name') == name for item in intake.config())):
                 title = _text(note.get('标题'), 220) or title
                 summary = _text(note.get('正文'), 900)
             if not digest.ready(title, summary):

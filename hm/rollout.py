@@ -2,12 +2,11 @@
 
 import argparse
 import json
-import re
 import os
 from pathlib import Path
 import sys
 
-from . import columns, desk, layout, views
+from . import columns, desk, layout, reading, views
 from .feishu import Feishu
 from .store import Store
 
@@ -17,10 +16,7 @@ def run(api, apply=False):
     intel = db.rows("情报库")
     sources = db.rows("信源库")
     active = [e for e in columns._catalog() if e.default]
-    reading = [r for r in intel if r.get("阅读中") is True]
-    def valid_summary(row):
-        text = str(row.get("中文摘要") or "").strip()
-        return bool(re.search(r"[\u4e00-\u9fff]", text)) and text not in ("待补中文摘要", "待补中文摘要。")
+    coverage = reading.coverage_report(db)
     try:
         desk.today(db)
         today_ok = True
@@ -28,12 +24,12 @@ def run(api, apply=False):
         today_ok = False
     result = {
         "情报": len(intel),
-        "阅读中": sum(r.get("阅读中") is True for r in intel),
+        "阅读中": coverage["阅读中总数"],
         "启用源": sum(r.get("启用") is True for r in sources),
         "栏目": len(active),
         "启用数": len(active),
         "栏目已启用": bool(active),
-        "中文摘要覆盖": {"有效": sum(valid_summary(r) for r in reading), "阅读中总数": len(reading)},
+        "中文摘要覆盖": coverage,
         "开工只读成功": today_ok,
         "视图回读": views.rollout(api, apply=apply),
     }
@@ -49,29 +45,43 @@ def run(api, apply=False):
     return result
 
 
+def repair_reading(api):
+    """复用已有内容。写前重读核对，写后核验，不输出记录内容。"""
+    db = Store(remote=layout.Remote(api))
+    before = reading.coverage_report(db)
+    originals = {row["编号"]: row for row in db.rows("情报库")}
+    stats = reading.repair(db)
+    patches = db.changes.get("情报库", {}).copy()
+    allowed = {"编号", "_rid", "中文标题", "中文摘要", "手机速读", "摘要状态"}
+    if set(db.changes) - {"情报库"} or any(set(p) - allowed for p in patches.values()):
+        raise ValueError("修复超出读报字段范围")
+    if patches:
+        fresh = Store(remote=layout.Remote(api))
+        if any(not originals[k].get("_rid") or originals[k] != fresh.get("情报库", k) for k in patches):
+            raise ValueError("读报已变化，请重试")
+        db.save()
+        for key, patch in patches.items():
+            current = db.require("情报库", key)
+            if any(current.get(k) != value for k, value in patch.items()):
+                raise ValueError("读报写入后核对未通过")
+    return {"修复前": before, **stats, "回读通过": len(patches)}
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--migrate-v17", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--split", action="store_true", help="创作三表核验，指定 --apply 才迁移")
-    parser.add_argument("--align-operations", action="store_true", help="仅调整五个已核对的运营视图显示列")
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--apply", action="store_true", help="补建缺失的视图")
+    action.add_argument("--repair-reading", action="store_true", help="复用已有中文内容补齐读报")
     args = parser.parse_args()
-    if args.align_operations and args.split:
-        parser.error("运营核对与拆表需分别运行")
-    if args.migrate_v17:
-        parser.error("旧版迁移已退役")
-    if (args.split or args.align_operations) and os.getenv("GITHUB_EVENT_NAME") and (
+    if (args.repair_reading or args.apply) and os.getenv("GITHUB_EVENT_NAME") and (
             os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.getenv("GITHUB_REF") != "refs/heads/main"):
-        parser.error("线上迁移仅接受主分支手动任务")
+        parser.error("线上写入仅接受主分支手动任务")
     try:
-        if args.split:
-            from .migration_v18 import launch
-            return launch(Feishu(), args.apply)
         api = Feishu()
-        if args.align_operations:
-            from .operations_views import sync
-            print("运营列核对", sync(api, apply=args.apply), flush=True)
-        report = run(api, args.apply and not args.align_operations)
+        repair = repair_reading(api) if args.repair_reading else None
+        report = run(api, args.apply)
+        if repair is not None:
+            report["读报补齐"] = repair
     except Exception as exc:
         import traceback
         print(type(exc).__name__, views._api_error(exc) if isinstance(exc, views.FeishuError) else "",

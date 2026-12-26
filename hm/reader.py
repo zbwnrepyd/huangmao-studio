@@ -135,7 +135,8 @@ def payload(db, mode):
         manual = row.get("采集方式") in (None, "", "人工", "重复投稿")
         label = source.get("name") or ("人工收件箱" if manual else host or "来源未标注")
         original_title = _text(row, "标题")
-        title = _text(row, "中文标题") or original_title or _text(row, "评测")
+        title, selected_summary = reading.content(row)
+        title = title or original_title or _text(row, "评测")
         title = title or host or "未命名情报"
         # 有些人工收件的标题就是提交地址，避免展示含私密参数的原字符串。
         if title == _text(row, "原始链接"):
@@ -170,7 +171,7 @@ def payload(db, mode):
             "dateKind": date_kind,
             "benchmark": _benchmark(row, url),
             "background": _background(row),
-            "summary": digest.display(row) if row.get("采集方式") == "自动" else summary or raw,
+            "summary": reading._summary(row) if row.get("采集方式") == "自动" else summary or raw,
             "quote": _text(row, "事实摘录") or (raw if summary != raw else ""),
             "url": url,
             "related": [],

@@ -1,6 +1,6 @@
 """主编工作台。按需读取资料，决策只在用户确认后记录。"""
 
-from . import columns, reading, ranks
+from . import columns, reading, ranks, editor
 from .intake import now, score_limit
 from .store import uid
 
@@ -53,6 +53,9 @@ def today(db, offset=0, *, with_columns=False):
 
     # 只展示决策字段，避免把研究全文和个人备注带到开场。
     def compact(t):
+        private = editor.PRIVATE.search(" ".join(str(t.get(k, "")) for k in ("题目", "亮点", "视觉抓手", "黄毛切入角度", "栏目", "载体平台", "排期", "下一步")))
+        if private:
+            return {"编号": t["编号"], "状态": t.get("状态"), "题目": "保密内容，请在原记录查看"}
         return {
             k: t[k]
             for k in (
@@ -64,6 +67,8 @@ def today(db, offset=0, *, with_columns=False):
                 "推荐平台",
                 "黄毛切入角度",
                 "栏目",
+                "载体平台",
+                "排期",
                 "下一步",
                 "当前稿件",
             )
@@ -93,18 +98,19 @@ def today(db, offset=0, *, with_columns=False):
                 "发布日期": item.get("发布时间", "")[:10] or "待确认",
                 "采集日期": item.get("采集时间", "")[:10] or "待确认",
                 "证据缺口": "原文、来源及独立证据待核实",
-                "下一步": "讨论并确认一个角度后，使用 confirm-topic 接续制作",
+                "下一步": "先确定要回答的读者问题，再决定是否登记选题",
             })
         else:
             n["下一步"] = "在原记录中处理保密内容"
         if item.get("_blank") or not (item.get("采集方式") or item.get("信源编号")):
-            n["下一步"] = "先处理人工记录并保存，取得稳定情报编号后再确认选题"
+            n["下一步"] = "请先在飞书保存这条灵感，再确认选题"
         n.update(axes(n["情报编号"]))
         n["关联选题"] = [
             t["编号"]
             for t in rows
             if n["情报编号"] in [k.strip() for k in t.get("情报编号", "").split(",")]
         ]
+    meetings = [t for t in rows if t.get("状态") == "选题会"]
     ongoing = [t for t in rows if t.get("状态") in ("已选", "写作中", "已核实")]
     result = {
         "数据来源": "飞书" if db.remote else "本地",
@@ -122,6 +128,8 @@ def today(db, offset=0, *, with_columns=False):
         )][
             : max(0, 5 - len(notes)) if offset == 0 else 0
         ],
+        "选题会": [compact(r) for r in meetings],
+        "选题会总数": len(meetings),
         "继续创作": [compact(r) for r in ongoing[-5:]],
         "进行中总数": len(ongoing),
         "可发存稿数": sum(t.get("可发存稿") is True for t in rows),

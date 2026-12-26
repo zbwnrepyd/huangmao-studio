@@ -35,9 +35,7 @@ def candidates(db, featured=()):
 
 
 def _already_chinese(row):
-    # 标题和摘要都含汉字时保守留在本地，避免漏掉短句或含英文型号的中文文本。
-    return all(isinstance(row.get(k), str) and re.search(r"[\u4e00-\u9fff]", row[k])
-               for k in ("标题", "摘要"))
+    return digest.ready(row.get("标题"), row.get("摘要"))
 
 
 def payload(row):

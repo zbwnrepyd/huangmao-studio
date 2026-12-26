@@ -119,3 +119,12 @@ def test_remote_complete_flow(monkeypatch, tmp_path):
     assert remote.require("作品库", key)["插图"] == [{"file_token": "picture-token"}]
     assert remote.require("选题库", "t")["当前稿件"] == key
     assert len(remote.rows("选题素材")) == 4
+
+
+def test_schedule_rejects_conflict_with_manually_entered_values():
+    db = Store()
+    db.put("选题库", "t", 状态="选题会", 栏目="AI选型指导", 题目="题", 单一主线="线", 行文大纲="纲", 素材编号="m", 载体平台="公众号", 排期="2027-01-03 10:30")
+    db.save()
+    with pytest.raises(ValueError, match="已有人工填写"):
+        pitch.apply(db, "schedule", {"栏目": "AI选型指导", "选题编号": "t", "主编确认排期": True, "排期": "2027-01-04 10:30"})
+    assert not db.changes
