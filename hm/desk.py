@@ -148,7 +148,11 @@ def today(db, offset=0, *, with_columns=False):
     return result
 
 
-def account_for(platform):
+def account_for(platform, column=None):
+    if platform == "公众号" and column:
+        entry = columns._enabled(None, platform).get(column)
+        if entry and entry.brand == "黄毛 Benchmark":
+            return "mirror"
     return {"小红书": "xhs", "公众号": "wx"}[platform]
 
 
@@ -157,7 +161,7 @@ def plan(db, topic, mode, platform, column, account=None):
 
     if mode not in BUDGETS or platform not in ("小红书", "公众号"):
         raise ValueError("请选快速或深度，平台为小红书或公众号")
-    account = account or account_for(platform)
+    account = account or account_for(platform, column)
     if not db.require("账号库", account).get("启用"):
         raise ValueError("账号未启用")
     t = db.require("选题库", topic)
@@ -204,7 +208,7 @@ def decide(db, topic, values):
     platform = values["平台"]
     if values["制作模式"] not in BUDGETS or platform not in ("小红书", "公众号"):
         raise ValueError("请核对平台和制作模式")
-    config = columns.load(db, values["栏目"], platform, account_for(platform))
+    config = columns.load(db, values["栏目"], platform, account_for(platform, values["栏目"]))
     if (
         t.get("当前稿件")
         and db.get("作品库", t["当前稿件"])

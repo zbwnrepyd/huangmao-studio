@@ -25,7 +25,7 @@ def run(api, apply=False, *, probe=False):
     added = 0
     if apply:
         api.setup({table: {"编号": 1, "研究对象": 1, "内容性质": 1},
-                   layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
+                   layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1, "信源简介": 1}})
         intake.seed_sources(db, additions_only=True)
         added = len(db.changes.get("信源库", {}))
         intake.label_missing(db, limit=200)
@@ -50,11 +50,11 @@ def run(api, apply=False, *, probe=False):
         ledger_ok = False
     checks = views.rollout(api, apply=apply and valid, reader_only=True)
     verified = checks["verified"] == 3 and valid and before <= {r["编号"] for r in rows}
-    cleanup = views.simplify(api, apply=apply and verified)
+    cleanup = views.simplify(api)
     path = api._table_path(table) + "/views"
     remaining = list(api._pages(path))
     count = len(remaining)
-    extra = [v for v in remaining if v.get("view_name") not in ("随手记", "白天读报", "晚上聊", "全部情报", "接着看", "丢一条灵感", "今日读报", "今晚聊")]
+    extra = [v for v in remaining if v.get("view_name") not in ("全部情报", "丢一条灵感", "今日读报", "今晚聊")]
     reevaluation = {}
     if probe:
         reevaluation = translation.refresh_pending(db)
@@ -197,9 +197,9 @@ def source_rollout(api):
     db.max_writes = 1000
     original = db.rows("情报库")
     before = {r["编号"] for r in original}
-    private_fields = ("晚上聊", "我的想法", "筛选反馈", "笔记待聊", "学习内容", "接着看")
+    private_fields = ("晚上聊", "我的想法", "筛选反馈", "笔记待聊", "学习内容")
     private_before = {r["编号"]: tuple(r.get(k) for k in private_fields) for r in original}
-    api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
+    api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1, "信源简介": 1}})
     existing = {r["编号"]: r for r in db.rows("信源库")}
     catalog = intake.config()
     new = [s for s in catalog if s["id"] not in existing and s.get("first_hours")]
@@ -331,7 +331,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mobile", action="store_true")
     mode.add_argument("--source-rollout", action="store_true")
-    mode.add_argument("--evening", action="store_true", help="只核对或迁移晚上聊视图")
+    mode.add_argument("--evening", action="store_true", help="只核对今晚聊视图")
     args = parser.parse_args()
     try:
         if args.evening:

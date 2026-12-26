@@ -90,7 +90,7 @@ def draft(db, local_id, version, topic_id):
                 if proof["栏目指纹"] != uid("C", selected["规范"]):
                     raise ValueError("历史规则指纹不符")
             except ValueError:
-                selected = columns.load(db, column, platform, desk.account_for(platform), brand=brand)
+                selected = columns.load(db, column, platform, desk.account_for(platform, column), brand=brand)
                 if (proof["栏目版本"] != selected["版本"]
                         or proof["栏目指纹"] != uid("C", selected["规范"])):
                     raise ValueError("旧稿栏目版本或指纹无法证明原规范，请人工核对")
@@ -109,6 +109,9 @@ def main(argv=None):
     rules.add_argument("--column", required=True)
     rules.add_argument("--platform", required=True)
     sub.add_parser("reports")
+    sub.add_parser("pending")
+    for action in ("takeaways", "example", "match", "meeting", "final"):
+        sub.add_parser(action).add_argument("--confirmed", action="store_true", required=True)
     discussed = sub.add_parser("discussed")
     discussed.add_argument("intel_id")
     discussed.add_argument("--confirmed", action="store_true", required=True)
@@ -126,11 +129,19 @@ def main(argv=None):
     if args.action == "columns":
         return available(None)
     if args.action == "rules":
-        return columns.load_desktop(None, args.column, args.platform, desk.account_for(args.platform), brand=args.brand)
+        return columns.load_desktop(None, args.column, args.platform, desk.account_for(args.platform, args.column), brand=args.brand)
     # 密钥只经环境变量交给当前进程，不输出或写入文件。
     from scripts.desktop_credentials import credentials
     os.environ.update(credentials(os.environ))
     db = Store(remote=layout.Remote(Feishu()))
+    if args.action == "pending":
+        from .pitch import pending
+        return pending(db)
+    if args.action in ("takeaways", "example", "match", "meeting", "final"):
+        from .pitch import apply
+        result = apply(db, args.action, json.load(sys.stdin))
+        db.save()
+        return {"步骤": args.action, "编号": result}
     if args.action == "reports":
         rows = sorted(db.rows("复盘"), key=lambda r: r.get("日期", ""), reverse=True)[:4]
         return [{k: row.get(k, "") for k in ("日期", "观察期", "报告", "下周调整")} for row in rows]

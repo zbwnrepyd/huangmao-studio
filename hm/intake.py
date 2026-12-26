@@ -14,6 +14,7 @@ from .store import uid
 
 CN = timezone(timedelta(hours=8))
 ROOT = Path(__file__).resolve().parents[1]
+MANUAL_INTRO = "人工收件箱用于汇集编辑手动登记的线索和资料，内容来源与可信度因条目而异，需逐条回查原始出处和核实事实。"
 
 
 def score_limit(sid):
@@ -49,6 +50,7 @@ def seed_sources(db, *, additions_only=False):
             评测=item["benchmark"],
             信源分类=(existing or {}).get("信源分类") or item.get("source_class", ""),
             主要价值=(existing or {}).get("主要价值") or item.get("purpose", ""),
+            信源简介=(existing or {}).get("信源简介") or item.get("intro", ""),
             信源角色=item.get("role", "待核实"),
             独立性=item.get("independence", "待核实"),
             **extra,
@@ -75,6 +77,7 @@ def sync_sources(db, *, preview=False, enable_only=False):
                        地址=item["url"], 评测=item["benchmark"],
                        信源分类=item.get("source_class", ""),
                        主要价值=item.get("purpose", ""),
+                       信源简介=item.get("intro", ""),
                        信源角色=item.get("role", "待核实"),
                        独立性=item.get("independence", "待核实"),
                        启用=enabled, 间隔小时=item["interval"])
@@ -85,7 +88,7 @@ def sync_sources(db, *, preview=False, enable_only=False):
             if not preview:
                 db.put("信源库", sid, 启用=enabled)
         if row is not None and not preview:
-            fields = {k: v for k, v in (("信源分类", item.get("source_class", "")), ("主要价值", item.get("purpose", ""))) if v and not row.get(k)}
+            fields = {k: v for k, v in (("信源分类", item.get("source_class", "")), ("主要价值", item.get("purpose", "")), ("信源简介", item.get("intro", ""))) if v and not row.get(k)}
             if fields:
                 db.put("信源库", sid, **fields)
     return summary
@@ -100,6 +103,7 @@ def seed(db):
         类别="人工",
         信源角色="人工线索",
         独立性="待核实",
+        信源简介=(db.get("信源库", "manual") or {}).get("信源简介") or MANUAL_INTRO,
     )
     from .layout import accounts
 

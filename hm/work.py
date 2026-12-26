@@ -85,7 +85,7 @@ def propose(db, pitches=None):
         angle = p.pop("黄毛切入角度", "")
         if automatic:
             options = columns.by_brand(db).get("黄毛 Benchmark", {})
-            preference = "同题合读" if len(ids(p["情报编号"])) > 1 else "一条评测"
+            preference = "Benchmark前沿"
             p["栏目"] = preference if preference in options else ""
         suggested = p.get("栏目")
         extra = list(options) if automatic else []
@@ -173,7 +173,7 @@ def draft(db, topic, platform, copy=None):
             raise ValueError("请从已发布稿件衍生新选题")
         if platform != t.get("平台"):
             raise ValueError("平台与已确认方案不符，跨平台请从母稿衍生")
-        selected = columns.load(db, t["栏目"], platform, desk.account_for(platform))
+        selected = columns.load(db, t["栏目"], platform, desk.account_for(platform, t["栏目"]))
         if (
             t.get("栏目指纹") != uid("C", selected["规范"])
             or t.get("栏目版本") != selected["版本"]
@@ -255,7 +255,10 @@ def signature(w, t):
         for k in ("事实依据", "栏目指纹", "栏目版本", "云稿地址", "云稿版本")
         if w.get(k)
     )
-    return uid("V", *[w.get(k) or "" for k in fields], t.get("评测"), t.get("情报编号"))
+    parts = [w.get(k) or "" for k in fields]
+    if w.get("制作模式") == "栏目成稿":
+        parts.extend([w.get("文案"), w.get("栏目"), [f.get("file_token") for f in w.get("插图", [])]])
+    return uid("V", *parts, t.get("评测"), t.get("情报编号"))
 
 
 def content(db, key):
@@ -278,11 +281,16 @@ def approve(db, key):
         raise ValueError("请审核当前版本")
     if db.remote and t.get("制作模式") and not w.get("云稿地址"):
         raise ValueError("请先手动更新飞书文档并填写云稿链接")
+    is_column = w.get("制作模式") == "栏目成稿"
+    if is_column and (not w.get("插图") or not t.get("素材编号") or t.get("栏目") != w.get("栏目")
+                      or t.get("载体平台") != w.get("平台") or w.get("编号") != t.get("当前稿件")):
+        raise ValueError("请核对已审图文与选题会决定")
+    required = ("标题","文案","正文","出处") if is_column else editor.DRAFT_FIELDS
     if not all(
-        str(w.get(k, "")).strip() and "待补" not in w[k] for k in editor.DRAFT_FIELDS
+        str(w.get(k, "")).strip() and "待补" not in w[k] for k in required
     ):
         raise ValueError("待补或缺失内容不能核实")
-    if not editor._valid_draft(
+    if not is_column and not editor._valid_draft(
         {k: w[k] for k in editor.DRAFT_FIELDS}, t["评测"], w["平台"]
     ):
         raise ValueError("请检查三个标题、评测名和五问长度")
@@ -317,7 +325,7 @@ def checked(db, key):
     w, t, sig = content(db, key)
     if (
         t.get("状态") == "弃用"
-        or (t.get("制作模式") and t.get("当前稿件") != key)
+        or ((t.get("制作模式") or w.get("制作模式") == "栏目成稿") and t.get("当前稿件") != key)
         or not t.get("已核实")
         or w.get("状态") != "已核实"
         or sig != w.get("审核指纹")
@@ -384,6 +392,9 @@ def local(value):
 def schedule(db, key, account, at):
     w, t, sig = checked(db, key)
     a = db.require("账号库", account)
+    if (w.get("栏目") in columns.active(db, w["平台"])
+            and account != desk.account_for(w["平台"], w["栏目"])):
+        raise ValueError("账号与栏目不匹配")
     if not a.get("启用") or (
         w["平台"] != a["平台"] and not (account == "mirror" and w["平台"] == "小红书")
     ):
@@ -429,6 +440,7 @@ def published(db, pid, url, at=None):
         链接=url,
         状态="已发布",
     )
+    db.put("作品库", w["编号"], 是否发布=True)
     db.put(
         "选题库", t["编号"], 状态="已发布", 可发存稿=False, 下一步="按观察期回填数据"
     )

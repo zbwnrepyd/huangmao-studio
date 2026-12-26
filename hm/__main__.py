@@ -326,7 +326,7 @@ def execute(a):
         if api and not a.dry_run:
             if layout.NAMES["信源库"] not in api.tables():
                 raise ValueError("信源库不存在，请先初始化")
-            api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}})
+            api.setup({layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1, "信源简介": 1}})
         summary = ingest.sync_sources(db, preview=a.dry_run, enable_only=a.enable_only)
         if a.dry_run:
             print("预览信源切换")

@@ -70,12 +70,14 @@ def test_no_shell_or_implicit_access():
 def test_setup_repeat_and_foreign_project():
     api = API()
     report = workspace.setup(api)
-    assert report["verified"] == 8 and not report["failed"]
+    assert report["verified"] == 23 and not report["failed"]
     assert api.forms == {("01 情报中心", "丢一条灵感")}
     assert {v["view_name"] for v in api.saved.values()} == {
         "今日读报",
         "今晚聊",
-        "写作看板",
+        "全部情报", "今日待处理", "选题素材", "选题会",
+        "AI选型指导", "AI初创图鉴", "Benchmark前沿", "黄毛小剧场",
+        "栏目管理", "信源管理", "预算用量", "查跑分", "待发布", "复盘报告", "24小时回填", "7天回填",
         "待填数据",
         "已发复盘",
         "Agent",
@@ -190,12 +192,12 @@ def test_local_rules_do_not_require_credentials(monkeypatch):
     from hm import register
 
     monkeypatch.setattr(register, "Feishu", lambda: pytest.fail("不应接入飞书"))
-    assert "一条评测" in register.main(["columns"])["黄毛 Benchmark"]
+    assert "黄毛小剧场" in register.main(["columns"])["黄毛 Benchmark"]
     assert (
         register.main(
-            ["rules", "--brand", "黄毛 Benchmark", "--platform", "公众号", "--column", "同题合读"]
+            ["rules", "--brand", "黄毛 Benchmark", "--platform", "公众号", "--column", "Benchmark前沿"]
         )["协作方式"]
-        == "数据型"
+        == "判断型"
     )
 
 

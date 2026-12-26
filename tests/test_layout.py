@@ -10,6 +10,7 @@ class Backend(MemoryRemote):
     def __init__(self):
         super().__init__()
         self.data = self.tables
+        self.data.pop("选题素材")  # 逻辑记录类型，从未独立建表
         del self.tables
         self.ids = {k: str(i) for i, k in enumerate(self.data)}
         self.reads = []
@@ -64,7 +65,7 @@ def test_migrate_repeated():
     layout.migrate(api)
     assert api.writes == n
     assert len(layout.PHYSICAL) == 7
-    assert layout.NAMES["知识库"] not in layout.PHYSICAL
+    assert layout.NAMES["知识库"] in layout.PHYSICAL
     api.reads.clear()
     db = Store(remote=layout.Remote(api))
     assert db.require("工作台", "ledger")["预算账本"] == "keep"
@@ -122,9 +123,9 @@ def test_compact_views():
         for k, v in layout.PHYSICAL[path[1:]].items()
     }
     result = views.setup(api, compact=True)
-    assert result["verified"] == result["created"] == 16
+    assert result["verified"] == result["created"] == 20
     assert views.setup(api, compact=True)["created"] == 0
-    assert len(layout.ARCHIVE) + len(layout.NAMES) == len(SCHEMA)
+    assert len(layout.ARCHIVE) + len(layout.NAMES) + 1 == len(SCHEMA)
 
 
 def test_rename_failure_restores_original_tables():

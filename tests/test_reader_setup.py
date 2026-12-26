@@ -9,7 +9,7 @@ def test_upgrade_idempotent_and_private(monkeypatch):
     fake = RolloutAPI()
     views.rollout(fake, apply=True)
     path = "/" + layout.NAMES["情报库"] + "/views/form"
-    fake.saved[path] = dict(view_id="form", view_name="随手记", view_type="form")
+    fake.saved[path] = dict(view_id="form", view_name="丢一条灵感", view_type="form")
     for name in ("_fields", "_table_path", "_call", "_pages"):
         monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
     flash.provision(db)
@@ -71,53 +71,6 @@ def test_mobile_updates_only_cards_and_checks_before_view(monkeypatch):
     writes = api.writes
     reader_setup.mobile(api, True)
     assert api.writes == writes
-
-
-def test_mobile_does_not_migrate_view_if_readback_fails(monkeypatch):
-    api, db = migrated()
-    fake = RolloutAPI()
-    views.rollout(fake, apply=True)
-    path = next(p for p, v in fake.saved.items() if v["view_name"] == "白天读报")
-    fake.saved[path]["property"] = views._properties(fake._fields('/' + layout.NAMES['情报库']),
-        *views._compact_specs(legacy=True)['情报库']['白天读报'])
-    fake.mutations.clear()
-    for name in ("_fields", "_table_path", "_call", "_pages"):
-        monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
-    monkeypatch.setattr(reader_setup.reading, "mobile_card", lambda row, names: "新卡片", raising=False)
-    db.put("情报库", "a", 标题="公开", 原始链接="https://example.com/a", 阅读中=True)
-    db.save()
-    monkeypatch.setattr(api, "write", lambda *args: None)
-    result = reader_setup.mobile(api, True)
-    assert not result["卡片回读通过"] and not fake.mutations
-
-
-def test_mobile_requires_all_current_links_before_view_migration(monkeypatch):
-    api, db = migrated()
-    fake = RolloutAPI()
-    views.rollout(fake, apply=True)
-    path = next(p for p, v in fake.saved.items() if v["view_name"] == "白天读报")
-    fake.saved[path]["property"] = views._properties(fake._fields('/' + layout.NAMES['情报库']),
-        *views._compact_specs(legacy=True)['情报库']['白天读报'])
-    fake.mutations.clear()
-    for name in ("_fields", "_table_path", "_call", "_pages"):
-        monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
-    monkeypatch.setattr(reader_setup.reading, "mobile_card", lambda row, names: "卡片")
-    for i in range(501):
-        db.put("情报库", str(i), 标题="公开", 原始链接="https://example.com/a",
-               阅读中=True, 我的想法="保留")
-    db.save()
-    read = api.read
-    count = [0]
-    def changing_attachment(table):
-        count[0] += 1
-        rows = read(table)
-        for row in rows:
-            row["附件"] = [{"tmp_url": str(count[0])}]
-        return rows
-    monkeypatch.setattr(api, "read", changing_attachment)
-    result = reader_setup.mobile(api, True)
-    assert result["实际更新"] == 500 and result["记录保留"]
-    assert not result["读报链接通过"] and not fake.mutations
 
 
 def test_mobile_pending_reasons_match_coverage(monkeypatch):

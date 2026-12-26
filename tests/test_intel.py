@@ -101,12 +101,12 @@ def test_news_api_formats_and_provenance():
 
 def test_mobile_filters_and_manual_record():
     api = FakeFeishu()
-    assert views.setup(api)["verified"] == 7
+    assert views.setup(api, specs_override={"情报库": views.daily_specs()["情报库"]})["verified"] == 3
     filters = {
         x["view_name"]: x["property"].get("filter_info") for x in api.saved.values()
     }
-    assert filters["晚上聊"]["conjunction"] == "and"
-    assert [c["operator"] for c in filters["晚上聊"]["conditions"]] == ["is", "isNot"]
+    assert filters["今晚聊"]["conjunction"] == "and"
+    assert [c["operator"] for c in filters["今晚聊"]["conditions"]] == ["is", "isNot"]
     assert set(filters).isdisjoint((*intel.KINDS, "我的投稿"))
     assert filters["全部情报"] is None
     db = Store()

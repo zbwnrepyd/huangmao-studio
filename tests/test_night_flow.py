@@ -83,10 +83,10 @@ def test_missing_benchmark_plan_decide_and_draft():
     topic = work.confirm_topic(db, "i", "这个线索能说明什么？")
     assert db.require("选题库", topic)["评测"] == "待核实"
     db.save()
-    plan = desk.plan(db, topic, "快速", "小红书", "一条评测")
+    plan = desk.plan(db, topic, "快速", "小红书", "黄毛小剧场")
     assert plan["items"][0]["编号"] == "i" and not db.changes
     assert not db.rows("作品库")
-    desk.decide(db, topic, decision("快速", "小红书", "一条评测"))
+    desk.decide(db, topic, decision("快速", "小红书", "黄毛小剧场"))
     draft = draft_copy()
     draft["标题"] = "这个线索说明什么？"
     key = work.draft(db, topic, "小红书", draft)
@@ -120,9 +120,9 @@ def test_compact_roundtrip_day_to_draft():
     assert later.require("情报库", "i")["状态"] == "已提案"
     assert later.require("情报库", "i")["晚上聊"] is True
     assert work.brief(later, topic)["items"][0]["编号"] == "i"
-    assert desk.plan(later, topic, "快速", "小红书", "一条评测")["items"]
+    assert desk.plan(later, topic, "快速", "小红书", "黄毛小剧场")["items"]
     assert not later.changes
-    desk.decide(later, topic, decision("快速", "小红书", "一条评测"))
+    desk.decide(later, topic, decision("快速", "小红书", "黄毛小剧场"))
     draft = draft_copy()
     draft["标题"] = "SWE-bench 条件是否公平？"
     key = work.draft(later, topic, "小红书", draft)

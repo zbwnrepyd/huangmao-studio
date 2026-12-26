@@ -83,7 +83,7 @@ def test_online_command_only_creates_field_when_applying(monkeypatch, preview, c
     monkeypatch.setattr(intake, "config", lambda: [source("new", True)])
     monkeypatch.setattr(sys, "argv", ["hm", "--online", "sync-sources"] + (["--dry-run"] if preview else []))
     cli.main()
-    assert calls == ([] if preview else [{layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1}}])
+    assert calls == ([] if preview else [{layout.NAMES["信源库"]: {"编号": 1, "上次目录": 1, "信源简介": 1}}])
     assert ("预览" if preview else "已按目录切换") in capsys.readouterr().out
 
 
@@ -103,3 +103,37 @@ def test_expand_keeps_extra_subscriptions_and_is_idempotent():
     db.save()
     assert intake.sync_sources(db, enable_only=True)['不变'] == 60
     assert not db.changes
+
+
+def test_intro_sync_fills_missing_and_preserves_manual_values(monkeypatch):
+    catalog = [dict(source("on", True), intro="目录简介"),
+               dict(source("off", False), intro="停用简介"),
+               dict(source("new", True), intro="新增简介")]
+    monkeypatch.setattr(intake, "config", lambda: catalog)
+    db = Store()
+    db.put("信源库", "on", 启用=False, 信源简介="人工修改", 间隔小时=31)
+    db.put("信源库", "off", 启用=True, 信源简介="", 主要价值="保留")
+    db.put("信源库", "extra", 启用=True, 信源简介="自定义")
+    db.save()
+    intake.sync_sources(db, preview=True)
+    assert not db.changes
+    intake.sync_sources(db)
+    assert db.require("信源库", "on")["信源简介"] == "人工修改"
+    assert db.require("信源库", "on")["间隔小时"] == 31
+    assert db.require("信源库", "off")["信源简介"] == "停用简介"
+    assert db.require("信源库", "off")["主要价值"] == "保留"
+    assert db.require("信源库", "new")["信源简介"] == "新增简介"
+    assert db.require("信源库", "extra")["信源简介"] == "自定义"
+    intake.seed_sources(db)
+    assert db.require("信源库", "on")["信源简介"] == "人工修改"
+    assert db.require("信源库", "off")["启用"] is False
+
+
+def test_manual_intro_seed_preserves_existing(monkeypatch):
+    monkeypatch.setattr(intake, "config", lambda: [])
+    db = Store()
+    intake.seed(db)
+    assert db.require("信源库", "manual")["信源简介"] == intake.MANUAL_INTRO
+    db.put("信源库", "manual", 信源简介="人工说明")
+    intake.seed(db)
+    assert db.require("信源库", "manual")["信源简介"] == "人工说明"

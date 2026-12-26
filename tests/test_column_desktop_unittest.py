@@ -13,10 +13,10 @@ class DesktopColumns(unittest.TestCase):
         self.db = Store()
 
     def test_directory_controls_and_modes(self):
-        self.db.put('知识库', 'old', 分类='栏目', 标题='一条评测', 启用=False)
-        self.assertEqual(columns.load_desktop(self.db, '一条评测', '小红书', 'xhs')['协作方式'], '解释型')
-        self.assertEqual(columns.load_desktop(self.db, '同题合读', '公众号', 'wx')['协作方式'], '数据型')
-        self.assertIn('AI公司介绍', columns.active(self.db, '公众号'))
+        self.db.put('知识库', 'old', 分类='栏目', 标题='黄毛小剧场', 启用=False)
+        self.assertEqual(columns.load_desktop(self.db, '黄毛小剧场', '小红书', 'xhs')['协作方式'], '解释型')
+        self.assertEqual(columns.load_desktop(self.db, 'AI选型指导', '公众号', 'mirror')['协作方式'], '判断型')
+        self.assertIn('AI初创图鉴', columns.active(self.db, '公众号'))
         self.assertNotIn('评测拆解', columns.active(self.db, '公众号'))
         self.assertFalse(any(e['旧开关'] for e in columns.migration_diff(self.db)))
         self.assertEqual(len(self.db.changes['知识库']), 1)
@@ -49,10 +49,10 @@ class DesktopColumns(unittest.TestCase):
             for name in ('columns', 'profiles'):
                 shutil.copytree(columns.ROOT / name, root / name)
             with patch.object(columns, 'ROOT', root):
-                snap = columns.load_desktop(self.db, '一条评测', '小红书', 'xhs')
-                (root / 'columns/active/one-review/column.md').rename(root / 'columns/archive/one-review.md')
-                self.assertEqual(columns.resolve_snapshot(snap, '黄毛 Benchmark', '一条评测', '小红书'), snap)
-                self.assertNotIn('一条评测', columns.active(self.db, '小红书'))
+                snap = columns.load_desktop(self.db, '黄毛小剧场', '小红书', 'xhs')
+                (root / 'columns/active/huangmao-theater/column.md').rename(root / 'columns/archive/huangmao-theater.md')
+                self.assertEqual(columns.resolve_snapshot(snap, '黄毛 Benchmark', '黄毛小剧场', '小红书'), snap)
+                self.assertNotIn('黄毛小剧场', columns.active(self.db, '小红书'))
 
     def test_no_remote_column_reads(self):
         class Remote:
@@ -60,7 +60,7 @@ class DesktopColumns(unittest.TestCase):
                 raise AssertionError(name)
         db = Store(remote=Remote())
         self.assertTrue(columns.by_brand(db))
-        self.assertTrue(columns.load_desktop(db, '一条评测', '小红书', 'xhs'))
+        self.assertTrue(columns.load_desktop(db, '黄毛小剧场', '小红书', 'xhs'))
 
     def test_move_controls_availability(self):
         with tempfile.TemporaryDirectory() as tmp:

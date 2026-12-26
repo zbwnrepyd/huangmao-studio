@@ -31,7 +31,7 @@ def run(root=Path("runtime/demo")):
                 题目="表格小测同分，谁更适合核账？",
                 评测="表格小测",
                 情报编号=iid,
-                栏目="一条评测",
+                栏目="黄毛小剧场",
                 H=3,
                 K=3,
                 R=3,
@@ -55,7 +55,7 @@ def run(root=Path("runtime/demo")):
     work.approve(db, wid)
     print("演示卡片", work.export(db, wid, root, demo=True))
     rows = ["发布编号,观察期,阅读,点赞,收藏,涨粉,分享,评论,备注"]
-    for account, metrics in [("xhs", "800,36,28,7,5,2"), ("mirror", "160,5,3,1,6,2")]:
+    for account, metrics in [("xhs", "800,36,28,7,5,2")]:
         pid = work.schedule(db, wid, account, stamp.isoformat())
         work.published(db, pid, url + "/" + account, stamp.isoformat())
         rows.append(f"{pid},7天,{metrics},虚构示例")

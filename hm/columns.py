@@ -1,4 +1,4 @@
-"""栏目启停由本地目录决定，飞书旧开关仅供迁移核对。"""
+"""栏目启停由本地目录决定，飞书仅展示同步结果。"""
 
 import hashlib
 import re
@@ -161,7 +161,7 @@ def load(db, name, platform, account, *, brand=None):
     platform_key = PLATFORMS.get(platform)
     if platform_key is None:
         raise ValueError(f"未知平台 {platform}")
-    expected_platform = "xhs" if account == "mirror" else account
+    expected_platform = "wx" if account == "mirror" else account
     if platform_key != expected_platform:
         raise ValueError(f"账号 {account} 与平台 {platform} 不匹配")
     entry = _enabled(db, platform).get(name)
@@ -169,6 +169,8 @@ def load(db, name, platform, account, *, brand=None):
         raise ValueError(f"栏目「{name}」在 {platform} 未登记或未启用")
     if brand is not None and entry.brand != brand:
         raise ValueError("品牌与栏目不匹配，请先查看已启用栏目")
+    if account != ("xhs" if platform == "小红书" else ("wx" if entry.brand == "AI Startups" else "mirror")):
+        raise ValueError("账号与栏目品牌不匹配")
     result = _desktop_entry(entry, platform, account)
     return {k: v for k, v in result.items() if k not in {"协作方式", "格式版本"}}
 
@@ -198,7 +200,7 @@ def _desktop_entry(entry, platform, account, *, legacy=False):
     platform_key = PLATFORMS.get(platform)
     if account not in {"xhs", "wx", "mirror"} or platform_key is None:
         raise ValueError("未知账号或平台")
-    if platform_key != ("xhs" if account == "mirror" else account):
+    if platform_key != account and not (account == "mirror" and platform_key in {"xhs", "wx"}):
         raise ValueError(f"账号 {account} 与平台 {platform} 不匹配")
     if platform not in entry.platforms:
         raise ValueError("栏目与平台不匹配")
@@ -208,7 +210,7 @@ def _desktop_entry(entry, platform, account, *, legacy=False):
     if not body:
         raise ValueError(f"栏目「{entry.name}」缺少规范正文")
     mode = _mode(body, entry.path)
-    guide = BRANDS[entry.brand] if account != "mirror" else account
+    guide = BRANDS[entry.brand] if account != "mirror" else ("mirror-current" if platform_key == "wx" else "mirror")
     paths = [ROOT / "profiles" / "platforms" / "common.md", ROOT / "profiles" / "platforms" / f"{platform_key}.md",
              ROOT / "profiles" / "brands" / f"{guide}.md"]
     if legacy:
@@ -224,11 +226,15 @@ def _desktop_entry(entry, platform, account, *, legacy=False):
 
 def load_desktop(db, name, platform, account, *, brand=None):
     """查询启用版并从可信本地规则生成桌面创作快照。"""
+    if PLATFORMS.get(platform) != ("wx" if account == "mirror" else account):
+        raise ValueError(f"账号 {account} 与平台 {platform} 不匹配")
     entry = _enabled(db, platform).get(name)
     if entry is None:
         raise ValueError(f"栏目「{name}」在 {platform} 未登记或未启用")
     if brand is not None and entry.brand != brand:
         raise ValueError("品牌与栏目不匹配，请先查看已启用栏目")
+    if account != ("xhs" if platform == "小红书" else ("wx" if entry.brand == "AI Startups" else "mirror")):
+        raise ValueError("账号与栏目品牌不匹配")
     return _desktop_entry(entry, platform, account)
 
 
@@ -246,7 +252,7 @@ def validate_snapshot(snapshot, brand, name, platform):
             or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", snapshot["栏目编号"])
             or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", snapshot["版本"])
             or snapshot["账号"] not in {"xhs", "wx", "mirror"}
-            or PLATFORMS[platform] != ("xhs" if snapshot["账号"] == "mirror" else snapshot["账号"])
+            or (PLATFORMS[platform] != snapshot["账号"] and not (snapshot["账号"] == "mirror" and PLATFORMS[platform] in {"xhs", "wx"}))
             or snapshot["协作方式"] not in _MODES | {""} or not snapshot["规范"].strip()
             or not snapshot["规范路径"].startswith("columns/")
             or ".." in Path(snapshot["规范路径"]).parts):

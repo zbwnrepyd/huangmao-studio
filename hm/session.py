@@ -17,7 +17,7 @@ ROOT = Path("runtime") / "work"
 PLAN = {"情报编号", "作者原问", "已确认", "建议", "待定", "依据", "下一步"}
 HEADING = "# 黄毛 Benchmark · 评测拆解 · 小红书图文\n\n"
 FENCE = chr(96) * 3
-DEFAULTS = {"品牌": "黄毛 Benchmark", "栏目": "一条评测", "形式": "小红书图文"}
+DEFAULTS = {"品牌": "黄毛 Benchmark", "栏目": "黄毛小剧场", "形式": "小红书图文"}
 CN = timezone(timedelta(hours=8))
 RECAP_FIELDS = {"选题缘由", "上次决定", "本次变化", "回来先看"}
 REVIEW_FIELDS = {"位置", "原因", "影响范围", "阻止交付"}
