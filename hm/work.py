@@ -530,24 +530,29 @@ def board(db, day):
     lines = [day]
     for brand in ("黄毛 Benchmark", "AI Startups"):
         lines.append(brand + "  " + ("、".join(active.get(brand, {})) or "暂无已启用栏目"))
+    def label(row, field):
+        text = str(row.get(field) or "未命名")
+        return "请在飞书查看保密记录" if editor.PRIVATE.search(text) else text
+
     for table, field, status in [
+        ("选题库", "题目", "选题会"),
         ("选题库", "题目", "待处理"),
         ("作品库", "标题", "待审核"),
     ]:
         rows = [r for r in db.rows(table) if r.get("状态") == status]
         lines.append(f"{status} {len(rows)} 项")
         for r in rows[-5:]:
-            lines.append(f"  {r['编号']}  {r.get(field, '')}")
+            lines.append("  " + label(r, field))
     from .operations import due
     snapshots = {}
     for row in db.rows("运营快照"):
         snapshots.setdefault(row.get("发布编号"), {})[row.get("观察期")] = row
     for p in db.rows("发布记录"):
         if p.get("状态") == "待发布":
-            lines.append(f"待发 {p.get('计划时间')}  {p.get('账号')}  {p['编号']}")
+            lines.append(f"待发 {p.get('计划时间')}  {p.get('账号')}  {label(p, '稿件标题')}")
         if p.get("状态") == "已发布" and p.get("实际时间"):
             for period, fields in due(p, snapshots.get(p["编号"], {}), local(now())).items():
-                lines.append(f"待回填 {period}  {p['编号']}  缺{'、'.join(fields)}")
+                lines.append(f"待回填 {period}  {label(p, '稿件标题')}  缺{'、'.join(fields)}")
     for r in db.rows("信源库"):
         if "失败" in r.get("运行结果", ""):
             lines.append("检查信源 " + r["名称"])
