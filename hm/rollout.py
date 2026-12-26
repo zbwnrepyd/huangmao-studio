@@ -54,17 +54,24 @@ def main():
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--migrate-v17", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--split", action="store_true", help="创作三表核验，指定 --apply 才迁移")
+    parser.add_argument("--align-operations", action="store_true", help="仅调整五个已核对的运营视图显示列")
     args = parser.parse_args()
+    if args.align_operations and args.split:
+        parser.error("运营核对与拆表需分别运行")
     if args.migrate_v17:
         parser.error("旧版迁移已退役")
-    if args.split and os.getenv("GITHUB_EVENT_NAME") and (
+    if (args.split or args.align_operations) and os.getenv("GITHUB_EVENT_NAME") and (
             os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.getenv("GITHUB_REF") != "refs/heads/main"):
         parser.error("线上迁移仅接受主分支手动任务")
     try:
         if args.split:
             from .migration_v18 import launch
             return launch(Feishu(), args.apply)
-        report = run(Feishu(), args.apply)
+        api = Feishu()
+        if args.align_operations:
+            from .operations_views import sync
+            print("运营列核对", sync(api, apply=args.apply), flush=True)
+        report = run(api, args.apply and not args.align_operations)
     except Exception as exc:
         import traceback
         print(type(exc).__name__, views._api_error(exc) if isinstance(exc, views.FeishuError) else "",

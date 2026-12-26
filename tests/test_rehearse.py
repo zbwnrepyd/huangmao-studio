@@ -73,3 +73,20 @@ def test_changed_row_is_not_deleted(tmp_path, monkeypatch):
         rehearse.run(api, NAMES)
     assert not api.deleted
     assert next(iter(api.data[NAMES['选题库']].values()))['人工备注'] == '保留'
+
+
+def test_recover_only_exact_interrupted_sample(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    api = Staging()
+    isolated = rehearse._Isolated(api, NAMES)
+    db = rehearse.Store(remote=layout.Remote(isolated))
+    rehearse._sample(db, 'rehearsal-' + 'e'*24)
+    row = api.data[NAMES['选题素材']]['4']
+    row['H'] = '3.0'
+    row['人工备注'] = '另有内容'
+    with pytest.raises(ValueError, match='不匹配'):
+        rehearse.recover(api, NAMES)
+    assert not api.deleted
+    del row['人工备注']
+    rehearse.recover(api, NAMES)
+    assert len(api.deleted) == 5 and not any(api.read(name) for name in NAMES.values())

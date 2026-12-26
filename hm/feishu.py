@@ -194,6 +194,13 @@ class Feishu:
                     continue
                 if fields.get(name, {}).get("type") == 1 and isinstance(value, list):
                     value = "".join(part.get("text", "") for part in value)
+                if name in {"H", "K", "R"} and fields.get(name, {}).get("type") == 2 and isinstance(value, str):
+                    try:
+                        number = float(value)
+                        if number.is_integer() and 1 <= number <= 3:
+                            value = int(number)
+                    except ValueError:
+                        pass
                 row[name] = value
             row["_rid"] = record["record_id"]
             rows.append(row)

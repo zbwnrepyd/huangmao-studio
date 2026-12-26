@@ -176,8 +176,10 @@ def launch(api, apply=False):
         if check["failed"] or check["conflicts"]:
             print([d["message"] for d in check["details"] if d["status"] != "verified"])
             raise ValueError("暂存视图异常")
+        from .rehearse import recover, run
+        if any(name in tables for name in staged.values()):
+            recover(api, staged)
         if not any(_existing(api, name) for name in staged.values()):
-            from .rehearse import run
             run(api, staged)
             print("独立栏目合成样例全流程回读通过，演练行已清理", flush=True)
         for k in GROUPS:
