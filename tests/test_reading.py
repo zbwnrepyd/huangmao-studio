@@ -243,3 +243,14 @@ def test_coverage_requires_visible_complete_independent_pair():
     assert report["有效"] == 1 and report["阅读中总数"] == 3
     assert sum(report["待补原因"].values()) == 2
     assert reading.summary_coverage(db) == (1, 3)
+
+
+def test_repair_never_upgrades_unapproved_summary_or_copies_long_original():
+    db = Store()
+    raw = "研究表明需要测试多种不同条件。" * 20 + "结论仅适用于小样本。"
+    db.put("情报库", "native", **article(标题="中文原题", 摘要=raw, 阅读中=True))
+    db.put("情报库", "human", **article(标题="中文原题", 中文摘要="用户自行编辑的内容。", 阅读中=True))
+    reading.repair(db)
+    summary = db.require("情报库", "native")["中文摘要"]
+    assert len(summary) <= 180 and summary.endswith("结论仅适用于小样本。")
+    assert not db.require("情报库", "human").get("摘要状态")

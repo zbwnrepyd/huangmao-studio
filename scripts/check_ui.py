@@ -141,8 +141,8 @@ def check_mobile_navigation_and_lightbox():
         page.keyboard.press("ArrowRight")
         assert page.locator("#counter").inner_text() == "2 / 2"
         page.goto("http://example.test/reader")
-        page.wait_for_selector("[data-story]")
-        page.locator("[data-story]").first.click()
+        page.wait_for_selector("button[data-story]")
+        page.locator("button[data-story]").first.click()
         assert page.url.endswith("#story/a")
         page.go_back()
         assert not page.locator("body").evaluate('(e)=>e.classList.contains("mobile-reading")')
@@ -151,25 +151,25 @@ def check_mobile_navigation_and_lightbox():
         page.locator("#next-story").click()
         assert page.url.endswith("#story/b")
         page.locator("#back-to-list").click()
-        page.wait_for_selector("[data-story]")
-        page.locator("[data-story=a]").click()
+        page.wait_for_selector("button[data-story]")
+        page.locator("button[data-story=a]").click()
         assert page.locator("#note-input").input_value() == "没有保存的笔记"
         page.locator("#toggle-irrelevant").click()
-        page.wait_for_selector("[data-story=b]")
+        page.wait_for_selector("button[data-story=b]")
         assert "#story/" not in page.url
         page.locator("#toast-undo").click()
-        page.wait_for_selector("[data-story=a]")
+        page.wait_for_selector("button[data-story=a]")
         page.goto("http://example.test/reader#story/%FF")
-        page.wait_for_selector("[data-story]")
+        page.wait_for_selector("button[data-story]")
         assert "#story/" not in page.url
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.goto("http://example.test/reader#discussion")
-        assert page.locator("[data-story]").count() == 0
+        assert page.locator("button[data-story]").count() == 0
         page.locator("#notes-view").click()
         page.locator("#search-toggle").click()
         page.locator("#search-input").fill("原笔记")
-        assert page.locator("[data-story]").count() == 1
-        page.locator("[data-story]").first.click()
+        assert page.locator("button[data-story]").count() == 1
+        page.locator("button[data-story]").first.click()
         page.go_back()
         assert page.locator("#search-input").input_value() == "原笔记"
         assert page.url.endswith("#notes")

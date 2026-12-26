@@ -34,6 +34,21 @@ def _spacing(text):
                    for part in re.split(r"(https?://\S+)", str(text or "")))
 
 
+def _native_summary(raw):
+    """保留首两句和限制条件。长文不能原样写入摘要或截断关键条件。"""
+    if not digest.chinese(raw) or len(re.findall(r"[一-龥]", raw)) < len(re.findall(r"[A-Za-z]", raw)):
+        return ""
+    if len(raw) <= 180:
+        return raw
+    parts = [p.strip() for p in re.split(r"(?<=[。！？])", raw) if p.strip()]
+    if not parts or any(not re.search(r"[。！？]$", p) for p in parts):
+        return ""
+    selected = parts[:2] + [p for p in parts[2:] if re.search(
+        r"局限|限制|不能|不可|不代表|不等于|尚未|未能|待核实|受.{0,20}影响|仅|条件|比较前", p)]
+    excerpt = "".join(selected)
+    return excerpt if len(excerpt) <= 180 else ""
+
+
 def content(row):
     """选择当前记录自己的中文内容，不从同题的其他文章借用。"""
     title = str(row.get("中文标题") or "").strip()
@@ -47,17 +62,18 @@ def content(row):
             title = structured.get("中文标题") or str(row.get("标题") or "").strip()
         if not summary:
             raw = str(row.get("摘要") or "").strip()
-            summary = structured.get("中文摘要") or (raw if len(re.findall(r"[\u4e00-\u9fff]", raw)) >= len(re.findall(r"[A-Za-z]", raw)) else "")
+            summary = structured.get("中文摘要") or _native_summary(raw)
     return title, summary
 
 
 def _summary(row):
     title, summary = content(row)
+    raw = str(row.get("摘要") or "").strip()
+    if len(raw) > 180 and digest.chinese(raw) and summary == _native_summary(raw):
+        return summary + "更多内容及条件请查看原文。" if summary else "摘要较长，请查看原文及完整条件。"
     if digest.ready(title, summary):
-        raw = str(row.get("摘要") or "")
         caution = digest.caution(raw) if summary != raw and not row.get("跑分编号") else ""
         return "\n".join(filter(None, (summary, caution)))
-    raw = str(row.get("摘要") or "").strip()
     if not raw:
         return digest.caution(raw)
     sentences = list(digest.sentences(" ".join(raw.split())))
@@ -358,7 +374,9 @@ def _reusable_fields(row):
         values["中文标题"] = title
     if not row.get("中文摘要"):
         values["中文摘要"] = summary
-    if values and not row.get("摘要状态"):
+    # 补单个字段不能把未经确认的手写内容变成可公开的编译稿。
+    if "中文标题" in values and "中文摘要" in values and (
+            not row.get("摘要状态") or _reading_note(row) or row.get("摘要状态") == "待补中文摘要"):
         values["摘要状态"] = "本地编译，待核实"
     return values
 
@@ -376,7 +394,7 @@ def repair(db):
             continue
         display_row = {**row, **values}
         card = mobile_card(display_row, names)
-        if card and card != row.get("手机速读"):
+        if card and not str(row.get("手机速读") or "").startswith(_card(display_row, names)):
             values["手机速读"] = card
         if values:
             db.put("情报库", row["编号"], **values)

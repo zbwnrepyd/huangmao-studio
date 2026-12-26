@@ -48,7 +48,7 @@ def test_translation_only_latest_event_representative(monkeypatch):
     assert translation.candidates(db) == []
 
 
-def test_chinese_prior_round_suppresses_new_translation(monkeypatch):
+def test_old_translation_does_not_hide_new_representative(monkeypatch):
     monkeypatch.setattr(intake, 'now', lambda: '2026-12-19T20:00:00+08:00')
     db = Store()
     base = {'采集方式': '自动', '事件编号': 'same', '标题': 'Public benchmark study',
@@ -92,6 +92,11 @@ def test_community_status_does_not_repeat_caution(monkeypatch):
 
 def test_long_chinese_summary_preserves_sentences_and_conditions():
     long_unpunctuated = '这是公开内容' * 500
-    assert reading._summary({'摘要': long_unpunctuated}) == '待译 · 请查看原文。'
+    assert reading._summary({'摘要': long_unpunctuated}) == '摘要较长，请查看原文及完整条件。'
     text = '研究团队发布了模型评测结果。' + '这是背景内容。' * 30 + '结果仅适用于公开测试。'
-    assert reading._summary({'标题': '研究团队公布结果', '摘要': text}) == text
+    summary = reading._summary({'摘要': text})
+    assert '结果仅适用于公开测试。' in summary
+    assert '更多内容及条件请查看原文。' in summary
+    assert len(summary) < 220
+    too_many_limits = '这是主要结果。' + '结果仅适用于特定条件。' * 50
+    assert reading._summary({'摘要': too_many_limits}) == '摘要较长，请查看原文及完整条件。'
