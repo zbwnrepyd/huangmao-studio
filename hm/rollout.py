@@ -59,12 +59,41 @@ def v14_push():
     return message.startswith("[studio-setup] [activate-v14] ")
 
 
+
+def inventory(api):
+    from . import intake
+    from collections import Counter
+    tables = api.tables()
+    known = set("白天读报 今日读报 晚上聊 今晚聊 随手记 丢一条灵感 接着看 今日待处理 选题会 选题素材 稿件历史 继续创作 存稿库 栏目看板 写作看板 信源管理 栏目管理 全部情报 表格".split())
+    print("独立接着看", "接着看" in tables)
+    for key in ("情报库","选题库","信源库","知识库","公司生死簿"):
+        name = layout.NAMES[key]
+        if name not in tables:
+            print(key, "不存在")
+            continue
+        path = api._table_path(name)
+        rows = api.read(name)
+        seen = list(api._pages(path + "/views"))
+        print(key,len(rows),len(seen),[(v["view_name"],v["view_type"]) for v in seen if v["view_name"] in known])
+        if key == "信源库":
+            print("目录外",len({r.get("编号") for r in rows} - {s["id"] for s in intake.config()} - {"manual"}))
+        if key == "知识库":
+            ids = {e.key for e in columns._catalog()}
+            print("栏目",sum(r.get("分类")=="栏目" for r in rows),"已知",sum(r.get("编号") in ids for r in rows))
+        if key == "情报库":
+            print("接着看及学习",sum(bool(r.get("接着看")) for r in rows),sum(bool(r.get("学习内容")) for r in rows))
+        if key == "选题库":
+            print("稿件",sum(r.get("记录类型")=="稿件" for r in rows))
+    return 0
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--activate-v14", action="store_true", help="和 --apply 一起使用，明确切换首批三个栏目与学习入口")
     args = parser.parse_args()
     try:
+        if os.getenv("GITHUB_EVENT_NAME") == "push" and not v14_push():
+            return inventory(Feishu())
         if args.apply and (args.activate_v14 or v14_push()):
             from .activate_v14 import launch
             return launch(Feishu())
