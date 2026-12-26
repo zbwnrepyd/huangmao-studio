@@ -10,7 +10,7 @@ from .site import validate_public_url
 REGISTRY = Path(__file__).resolve().parents[1] / 'web' / 'directory.json'
 KINDS = ('models', 'products')
 REQUIRED = {'id', 'kind', 'name', 'category', 'publisher', 'summary', 'subjects',
-            'method', 'meaning', 'limits', 'url', 'added', 'checked'}
+            'method', 'meaning', 'takeaway', 'limits', 'url', 'added', 'checked'}
 OPTIONAL = {'updated', 'change', 'evidence'}
 
 
@@ -36,6 +36,10 @@ def validate(items):
                     or value.strip() != value or not value.isprintable()
                     or re.search(r'飞书|私密|我的想法|内部资料|保密|(?:rec|tbl|fld|vew)[A-Za-z0-9]{10,}', value)):
                 raise ValueError(f'请核对公开榜单字段 {field}')
+        if (len(row['takeaway']) > 80 or any(not re.search(r'[\u4e00-\u9fff]', row[k])
+                for k in ('summary', 'meaning', 'takeaway', 'change') if row[k])
+                or len({row['summary'], row['meaning'], row['takeaway']}) != 3):
+            raise ValueError('简介、用途和结论须用不同的中文短句，更新摘要须为中文')
         key = row['id']
         link = row['url'].rstrip('/')
         if (not re.fullmatch(r'[a-z][a-z0-9-]{1,62}', key) or key in ids
@@ -44,9 +48,9 @@ def validate(items):
         ids.add(key)
         urls.add(link)
         _link(row['url'])
-        if len({bool(row[k]) for k in OPTIONAL}) > 1:
-            raise ValueError(f'{key} 更新须同时提供日期、具体变化及公开依据')
-        if row['updated']:
+        if bool(row['change']) != bool(row['evidence']) or (row['updated'] and not row['change']):
+            raise ValueError(f'{key} 更新须有具体内容及公开依据')
+        if row['evidence']:
             _link(row['evidence'])
         for field in ('added', 'checked', 'updated'):
             stamp = row[field]
@@ -67,4 +71,4 @@ def boards(kind):
 if __name__ == '__main__':
     for kind in KINDS:
         rows = boards(kind)
-        print(kind, len(rows), '有更新依据', sum(bool(row['updated']) for row in rows))
+        print(kind, len(rows), '有更新依据', sum(bool(row['evidence']) for row in rows), '有明确日期', sum(bool(row['updated']) for row in rows))

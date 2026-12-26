@@ -6,11 +6,11 @@ header>p { max-width:900px; margin:auto; padding:17px 22px 0; font-size:11px; co
 nav { max-width:900px; margin:auto; display:flex; gap:28px; padding:13px 22px 0; white-space:nowrap}
 nav a { padding-bottom:10px; text-decoration:none; font-size:14px; color:#64786e}
 nav a[aria-current] { border-bottom:2px solid #315c41; color:#164b39; font-weight:700}
-main { max-width:900px; margin:auto; padding:45px 22px 90px}
+main { max-width:900px; margin:auto; padding:30px 22px 90px}
 .eyebrow { color:#536b5e; font-size:12px; letter-spacing:.09em}
 h1 { font-size:38px; line-height:1.2; margin:12px 0}
 .intro p { color:#52695b; margin:8px 0}
-.toolbar { display:flex; gap:10px; margin:30px 0 14px; flex-wrap:wrap}
+.toolbar { display:flex; gap:10px; margin:20px 0 14px; flex-wrap:wrap}
 input,select { font:inherit; color:#29483a; background:#fff; border:1px solid #d9e3da; border-radius:8px; padding:10px 12px; min-height:44px}
 input { flex:1; min-width:180px}
 select { min-width:130px}
@@ -18,7 +18,7 @@ select { min-width:130px}
 .list { background:#fff; border:1px solid #e3ebe5; border-radius:13px; overflow:hidden}
 .board { display:flex; gap:24px; justify-content:space-between; padding:22px 24px; border-bottom:1px solid #edf2ee}
 .board:last-child { border:0}
-.board-main { min-width:0}
+.board-main { min-width:0; flex:1 }
 .board-title { display:flex; align-items:center; gap:9px; flex-wrap:wrap}
 h2 { font-size:18px; line-height:1.35; margin:0}
 h2 a { text-decoration:none}
@@ -46,7 +46,7 @@ h3 { margin:0 0 8px; font-size:14px}
 .js.detail-open .directory { display:none}
 .js.detail-open .detail.active { display:block}
 [hidden] { display:none!important}
-@media(max-width:600px) { main { padding:35px 20px 70px}
+@media(max-width:600px) { main { padding:22px 18px 70px}
 h1 { font-size:32px}
 .toolbar input { flex-basis:100%}
 .toolbar select { flex:1; min-width:0}
@@ -54,4 +54,17 @@ h1 { font-size:32px}
 .actions { margin-top:15px; justify-content:flex-start}
 .detail-body { display:block}
 .detail-head h2 { font-size:27px}
+}
+
+.board-facts { margin:12px 0; display:grid; gap:9px; font-size:14px; color:#526b5d }
+.board-facts div { display:grid; grid-template-columns:4.5em minmax(0,1fr); gap:8px }
+.board-facts dt { font-weight:700; color:#315744 }
+.board-facts dd { margin:0; white-space:pre-wrap }
+.board-facts a { color:#236348 }
+.board-facts .takeaway dd { color:#183c32; font-weight:600 }
+.update-ref { display:inline-block; font-size:12px; color:#536b5e }
+@media(max-width:600px) {
+  .board-facts div { grid-template-columns:4em minmax(0,1fr); gap:8px }
+  .intro p { font-size:14px }
+  .actions { border-top:1px solid #edf2ee; padding-top:12px; justify-content:space-between }
 }

@@ -144,5 +144,47 @@
     "标题": "生命科学看图评测增加 50 道保留题，前四名只差 2 个百分点",
     "正文": "VIALS-AA v2 共 211 道题，每道题连续三次答对才计分。发布时 Gemini 4 Neon 得分 71%，GPT-6.3 Astra 得分 70%，另两款模型同为 69%。这一版允许调用工具，和禁用工具的榜单比较时要留意测试条件。",
     "原文出处": "https://artificialanalysis.ai/articles/vials-aa-v2"
+  },
+  "https://simonwillison.net/2026/Dec/25/pelican-brass-band/": {
+    "信源编号": "simon-willison",
+    "标题": "Simon Willison 用 Claude 制作鹈鹕乐队圣诞动画",
+    "正文": "Simon Willison 称，他让 Claude Opus 5.6 制作了一段动画，鹈鹕铜管乐队为海豹演奏圣诞歌曲，场景后方的礼物盒里还藏着一只鹈鹕。原文只介绍了作品，没有说明制作过程或评测结果。",
+    "原文出处": "https://simonwillison.net/2026/Dec/25/pelican-brass-band/"
+  },
+  "https://artificialanalysis.ai/articles/deeprsi-v1-1": {
+    "信源编号": "aa-articles",
+    "标题": "DeepRSI 给智能体 48 小时改进机器学习代码",
+    "正文": "Artificial Analysis 与 Hillclimb 合作发布 DeepRSI v1.1。智能体在 13 个真实研究任务中改进现有代码，最终用未向智能体公开的测试评分。发布时 Claude Opus 5.6 在 13 题中有 7 题得分最高。该结果只反映这组保留任务和测试条件，文中成本也不包括 GPU 时间。",
+    "原文出处": "https://artificialanalysis.ai/articles/deeprsi-v1-1"
+  },
+  "https://arxiv.org/abs/2612.41332": {
+    "信源编号": "papers",
+    "标题": "130 项设计工单测试 AI 能否完成专业制图",
+    "正文": "论文作者提出 CADFlow，用 130 项任务测试智能体在专业设计软件中的完整工作流程。作者报告，在测试的 12 个模型中，最强方案得分为 71.93 分（满分 100 分）。多数方案低于 50 分。",
+    "原文出处": "https://arxiv.org/abs/2612.41332"
+  },
+  "https://arxiv.org/abs/2612.41441": {
+    "信源编号": "papers",
+    "标题": "视频生成评测发现，镜头走错路线也可能拿高分",
+    "正文": "论文作者提出 RetakeBench，测试视频模型改变观察角度时能否遵循镜头轨迹、保留运动物体。作者报告，在 83 个案例和 7 个模型的测试中，一些常用指标会给轨迹错误或物体变形的视频较高评价。",
+    "原文出处": "https://arxiv.org/abs/2612.41441"
+  },
+  "https://arxiv.org/abs/2612.40964": {
+    "信源编号": "papers",
+    "标题": "用模拟视频训练机器人，五项实机任务平均成功率从 18% 升至 66%",
+    "正文": "论文作者提出结合视频生成与三维引导的模拟环境，并用模拟数据训练机器人。作者报告，在三项桌面任务和两项移动任务中，真实机器人平均成功率从基线方案的 18% 升至 66%。",
+    "原文出处": "https://arxiv.org/abs/2612.40964"
+  },
+  "https://community.openai.com/t/high-user-engagement-does-not-always-mean-user-satisfaction-the-hidden-cost-of-losing-established-ai-assistants/1448054": {
+    "信源编号": "openai-developer",
+    "标题": "近 300 次对话背后，一位用户在反复重建同一个助手",
+    "正文": "一位 ChatGPT 用户称，长对话达到上限后，即使把项目资料和规则转入新对话，也很难复现原助手发现矛盾、主动追问的工作方式。用户将 132 个对话标记为不适合该项目。这是个人经历，不能据此推断整体满意度。",
+    "原文出处": "https://community.openai.com/t/high-user-engagement-does-not-always-mean-user-satisfaction-the-hidden-cost-of-losing-established-ai-assistants/1448054"
+  },
+  "https://community.openai.com/t/stuck-tier-1-support-loop-confirmed-account-usage-reset-error-case-24174237/1448033": {
+    "信源编号": "openai-developer",
+    "标题": "Plus 用户反馈旧对话显示限额，新对话仍能使用",
+    "正文": "一位用户在 OpenAI 开发者社区反馈，在手机端使用 Instant 模式时，已有对话显示多日后才恢复额度，另开对话却可以正常发消息。该帖只涉及一个账户，尚无独立复现或官方故障公告佐证。",
+    "原文出处": "https://community.openai.com/t/stuck-tier-1-support-loop-confirmed-account-usage-reset-error-case-24174237/1448033"
   }
 }

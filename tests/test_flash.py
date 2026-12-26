@@ -250,7 +250,9 @@ def test_unknown_cost_or_bad_evidence_never_retried(setup, problem, capsys):
     rows = fresh(db)
     flash.run(db, rows)
     flash.run(db, rows)
-    assert send.call_count == 1 and "0.025" in ledger(db)["今日安排"]
+    state = json.loads(ledger(db)["预算账本"].split(" ", 1)[1])
+    expected = 2800 if problem in ("quote", "new_number", "length") else flash.SLOT
+    assert send.call_count == 1 and state["daily"] == state["monthly"] == expected
     assert not db.require("情报库", "0").get("中文摘要")
     if problem in ("model", "usage"):
         flash.run(db, fresh(db, 1, 1))
@@ -266,7 +268,7 @@ def test_bad_result_does_not_block_next(setup):
     flash.run(db, fresh(db, 2))
     assert send.call_count == 2
     state = flash._read(ledger(db), date(2026, 12, 18))
-    assert state["daily"] == flash.SLOT + 2800
+    assert state["daily"] == state["monthly"] == 2 * 2800
 
 
 def test_service_failure_breaks_circuit(setup):
@@ -337,7 +339,8 @@ def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
     prompt = request["messages"][0]["content"]
     for instruction in ("建议约20字", "单看就知道发生了什么", "X与Y如何", "1至2句",
                         "不重复标题", "需要的背景", "跟谁比、测的是哪一步", "数字保留适用范围",
-                        "自然中文", "必要术语", "证据不足不补造", "栏目名、节日名", "不写“为何重要”"):
+                        "自然中文", "必要术语", "证据不足不补造", "栏目名、节日名", "不写“为何重要”",
+                        "数字必须出现在所选摘录中", "不重复摘录合计字符数"):
         assert instruction in prompt
     assert len(raw) <= flash.MAX_BYTES
     long_body, long_article = flash.payload(article(摘要=" ".join(sentences)))

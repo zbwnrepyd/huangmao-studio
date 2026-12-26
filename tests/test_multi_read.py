@@ -54,9 +54,12 @@ def test_chinese_prior_round_suppresses_new_translation(monkeypatch):
     base = {'采集方式': '自动', '事件编号': 'same', '标题': 'Public benchmark study',
             '摘要': 'Researchers evaluated several models on a public benchmark dataset.',
             '信源编号': 'metr-blog', '发布时间': '2026-12-18T12:00:00+08:00'}
-    db.put('情报库', 'old', **base, 原始链接='https://metr.org/old', 采集时间='2026-12-18T12:00:00+08:00', 中文摘要='研究人员评测多个模型。')
+    db.put('情报库', 'old', **base, 原始链接='https://metr.org/old', 采集时间='2026-12-18T12:00:00+08:00',
+           中文摘要='研究人员评测多个模型。', 摘要状态='机器摘录，待核实')
     db.put('情报库', 'new', **base, 原始链接='https://metr.org/new', 采集时间='2026-12-18T13:00:00+08:00')
     db._translation_collected = [{**db.get('情报库', 'new'), '_old': False}]
+    assert [item['编号'] for item in translation.candidates(db)] == ['new']
+    db.put('情报库', 'old', 中文标题='多款模型接受公开测试', 摘要状态='机器摘录，待核实')
     assert translation.candidates(db) == []
 
 
