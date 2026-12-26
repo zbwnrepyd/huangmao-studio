@@ -1,14 +1,12 @@
 name: 桌面创作接入核验
 on:
-  push:
-    branches: [main]
-    paths: ['hm/rollout.py']
   workflow_dispatch:
     inputs:
-      apply:
-        description: 仅补缺失的桌面入口，栏目由仓库管理
-        type: boolean
-        default: false
+      operation:
+        description: 默认只读。迁移会撤旧视图和空公司表，日常栏目拔插用 columns
+        type: choice
+        options: [audit, setup, column-preview, columns, migrate-v17]
+        default: audit
 permissions:
   contents: read
 concurrency:
@@ -16,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[studio-setup]'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -27,15 +25,19 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - name: 核对正式表与只读开工，仅输出汇总
+      - name: 核对正式表，仅输出汇总
         env:
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_APP_TOKEN: ${{ secrets.FEISHU_APP_TOKEN }}
-          APPLY: ${{ github.event_name == 'push' || inputs.apply }}
+          HM_TABLE_IDS: ${{ secrets.HM_TABLE_IDS }}
+          OPERATION: ${{ inputs.operation }}
         run: |
-          if [ "$APPLY" = true ]; then
-            python -m hm.rollout --apply
-          else
-            python -m hm.rollout
-          fi
+          case "$OPERATION" in
+            audit) python -m hm.rollout ;;
+            setup) python -m hm.rollout --apply ;;
+            column-preview) python -m hm.column_switch ;;
+            columns) python -m hm.column_switch --apply ;;
+            migrate-v17) python -m hm.rollout --migrate-v17 --apply ;;
+            *) exit 2 ;;
+          esac

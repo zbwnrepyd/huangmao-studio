@@ -146,7 +146,7 @@ def _active_specs():
     return daily_specs()
 
 def setup(api, compact=False, *, specs_override=None, names=None) -> dict:
-    """创建缺少的视图，仅迁移完全匹配旧默认值的视图，返回可写入 Actions 日志的结果。"""
+    """创建缺少的视图，已有同名视图只回读、不修改，返回可写入 Actions 日志的结果。"""
     totals = Counter(created=0, verified=0, conflicts=0, failed=0)
     details = []
 
@@ -267,5 +267,10 @@ def rollout(api, apply=False, *, reader_only=False, mobile_only=False, evening_o
     return {**totals, "各视图": statuses}
 
 def simplify(api, apply=False):
-    """旧版自动删除入口已停用。"""
-    return {"可删除": 0, "已删除": 0, "缺失": 0, "保留": 0, "失败": 0, "入口齐全": True, "各视图": {}}
+    """只核对现役入口，旧版自动删除功能已退役。"""
+    from .layout import NAMES
+    expected = {"今日读报": "grid", "今晚聊": "grid", "全部情报": "grid", "丢一条灵感": "form"}
+    current = list(api._pages(api._table_path(NAMES["情报库"]) + "/views"))
+    missing = sum(sum(v.get("view_name") == n and v.get("view_type") == k for v in current) != 1
+                  for n, k in expected.items())
+    return {"缺失": missing, "失败": 0, "入口齐全": not missing}

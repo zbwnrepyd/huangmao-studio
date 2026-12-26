@@ -1,17 +1,11 @@
-"""按明确授权交接一条情报的学习摘要；默认只预览。"""
+"""只读查阅指定情报的反馈。"""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
-from . import editor, layout, views
+from . import editor, layout
 from .feishu import Feishu
 from .store import Store
-
-
-def fingerprint(row):
-    raw = json.dumps([str(row.get("学习内容") or ""), row.get("接着看") is True], ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def _fresh(db, key):
@@ -42,45 +36,17 @@ def learning_fields(api, apply=False):
     return {"状态": "已停用", "缺少": []}
 
 
-def handoff(db, key, content, *, apply=False, expected=None):
-    raise ValueError("学习交接功能已停用，已有学习内容保留")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("id", nargs="?")
-    parser.add_argument("--file", type=Path, help="经授权的学习摘要 UTF-8 文件")
-    parser.add_argument("--online", action="store_true", help="明确使用飞书")
-    parser.add_argument("--local", type=Path, help="本地数据库路径")
-    parser.add_argument("--apply", action="store_true", help="明确授权写入")
-    parser.add_argument("--expected", help="预览所得旧值指纹")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--feedback", action="store_true", help="只读指定记录的手机反馈")
-    mode.add_argument("--fields", action="store_true", help="预览或补建两个学习字段")
-    mode.add_argument("--view", action="store_true", help="预览或配置接着看视图")
+    parser.add_argument("id")
+    parser.add_argument("--feedback", action="store_true", required=True)
+    scope = parser.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--online", action="store_true")
+    scope.add_argument("--local", type=Path)
     args = parser.parse_args()
-    try:
-        if args.view or args.fields:
-            if not args.online or args.local or args.id or args.file or args.expected:
-                raise ValueError("视图或字段操作需单独指定 --online")
-            result = {"状态": "已停用"}
-        else:
-            if not args.id or not (args.feedback or args.file) or args.online == bool(args.local):
-                raise ValueError("需指定编号、摘要文件，以及 --online 或 --local")
-            db = Store(remote=layout.Remote(Feishu())) if args.online else Store(path=args.local)
-            if args.feedback:
-                if args.file or args.apply or args.expected:
-                    raise ValueError("反馈只读，不接受写入参数")
-                result = feedback(db, args.id)
-            else:
-                result = handoff(db, args.id, args.file.read_text(encoding="utf-8"), apply=args.apply, expected=args.expected)
-        print(json.dumps(result, ensure_ascii=False))
-        return 0
-    except Exception as exc:
-        # 不输出服务端异常、文件内容或私密记录。
-        print(json.dumps({"状态": "未完成", "错误": str(exc) if type(exc) is ValueError else type(exc).__name__}, ensure_ascii=False))
-        return 1
+    db = Store(remote=layout.Remote(Feishu())) if args.online else Store(path=args.local)
+    print(json.dumps(feedback(db, args.id), ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

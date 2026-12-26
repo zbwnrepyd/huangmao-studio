@@ -98,7 +98,7 @@ def sync(api, apply=False):
         view = api._call("GET", url)["view"]
         sample = specs[next(iter(active))]
         prop = views.desired_properties("选题库", e.name, fields, sample)
-        if not views._matches(view, e.name, prop):
+        if not views._strict_matches(view, e.name, prop):
             raise ValueError("已停栏目视图被改动，保留并停止")
         retire[url] = (e.name, prop)
     result = {"活动栏目": len(active), "新增视图": len(active)-len(existing),
@@ -137,11 +137,15 @@ def sync(api, apply=False):
         if not _desired(entry, existing[name]).items() <= after[entry.key].items():
             raise ValueError("栏目登记回读不符")
     for url, (name, prop) in retire.items():
-        if not views._matches(api._call("GET", url)["view"], name, prop):
+        if not views._strict_matches(api._call("GET", url)["view"], name, prop):
             raise ValueError("停用前视图发生变化")
         api._call("DELETE", url)
     if obsolete:
         api.write(TABLE, [{"_rid": r["_rid"], "启用": False} for r in obsolete])
+    live_views = {v["view_id"]: v["view_name"] for v in api._pages(base)}
+    if (any(live_views.get(vid) != name for name, vid in existing.items())
+            or any(base + "/" + quote(vid, safe="") in retire for vid in live_views)):
+        raise ValueError("成稿视图增删回读不符")
     enabled = {k for k,r in _rows(api, known).items() if r.get("启用")}
     if enabled != {e.key for e in active.values()}:
         raise ValueError("启用栏目回读不符")
@@ -153,4 +157,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(sync(Feishu(), args.apply), ensure_ascii=False))
+    try:
+        print(json.dumps(sync(Feishu(), args.apply), ensure_ascii=False))
+    except Exception as exc:
+        # 飞书接口错误可能包含物理标识或日志编号，公开任务不输出原文。
+        raise SystemExit("栏目同步未完成 " + type(exc).__name__) from None

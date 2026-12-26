@@ -9,7 +9,7 @@ def test_upgrade_idempotent_and_private(monkeypatch):
     fake = RolloutAPI()
     views.rollout(fake, apply=True)
     path = "/" + layout.NAMES["情报库"] + "/views/form"
-    fake.saved[path] = dict(view_id="form", view_name="随手记", view_type="form")
+    fake.saved[path] = dict(view_id="form", view_name="丢一条灵感", view_type="form")
     for name in ("_fields", "_table_path", "_call", "_pages"):
         monkeypatch.setattr(api, name, getattr(fake, name), raising=False)
     flash.provision(db)

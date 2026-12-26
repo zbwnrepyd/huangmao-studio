@@ -74,6 +74,11 @@ def launch(api):
     intel = layout.NAMES["情报库"]
     topics = layout.NAMES["选题库"]
     before = {t: {r["_rid"] for r in api.read(t)} for t in (intel, topics)}
+    if any(r.get("接着看") for r in api.read(intel)):
+        raise ValueError("接着看已有内容，未执行迁移")
+    if not any(v["view_name"] == "丢一条灵感" and v["view_type"] == "form"
+               for v in api._pages(api._table_path(intel) + "/views")):
+        raise ValueError("未找到新版表单")
     print("核对业务字段", flush=True)
     api.setup({layout.NAMES[t]: layout.FIELDS[t] for t in ("选题库", "信源库", "知识库")})
     _sources(api)

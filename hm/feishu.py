@@ -330,3 +330,29 @@ class Feishu:
             raise FeishuError(
                 f"已创建飞书文档 {document_id}，后续步骤失败。{exc}"
             ) from None
+
+    def upload_illustration(self, content):
+        """将主编已审插图上传到当前多维表格，不开放外链。"""
+        import secrets
+        from urllib.parse import unquote
+        boundary = secrets.token_hex(16)
+        ext = "png" if content.startswith(b"\x89PNG") else "webp" if content.startswith(b"RIFF") else "jpeg"
+        filename = "illustration." + ext
+        parts = []
+        for key, value in {"file_name":filename, "size":len(content), "parent_type":"bitable_image",
+                           "parent_node":unquote(self._tables_path.split("/")[-2])}.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+        parts.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: image/{ext}\r\n\r\n'.encode(),
+                      content, f"\r\n--{boundary}--\r\n".encode()])
+        if time.monotonic() >= self._expires:
+            self.tables()
+        headers = {"Authorization": "Bearer " + self._token, "Content-Type":"multipart/form-data; boundary=" + boundary}
+        req = Request(self._api + "/drive/v1/medias/upload_all", data=b"".join(parts), headers=headers, method="POST")
+        try:
+            with urlopen(req, timeout=60) as response:
+                result = json.load(response)
+            if result["code"] == 0 and result["data"]["file_token"]:
+                return result["data"]["file_token"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        raise FeishuError("插图上传未成功，请核对多维表格素材权限")
