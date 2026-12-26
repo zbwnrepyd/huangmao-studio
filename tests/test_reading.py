@@ -247,7 +247,7 @@ def test_coverage_requires_visible_complete_independent_pair():
 
 def test_repair_never_upgrades_unapproved_summary_or_copies_long_original():
     db = Store()
-    raw = "研究表明需要测试多种不同条件。" * 20 + "结论仅适用于小样本。"
+    raw = "研究人员正在测试多个模型的输出。" * 20 + "结论仅适用于小样本。"
     db.put("情报库", "native", **article(标题="中文原题", 摘要=raw, 阅读中=True))
     db.put("情报库", "human", **article(标题="中文原题", 中文摘要="用户自行编辑的内容。", 阅读中=True))
     reading.repair(db)
