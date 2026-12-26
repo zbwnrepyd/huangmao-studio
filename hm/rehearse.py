@@ -9,6 +9,7 @@ from PIL import Image
 
 from . import layout, pitch
 from .store import Store
+from .feishu import MediaUploadError
 
 _KEYS = ("选题库", "选题素材", "作品库")
 
@@ -201,7 +202,7 @@ def run(api, names):
         runtime.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="rehearse-", dir=runtime) as folder:
             image = Path(folder) / "test.png"
-            Image.new("RGB", (1, 1), "white").save(image)
+            Image.new("RGB", (320, 240), "white").save(image)
             work = step("final", 选题编号=key, 标题="演练成稿", 文案="演练文案", 正文="演" * 260,
                         出处="演练来源", 插图=[str(image)], 插图位置=[250], 主编审定图文=True)
         saved = db.require("作品库", work)
@@ -209,6 +210,9 @@ def run(api, names):
             raise ValueError("成稿核验失败")
         isolated.cleanup()
         return {"状态": "通过", "测试记录": 6}
+    except MediaUploadError:
+        isolated.cleanup()
+        raise
     except Exception as exc:
         import traceback
         from .views import _api_error, FeishuError

@@ -356,3 +356,19 @@ def test_setup_accepts_url_field():
         api = Feishu()
     with patch.object(api, '_call', side_effect=[{'items': []}, {'table_id': 'tbl'}]), patch('hm.feishu.time.sleep'):
         api.setup({'表': {'编号': 1, '阅读链接': 15}})
+
+
+def test_media_upload_only_discloses_code():
+    from hm.feishu import MediaUploadError
+    import pytest
+    with patch.dict(os.environ, ENV, clear=True):
+        api = Feishu()
+        api._expires = float("inf")
+        with patch("hm.feishu.urlopen", return_value=io.BytesIO(b'{"code":0,"data":{"file_token":"ok"}}')) as request:
+            assert api.upload_illustration(b"test") == "ok"
+            payload = request.call_args.args[0].data
+            assert b'bitable_file' in payload and b'base' in payload
+        with patch("hm.feishu.urlopen", side_effect=HTTPError("",403,"",{},io.BytesIO(b'{"code":99991672,"msg":"private"}'))):
+            with pytest.raises(MediaUploadError, match="99991672") as caught:
+                api.upload_illustration(b"test")
+            assert "private" not in str(caught.value)

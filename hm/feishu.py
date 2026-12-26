@@ -13,6 +13,10 @@ class FeishuError(RuntimeError):
     """飞书配置、接口或数据结构错误。"""
 
 
+class MediaUploadError(FeishuError):
+    """未得到可引用的附件令牌。"""
+
+
 class Feishu:
     _api = "https://open.feishu.cn/open-apis"
     _batch_size = 100
@@ -348,8 +352,8 @@ class Feishu:
         ext = "png" if content.startswith(b"\x89PNG") else "webp" if content.startswith(b"RIFF") else "jpeg"
         filename = "illustration." + ext
         parts = []
-        for key, value in {"file_name":filename, "size":len(content), "parent_type":"bitable_image",
-                           "parent_node":unquote(self._tables_path.split("/")[-2])}.items():
+        for key, value in {"file_name":filename, "parent_type":"bitable_file",
+                           "parent_node":unquote(self._tables_path.split("/")[-2]), "size":len(content)}.items():
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
         parts.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: image/{ext}\r\n\r\n'.encode(),
                       content, f"\r\n--{boundary}--\r\n".encode()])
@@ -360,8 +364,18 @@ class Feishu:
         try:
             with urlopen(req, timeout=60) as response:
                 result = json.load(response)
-            if result["code"] == 0 and result["data"]["file_token"]:
-                return result["data"]["file_token"]
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-        raise FeishuError("插图上传未成功，请核对多维表格素材权限")
+        except HTTPError as exc:
+            with exc:
+                try:
+                    code = json.load(exc).get("code")
+                except (ValueError, AttributeError):
+                    code = None
+            raise MediaUploadError(f"素材上传 HTTP {exc.code} 业务码 {code if type(code) is int else 0}") from None
+        except (OSError, ValueError):
+            raise MediaUploadError("素材上传响应异常") from None
+        code = result.get("code") if isinstance(result, dict) else None
+        if code == 0 and isinstance(result.get("data"), dict):
+            token = result["data"].get("file_token")
+            if isinstance(token, str) and token:
+                return token
+        raise MediaUploadError(f"素材上传失败 业务码 {code if type(code) is int else 0}")

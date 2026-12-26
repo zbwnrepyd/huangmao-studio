@@ -24,6 +24,21 @@ def _property(view):
     return prop
 
 
+def _same(view, before, desired, *, repaired=False):
+    # 飞书返回隐藏字段的顺序不稳定，筛选条件还会附带服务端标识。
+    if view.get("view_id") != before["view_id"]:
+        return False
+    expected = dict(desired)
+    if not repaired:
+        expected["hidden_fields"] = before["property"]["hidden_fields"]
+    if not views._matches(view, before["view_name"], expected):
+        return False
+    def custom(v):
+        return {k: value for k,value in _property(v).items()
+                if k not in {"hidden_fields", "filter_info"} and value not in (None, [], {})}
+    return custom(view) == custom(before)
+
+
 def sync(api, apply=False):
     """预检全部五个视图；仅接受已知差异并原样保留其他设置。"""
     path = api._table_path(layout.NAMES["发布记录"])
@@ -67,23 +82,18 @@ def sync(api, apply=False):
     if not apply:
         return {"待修复": sum(changed for _, _, _, changed in prepared), "已一致": sum(not changed for _, _, _, changed in prepared), "已修复": 0}
     # 再次核对全部视图，防止预检期间发生更改。
-    for url, before, _, _ in prepared:
-        if api._call("GET", url)["view"] != before:
+    for url, before, desired, _ in prepared:
+        if not _same(api._call("GET", url)["view"], before, desired):
             raise ValueError("预检期间视图发生变化")
     repaired = 0
     for url, before, desired, changed in prepared:
         if not changed:
             continue
-        if api._call("GET", url)["view"] != before:
+        if not _same(api._call("GET", url)["view"], before, desired):
             raise ValueError("修复前视图发生变化")
         api._call("PATCH", url, {"property": {"hidden_fields": desired["hidden_fields"]}})
         after = api._call("GET", url)["view"]
-        prop = _property(after)
-        original_other = {k: v for k, v in before["property"].items() if k != "hidden_fields"}
-        actual_other = {k: v for k, v in prop.items() if k != "hidden_fields"}
-        if ({k: v for k, v in after.items() if k != "property"} !=
-                {k: v for k, v in before.items() if k != "property"}
-                or set(prop["hidden_fields"]) != set(desired["hidden_fields"]) or actual_other != original_other):
+        if not _same(after, before, desired, repaired=True):
             raise ValueError("运营视图回读不符")
         repaired += 1
     return {"待修复": 0, "已一致": len(prepared) - repaired, "已修复": repaired}

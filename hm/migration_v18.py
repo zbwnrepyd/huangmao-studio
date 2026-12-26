@@ -141,6 +141,7 @@ def _cutover(api, staged, ids):
 
 
 def launch(api, apply=False):
+    upload_failed = False
     tables = api.tables()
     print("运营视图差异（只读）", operations_diff(api), flush=True)
     if OLD in tables:
@@ -180,8 +181,16 @@ def launch(api, apply=False):
         if any(name in tables for name in staged.values()):
             recover(api, staged)
         if not any(_existing(api, name) for name in staged.values()):
-            run(api, staged)
-            print("独立栏目合成样例全流程回读通过，演练行已清理", flush=True)
+            from .feishu import MediaUploadError
+            try:
+                run(api, staged)
+                print("独立栏目合成样例全流程回读通过，演练行已清理", flush=True)
+            except MediaUploadError as exc:
+                # 上传能力和迁移数据分别验收。旧表有附件时不允许降级。
+                print("飞书附件上传未通过", views._api_error(exc), flush=True)
+                if any(row.get("插图") for row in data["作品库"].values()):
+                    raise
+                upload_failed = True
         for k in GROUPS:
             _copy(api, staged[k], data[k])
         if {r["_rid"]: _clean(r) for r in api.read(OLD)} != before:
@@ -216,7 +225,7 @@ def launch(api, apply=False):
             print("旧表仍在等待核验")
             return 1
         _retire(api, current)
-    return 0
+    return int(upload_failed)
 
 
 def _retire(api, current):
