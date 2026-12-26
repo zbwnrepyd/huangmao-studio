@@ -112,6 +112,8 @@ class Feishu:
             keys["catalog"] = TABLE
             try:
                 bindings = json.loads(configured)
+                if isinstance(bindings, dict):
+                    bindings.pop("companies", None)  # 兼容已移除的历史绑定
                 if (not isinstance(bindings, dict) or not bindings.keys() <= keys.keys()
                         or any(not isinstance(v, str) or not v for v in bindings.values())
                         or len(set(bindings.values())) != len(bindings)):
@@ -207,7 +209,7 @@ class Feishu:
                 for name, value in row.items()
                 if not name.startswith("_")
                 and fields.get(name, {}).get("type") != 17
-                and (name not in {"信源分类", "主要价值", "评测类型", "经典案例"} or name in fields)
+                and (name not in {"信源分类", "主要价值", "信源简介", "评测类型", "经典案例"} or name in fields)
                 and (name != "阅读链接" or fields.get(name, {}).get("type") == 15)
             }
             if not values:

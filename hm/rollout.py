@@ -16,7 +16,6 @@ def run(api, apply=False):
     db = Store(remote=layout.Remote(api))
     intel = db.rows("情报库")
     sources = db.rows("信源库")
-    platforms = columns.by_brand(db).get("黄毛 Benchmark", {}).get("一条评测", [])
     active = [e for e in columns._catalog() if e.default]
     reading = [r for r in intel if r.get("阅读中") is True]
     def valid_summary(row):
@@ -33,7 +32,7 @@ def run(api, apply=False):
         "启用源": sum(r.get("启用") is True for r in sources),
         "栏目": len(active),
         "启用数": len(active),
-        "一条评测已启用": bool(platforms),
+        "栏目已启用": bool(active),
         "中文摘要覆盖": {"有效": sum(valid_summary(r) for r in reading), "阅读中总数": len(reading)},
         "开工只读成功": today_ok,
         "视图回读": views.rollout(api, apply=apply),
@@ -59,52 +58,31 @@ def v14_push():
     return message.startswith("[studio-setup] [activate-v14] ")
 
 
-
-def inventory(api):
-    from . import intake
-    from collections import Counter
-    tables = api.tables()
-    known = set("白天读报 今日读报 晚上聊 今晚聊 随手记 丢一条灵感 接着看 今日待处理 选题会 选题素材 稿件历史 继续创作 存稿库 栏目看板 写作看板 信源管理 栏目管理 全部情报 表格".split())
-    print("独立接着看", "接着看" in tables)
-    for key in ("情报库","选题库","信源库","知识库","公司生死簿"):
-        name = layout.NAMES[key]
-        if name not in tables:
-            print(key, "不存在")
-            continue
-        path = api._table_path(name)
-        rows = api.read(name)
-        seen = list(api._pages(path + "/views"))
-        print(key,len(rows),len(seen),[(v["view_name"],v["view_type"]) for v in seen if v["view_name"] in known])
-        if key == "信源库":
-            print("目录外",len({r.get("编号") for r in rows} - {s["id"] for s in intake.config()} - {"manual"}))
-        if key == "知识库":
-            ids = {e.key for e in columns._catalog()}
-            print("栏目",sum(r.get("分类")=="栏目" for r in rows),"已知",sum(r.get("编号") in ids for r in rows))
-        if key == "情报库":
-            print("接着看及学习",sum(bool(r.get("接着看")) for r in rows),sum(bool(r.get("学习内容")) for r in rows))
-        if key == "选题库":
-            print("稿件",sum(r.get("记录类型")=="稿件" for r in rows))
-    return 0
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--activate-v14", action="store_true", help="和 --apply 一起使用，明确切换首批三个栏目与学习入口")
     args = parser.parse_args()
     try:
-        if os.getenv("GITHUB_EVENT_NAME") == "push" and not v14_push():
-            return inventory(Feishu())
+        if (args.apply and os.getenv("GITHUB_EVENT_NAME") == "push"
+                and os.getenv("GITHUB_REF") == "refs/heads/main"
+                and json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["head_commit"]["message"].startswith("[studio-setup] [workspace-v17] ")):
+            from .migration_v17 import launch
+            return launch(Feishu())
         if args.apply and (args.activate_v14 or v14_push()):
             from .activate_v14 import launch
             return launch(Feishu())
         report = run(Feishu(), args.apply)
-    except Exception:
+    except Exception as exc:
+        import traceback
+        print(type(exc).__name__, views._api_error(exc) if isinstance(exc, views.FeishuError) else "",
+              [(Path(f.filename).name, f.lineno) for f in traceback.extract_tb(exc.__traceback__)[-4:]])
         # 异常可能包含敏感记录、表标识或凭证，不输出原文。
         print("上线检查失败，请检查飞书权限和配置。", file=sys.stderr)
         return 1
     print(json.dumps(report, ensure_ascii=False))
     status = report["视图回读"]
-    return int(not report["开工只读成功"] or not report["一条评测已启用"] or any(status[k] for k in ("missing", "conflicts", "failed", "表单异常")))
+    return int(not report["开工只读成功"] or not report["栏目已启用"] or any(status[k] for k in ("missing", "conflicts", "failed", "表单异常")))
 
 
 if __name__ == "__main__":

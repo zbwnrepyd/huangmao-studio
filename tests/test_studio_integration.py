@@ -115,10 +115,10 @@ def test_glossary_actual_template_and_delivery_controls(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     db = Store()
     columns.seed(db)
-    active = columns.load_desktop(db, "一条评测", "小红书", "xhs")
+    active = columns.load_desktop(db, "黄毛小剧场", "小红书", "xhs")
     monkeypatch.setattr(register, "main", lambda argv: active)
     start = {**session.DEFAULTS, "情报编号": "test", "作者原问": "低困惑度代表回答可信吗？",
-             "栏目": "一条评测", "规则快照": active, "本篇要求": "科普新闻，保留一个算例"}
+             "栏目": "黄毛小剧场", "规则快照": active, "本篇要求": "科普新闻，保留一个算例"}
     saved = session.change("start-online", start)
     key = saved["本地编号"]
 

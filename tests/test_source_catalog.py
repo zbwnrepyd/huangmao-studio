@@ -80,3 +80,9 @@ def test_curated_sources_and_simon_evals_configuration():
     for key in (*expected, "simon-evals"):
         assert rows[key]["first_hours"] == 24
         assert rows[key]["read_articles"] is False
+
+
+def test_every_source_has_a_substantive_intro():
+    for row in sources():
+        assert 50 <= len(row["intro"]) <= 70, row["id"]
+        assert row["intro"].strip() == row["intro"]

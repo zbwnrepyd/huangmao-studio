@@ -85,7 +85,7 @@ def propose(db, pitches=None):
         angle = p.pop("黄毛切入角度", "")
         if automatic:
             options = columns.by_brand(db).get("黄毛 Benchmark", {})
-            preference = "同题合读" if len(ids(p["情报编号"])) > 1 else "一条评测"
+            preference = "Benchmark前沿"
             p["栏目"] = preference if preference in options else ""
         suggested = p.get("栏目")
         extra = list(options) if automatic else []
@@ -173,7 +173,7 @@ def draft(db, topic, platform, copy=None):
             raise ValueError("请从已发布稿件衍生新选题")
         if platform != t.get("平台"):
             raise ValueError("平台与已确认方案不符，跨平台请从母稿衍生")
-        selected = columns.load(db, t["栏目"], platform, desk.account_for(platform))
+        selected = columns.load(db, t["栏目"], platform, desk.account_for(platform, t["栏目"]))
         if (
             t.get("栏目指纹") != uid("C", selected["规范"])
             or t.get("栏目版本") != selected["版本"]
@@ -384,6 +384,9 @@ def local(value):
 def schedule(db, key, account, at):
     w, t, sig = checked(db, key)
     a = db.require("账号库", account)
+    if (w.get("栏目") in columns.active(db, w["平台"])
+            and account != desk.account_for(w["平台"], w["栏目"])):
+        raise ValueError("账号与栏目不匹配")
     if not a.get("启用") or (
         w["平台"] != a["平台"] and not (account == "mirror" and w["平台"] == "小红书")
     ):
@@ -429,6 +432,7 @@ def published(db, pid, url, at=None):
         链接=url,
         状态="已发布",
     )
+    db.put("作品库", w["编号"], 是否发布=True)
     db.put(
         "选题库", t["编号"], 状态="已发布", 可发存稿=False, 下一步="按观察期回填数据"
     )

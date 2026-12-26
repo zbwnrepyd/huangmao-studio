@@ -103,13 +103,13 @@ def test_skip_symlink_and_incomplete_plan(tmp_path, monkeypatch):
 
 def test_article_identity_preview_and_revision(tmp_path):
     default = run(tmp_path, "save", payload=PLAN)
-    article_plan = {**PLAN, "品牌": "AI Startups", "形式": "公众号长文"}
+    article_plan = {**PLAN, "品牌": "AI Startups", "栏目": "AI初创图鉴", "形式": "公众号长文"}
     article = run(tmp_path, "save", payload=article_plan)
     other_column = run(tmp_path, "save", payload={**article_plan, "栏目": "观察"})
     assert len({default["本地编号"], article["本地编号"], other_column["本地编号"]}) == 3
     key = article["本地编号"]
     assert {k: run(tmp_path, "resume", key)[k] for k in ("品牌", "栏目", "形式")} == {
-        "品牌": "AI Startups", "栏目": "一条评测", "形式": "公众号长文"}
+        "品牌": "AI Startups", "栏目": "AI初创图鉴", "形式": "公众号长文"}
     assert all(all(k in item for k in ("品牌", "栏目", "形式")) for item in run(tmp_path, "list"))
     draft = {"标题": "标题<script>alert(1)</script>", "章节": [
         {"title": "一", "body": "第一节"}, {"title": "二", "body": "第二节"},

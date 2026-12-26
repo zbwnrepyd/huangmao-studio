@@ -59,82 +59,25 @@ class FakeFeishu:
         return {}
 
 
-def test_setup_creates_and_verifies_seven_views_then_is_read_only():
+def test_daily_specs_filters_and_deprecated_views():
+    from hm import columns, layout
+    specs = views.daily_specs()
+    assert {'今日读报', '今晚聊', '全部情报'} == set(specs['情报库'])
+    assert not {'写作看板', '栏目看板', '存稿库', '稿件历史', '继续创作'} & set(specs['选题库'])
+    assert '公司生死簿' not in specs
+    for table, name in [('情报库', '今晚聊'), ('选题库', '选题会'), ('知识库', '栏目管理')]:
+        fields = {k: {'field_id': k, 'type': v} for k, v in layout.FIELDS[table].items()}
+        assert len(views.desired_properties(table, name, fields, specs[table][name])['filter_info']['conditions']) == 2
+    for column in columns._catalog():
+        if column.default:
+            fields = {k: {'field_id': k, 'type': v} for k, v in layout.FIELDS['选题库'].items()}
+            filters = views.desired_properties('选题库', column.name, fields, specs['选题库'][column.name])['filter_info']['conditions']
+            assert [(x['field_id'], x['operator']) for x in filters] == [('记录类型', 'is'), ('栏目', 'is'), ('状态', 'isNot')]
+
+
+def test_deprecated_learning_does_not_create():
+    from hm import learning, activate_v14
     api = FakeFeishu()
-    report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (7, 7, 0)
-    properties = {view["view_name"]: view["property"] for view in api.saved.values()}
-    assert (
-        properties["今日待处理"]["filter_info"]["conditions"][0]["value"]
-        == '["待处理"]'
-    )
-    assert properties["存稿库"]["filter_info"]["conditions"][0]["value"] == "[true]"
-    assert properties["栏目管理"]["filter_info"]["conditions"][0]["value"] == '["栏目"]'
-    assert set(properties["栏目看板"]["hidden_fields"]) == {"scoreH", "stock"}
-    assert {view["view_type"] for view in api.saved.values()} == {"grid"}
-
-    api.mutations.clear()
-    report = views.setup(api)
-    assert (report["created"], report["verified"], report["conflicts"]) == (0, 7, 0)
-    assert api.mutations == []
-
-
-def test_same_name_user_views_are_preserved():
-    api = FakeFeishu()
-    api.saved["/选题库/views/user"] = {
-        "view_id": "user",
-        "view_name": "今日待处理",
-        "view_type": "kanban",
-    }
-    original = deepcopy(api.saved["/选题库/views/user"])
-    report = views.setup(api)
-    assert (report["created"], report["verified"], report["conflicts"]) == (6, 6, 1)
-    assert api.saved["/选题库/views/user"] == original
-    assert all(path != "/选题库/views/user" for _, path, _ in api.mutations)
-
-
-def test_failed_patch_is_sanitized_and_later_views_are_verified():
-    api = FakeFeishu()
-    api.fail_patch = True
-    report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (7, 6, 1)
-    assert "业务码 1254018" in str(report)
-    assert "secret-" not in str(report)
-
-    api.mutations.clear()
-    report = views.setup(api)
-    assert report["conflicts"] == 1
-    assert api.mutations == []
-
-
-def test_successful_patch_without_persisted_settings_is_reported():
-    api = FakeFeishu()
-    api.ignore_patch = True
-    report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (7, 6, 1)
-    assert "新视图回读设置有差异" in str(report)
-
-
-def test_missing_filter_field_skips_creation():
-    api = FakeFeishu()
-    fields = api._fields("")
-    del fields["可发存稿"]
-    api._fields = lambda path: fields
-    report = views.setup(api)
-    assert (report["created"], report["verified"], report["failed"]) == (6, 6, 1)
-    assert "缺少筛选字段「可发存稿」" in str(report)
-
-
-def test_migrate_only_unchanged_legacy_views(monkeypatch):
-    api = FakeFeishu()
-    views.setup(api)
-    custom = api.saved["/选题库/views/2"]["property"]
-    custom["hidden_fields"].append("custom")
-    old = api._fields
-    monkeypatch.setattr(
-        api, "_fields", lambda p: {**old(p), "总分": {"field_id": "total", "type": 2}}
-    )
-    result = views.setup(api)
-    assert result["verified"] == 6 and result["conflicts"] == 1
-    assert "total" in api.saved["/选题库/views/1"]["property"]["hidden_fields"]
-    assert "total" not in api.saved["/选题库/views/2"]["property"]["hidden_fields"]
+    assert learning.learning_fields(api, apply=True)['状态'] == '已停用'
+    assert activate_v14.launch(api) == 1
+    assert not api.mutations

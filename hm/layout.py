@@ -15,15 +15,15 @@ NAMES = {
     "选题库": "02 创作中心",
     "发布记录": "03 运营中心",
     "跑分档案": "04 研究档案 · 跑分",
-    "公司生死簿": "04 研究档案 · 公司",
     "知识库": "90 设置 · 栏目",
     "信源库": "90 系统 · 信源",
     "工作台": "90 系统 · 预算",
 }
-ARCHIVE = {t: "99 封存 · " + t for t in SCHEMA if t not in NAMES}
+ARCHIVE = {t: "99 封存 · " + t for t in SCHEMA if t not in NAMES and t != "选题素材"}
 FIELDS = {k: SCHEMA[k].copy() for k in NAMES}
 FIELDS["情报库"].update(附件=17, 原文摘要=1, 阅读链接=15)
 # 每个稿件版本独立成行，避免多轮改稿挤占单个文本字段或覆盖旧稿。
+FIELDS["选题库"].update(SCHEMA["选题素材"])
 FIELDS["选题库"].update(SCHEMA["作品库"], 记录类型=1)
 FIELDS["发布记录"].update(SCHEMA["复盘"], 记录类型=1)
 for period in PERIODS:
@@ -31,11 +31,11 @@ for period in PERIODS:
         FIELDS["发布记录"][period + metric] = SCHEMA["运营快照"][metric]
 FIELDS["发布记录"].update(POST_FIELDS)
 FIELDS["选题库"].update(TOPIC_FIELDS)
-# 保留历史名称供只读核对，不为新工作室创建栏目表。
-ACTIVE = {k: v for k, v in NAMES.items() if k != "知识库"}
+# 栏目表仅投影仓库配置，写入由栏目拔插命令单独管理。
+ACTIVE = NAMES.copy()
 PHYSICAL = {v: FIELDS[k] for k, v in ACTIVE.items()}
-TYPES = {"选题库": "选题", "作品库": "稿件", "发布记录": "发布", "复盘": "复盘"}
-PARENT = {"作品库": "选题库", "运营快照": "发布记录", "复盘": "发布记录"}
+TYPES = {"选题素材": "素材", "选题库": "选题", "作品库": "稿件", "发布记录": "发布", "复盘": "复盘"}
+PARENT = {"选题素材": "选题库", "作品库": "选题库", "运营快照": "发布记录", "复盘": "发布记录"}
 
 
 def accounts():
@@ -155,7 +155,7 @@ class Remote:
 
     def write(self, name, rows):
         table = PARENT.get(name, name)
-        if table not in ACTIVE:
+        if table not in ACTIVE or table == "知识库":
             raise ValueError("已封存表禁止写入")
         if name == "情报库":
             rows = [self._project(r) for r in rows]
@@ -182,6 +182,9 @@ class Remote:
             rows = list(updates.values())
         elif name in TYPES:
             rows = [{**r, "记录类型": TYPES[name]} for r in rows]
+            for row in rows:
+                if name in ("作品库", "选题库") and row.get("平台"):
+                    row.setdefault("载体平台", row["平台"])
         self.cache.pop(table, None)
         self.api.write(NAMES[table], rows)
 

@@ -85,9 +85,9 @@ def test_demo_and_drift(tmp_path):
     demo.run(tmp_path)
     db = Store(tmp_path / "演示数据.json")
     assert len(list(tmp_path.rglob("*.png"))) == 6
-    assert len(db.rows("发布记录")) == 2
-    assert len(db.rows("运营快照")) == 2
-    assert "| 一条评测 | 1 | 1 | 35.00 |" in db.rows("复盘")[0]["报告"]
+    assert len(db.rows("发布记录")) == 1
+    assert len(db.rows("运营快照")) == 1
+    assert "| 黄毛小剧场 | 1 | 1 | 35.00 |" in db.rows("复盘")[0]["报告"]
     key = db.rows("作品库")[0]["编号"]
     work.checked(db, key)
     db.put("作品库", key, 正文="修改后")

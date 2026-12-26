@@ -90,7 +90,7 @@ def draft(db, local_id, version, topic_id):
                 if proof["栏目指纹"] != uid("C", selected["规范"]):
                     raise ValueError("历史规则指纹不符")
             except ValueError:
-                selected = columns.load(db, column, platform, desk.account_for(platform), brand=brand)
+                selected = columns.load(db, column, platform, desk.account_for(platform, column), brand=brand)
                 if (proof["栏目版本"] != selected["版本"]
                         or proof["栏目指纹"] != uid("C", selected["规范"])):
                     raise ValueError("旧稿栏目版本或指纹无法证明原规范，请人工核对")
@@ -126,7 +126,7 @@ def main(argv=None):
     if args.action == "columns":
         return available(None)
     if args.action == "rules":
-        return columns.load_desktop(None, args.column, args.platform, desk.account_for(args.platform), brand=args.brand)
+        return columns.load_desktop(None, args.column, args.platform, desk.account_for(args.platform, args.column), brand=args.brand)
     # 密钥只经环境变量交给当前进程，不输出或写入文件。
     from scripts.desktop_credentials import credentials
     os.environ.update(credentials(os.environ))

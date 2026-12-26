@@ -1,6 +1,7 @@
 [
   {
     "id": "swe-verified",
+    "intro": "SWE-bench 组织方发布的 Verified 榜单，汇总模型处理真实软件问题的成绩及提交信息，可回查任务范围和运行配置。",
     "source_class": "专业评测机构",
     "purpose": "核对修复真实代码问题的解决率和运行配置。",
     "name": "SWE-bench Verified 官方榜单",
@@ -15,6 +16,7 @@
   },
   {
     "id": "metr-horizon",
+    "intro": "METR 发布的历史任务时间跨度数据，按人类专家完成时间和模型成功率观察能力变化，适合核对研究的原始口径。",
     "source_class": "专业评测机构",
     "purpose": "按专家任务耗时对照模型成功率，供历史查证。",
     "name": "METR 时间跨度历史跑分",
@@ -29,6 +31,7 @@
   },
   {
     "id": "metr-blog",
+    "intro": "METR 的研究动态，报道模型完成长任务的能力和软件开发生产力实验，提供实验方法、结果及局限的原始说明。",
     "source_class": "专业评测机构",
     "purpose": "查长任务成功率、程序员生产力实验和研究局限。",
     "name": "METR 研究动态",
@@ -43,6 +46,7 @@
   },
   {
     "id": "deepmind-blog",
+    "intro": "Google DeepMind 的官方博客，发布模型、科学研究和产品进展，可追溯研究团队对方法、实验及能力的原始描述。",
     "source_class": "厂商与研究机构",
     "purpose": "查研究方法、实验条件和发布方自报结果。",
     "name": "Google DeepMind 博客",
@@ -57,6 +61,7 @@
   },
   {
     "id": "simon-willison",
+    "intro": "开发者 Simon Willison 的个人博客，记录大模型工具试用、代码实例和技术观察，常附提示词及可回查的实践材料。",
     "source_class": "独立个人",
     "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
     "name": "Simon Willison 独立观点",
@@ -71,6 +76,7 @@
   },
   {
     "id": "latent-main",
+    "intro": "Latent Space 的播客订阅，访谈人工智能领域的研究者与开发者，提供模型研发和应用实践的一手访谈线索。",
     "source_class": "社区与发现平台",
     "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
     "name": "Latent Space 播客",
@@ -86,6 +92,7 @@
   },
   {
     "id": "latent-blog",
+    "intro": "Latent Space 的文章订阅，整理人工智能开发者访谈与技术讨论，可追踪模型、工具及应用生态中的参与者观点。",
     "source_class": "社区与发现平台",
     "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
     "name": "Latent Space 文章",
@@ -101,6 +108,7 @@
   },
   {
     "id": "epochfeed",
+    "intro": "Epoch AI 的研究订阅，关注人工智能发展趋势、训练算力和模型评测，为理解模型能力变化提供数据与研究方法。",
     "source_class": "专业评测机构",
     "purpose": "按需查模型训练、算力和评测趋势研究。",
     "name": "Epoch AI",
@@ -116,6 +124,7 @@
   },
   {
     "id": "arcp",
+    "intro": "ARC Prize 的官方动态，介绍抽象推理挑战、竞赛规则和参赛结果，是核对基准变化及公开方案的直接入口。",
     "source_class": "赛事与挑战平台",
     "purpose": "核对 ARC 挑战赛规则、参赛方案、成本和正式结果。",
     "name": "ARC Prize",
@@ -131,6 +140,7 @@
   },
   {
     "id": "mlcommons",
+    "intro": "机器学习行业组织 MLCommons 的动态，涵盖标准化测试和公开结果，可用于追踪硬件与模型评测的规则及负载。",
     "source_class": "专业评测机构",
     "purpose": "核对硬件测试负载、提交规则与公开结果。",
     "name": "MLCommons",
@@ -146,6 +156,7 @@
   },
   {
     "id": "openai",
+    "intro": "OpenAI 官方新闻订阅，发布模型、产品与研究公告，提供发布方对新功能、测试方法和安全措施的原始说明。",
     "source_class": "厂商与研究机构",
     "purpose": "查研究方法、实验条件和发布方自报结果。",
     "name": "OpenAI 官方",
@@ -161,6 +172,7 @@
   },
   {
     "id": "deepseek",
+    "intro": "DeepSeek 在 Hugging Face 的公开模型目录，列出模型仓库及模型卡，可用于发现新条目和核对版本资料。",
     "source_class": "厂商与研究机构",
     "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
     "name": "DeepSeek 公开模型",
@@ -176,6 +188,7 @@
   },
   {
     "id": "interconnects",
+    "intro": "Nathan Lambert 的人工智能技术通讯，讨论模型训练、开放模型和行业研究，提供研究者视角及相关资料线索。",
     "source_class": "独立个人",
     "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
     "name": "Interconnects",
@@ -191,6 +204,7 @@
   },
   {
     "id": "ahead",
+    "intro": "Sebastian Raschka 的技术通讯，围绕机器学习和大语言模型解释论文、训练方法与实现细节，适合追踪技术演进。",
     "source_class": "独立个人",
     "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
     "name": "Ahead of AI",
@@ -206,6 +220,7 @@
   },
   {
     "id": "dwarkesh",
+    "intro": "Dwarkesh Podcast 的节目订阅，长篇访谈人工智能研究者、企业家及其他领域嘉宾，可追踪受访者的原始观点。",
     "source_class": "独立个人",
     "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
     "name": "Dwarkesh Podcast",
@@ -221,6 +236,7 @@
   },
   {
     "id": "import-ai",
+    "intro": "Jack Clark 的人工智能通讯，汇集研究论文、政策和行业动态，并结合作者分析，适合发现跨领域研究线索。",
     "source_class": "独立个人",
     "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
     "name": "Import AI",
@@ -236,6 +252,7 @@
   },
   {
     "id": "ail",
+    "intro": "Ethan Mollick 的通讯，讨论生成式人工智能在教育、工作和组织中的使用，提供实践观察与相关研究线索。",
     "source_class": "独立个人",
     "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
     "name": "One Useful Thing",
@@ -251,6 +268,7 @@
   },
   {
     "id": "tech-ai",
+    "intro": "TechCrunch 的人工智能栏目，报道初创公司、融资、产品和行业交易，可用于发现商业动态并回查当事方公告。",
     "source_class": "社区与发现平台",
     "purpose": "发现讨论和争议，沿引用回查一手实验。",
     "name": "TechCrunch AI",
@@ -266,6 +284,7 @@
   },
   {
     "id": "openrouter-news",
+    "intro": "OpenRouter 的官方公告，介绍其模型接入服务的功能和平台变化，可作为核对服务条件与产品发布的起点。",
     "source_class": "厂商与研究机构",
     "purpose": "按需核对模型可用性、价格和路由条件。",
     "name": "OpenRouter 公告",
@@ -281,6 +300,7 @@
   },
   {
     "id": "the-decoder",
+    "intro": "The Decoder 的人工智能新闻订阅，报道模型发布、研究与行业动向，可用于发现线索并沿报道链接查找原始资料。",
     "source_class": "社区与发现平台",
     "purpose": "发现讨论和争议，沿引用回查一手实验。",
     "name": "The Decoder",
@@ -296,6 +316,7 @@
   },
   {
     "id": "hn",
+    "intro": "Hacker News 中有关基准测试的高互动帖子索引，汇集开发者讨论和质疑，可发现复现线索，但评论并非验证结果。",
     "source_class": "社区与发现平台",
     "purpose": "找高互动评测讨论、复现线索和对原结论的质疑。",
     "name": "Hacker News 评测讨论",
@@ -311,6 +332,7 @@
   },
   {
     "id": "papers",
+    "intro": "Hugging Face 的每日论文索引，收集社区关注的近期论文，可发现新评测方法和模型研究，再回原论文核对实验。",
     "source_class": "社区与发现平台",
     "purpose": "从近期论文发现新测试方法，回论文核对实验。",
     "name": "Hugging Face 评测论文",
@@ -326,6 +348,7 @@
   },
   {
     "id": "osworld",
+    "intro": "OSWorld 项目的版本发布记录，追踪桌面操作任务评测环境的代码与配置变更，有助于解释不同实验条件的差异。",
     "source_class": "专业评测机构",
     "purpose": "核对桌面任务的环境、版本及评分变化。",
     "name": "OSWorld 环境更新",
@@ -341,6 +364,7 @@
   },
   {
     "id": "inspect",
+    "intro": "Inspect AI 评测框架的版本发布记录，提供功能、修复和工具支持变化，可用于核对模型评测所用的软件环境。",
     "source_class": "专业评测机构",
     "purpose": "核对评测框架的版本、运行参数和工具支持。",
     "name": "Inspect AI 版本更新",
@@ -356,6 +380,7 @@
   },
   {
     "id": "opencompass",
+    "intro": "OpenCompass 评测框架的版本记录，展示基准支持、配置和功能变动，可用于核对不同模型评测所用的工具版本。",
     "source_class": "专业评测机构",
     "purpose": "查看基准支持范围、评测配置和版本变更。",
     "name": "OpenCompass 版本更新",
@@ -371,6 +396,7 @@
   },
   {
     "id": "lm-eval",
+    "intro": "EleutherAI 语言模型评测框架的版本记录，追踪任务实现、配置和计分相关变化，有助于解释评测结果的可比范围。",
     "source_class": "专业评测机构",
     "purpose": "核对评测任务实现、配置和计分逻辑。",
     "name": "lm-evaluation-harness 版本更新",
@@ -386,6 +412,7 @@
   },
   {
     "id": "qwen-hf",
+    "intro": "Qwen 在 Hugging Face 的公开模型目录，列出模型仓库与模型卡，可用于发现新条目并回查模型版本和使用说明。",
     "source_class": "厂商与研究机构",
     "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
     "name": "Qwen 公开模型",
@@ -401,6 +428,7 @@
   },
 {
   "id": "claude-code",
+  "intro": "Anthropic 的 Claude Code 版本记录，列出编码工具的功能、修复和配置变化，可用于核对具体版本的官方说明。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Claude Code 版本更新",
@@ -418,6 +446,7 @@
 },
 {
   "id": "codex-cli",
+  "intro": "OpenAI Codex 的最新版本接口，提供编码工具的正式发布信息，可用于核对版本号及开发方记录的功能和修复。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Codex 版本更新",
@@ -434,6 +463,7 @@
 },
 {
   "id": "gemini-cli",
+  "intro": "Google Gemini CLI 的版本记录，列出命令行编码工具的功能、配置和修复变化，可用于核对具体版本的发布说明。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Gemini CLI 版本更新",
@@ -451,6 +481,7 @@
 },
 {
   "id": "aider",
+  "intro": "Aider 编码助手的版本记录，提供代码编辑工具的功能和修复说明，可用于追踪不同版本的行为与配置变化。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Aider 版本更新",
@@ -468,6 +499,7 @@
 },
 {
   "id": "cline",
+  "intro": "Cline 编码助手的版本记录，提供开发方发布的功能、配置和修复信息，可用于核对用户反馈对应的工具版本。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Cline 版本更新",
@@ -485,6 +517,7 @@
 },
 {
   "id": "roo-code",
+  "intro": "Roo Code 编码助手的版本记录，提供开发方对功能、配置及错误修复的说明，适合追踪工具随版本发生的变化。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Roo Code 版本更新",
@@ -502,6 +535,7 @@
 },
 {
   "id": "openhands",
+  "intro": "OpenHands 软件开发智能体的版本记录，提供项目功能、运行配置及修复变化，可用于核对实验所依赖的软件版本。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "OpenHands 版本更新",
@@ -519,6 +553,7 @@
 },
 {
   "id": "goose",
+  "intro": "Goose 开发助手的版本记录，提供项目功能、工具支持及问题修复的发布说明，可用于追踪具体版本的变化。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Goose 版本更新",
@@ -536,6 +571,7 @@
 },
 {
   "id": "continue",
+  "intro": "Continue 编码助手的版本记录，提供开发工具的功能与修复说明，可用于核对模型接入和使用配置随版本的变化。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Continue 版本更新",
@@ -553,6 +589,7 @@
 },
 {
   "id": "opencode",
+  "intro": "OpenCode 编码工具的版本记录，列出开发方发布的功能与修复内容，可用于追踪命令行工具的版本变化。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "OpenCode 版本更新",
@@ -570,6 +607,7 @@
 },
 {
   "id": "ollama",
+  "intro": "Ollama 本地模型运行工具的版本记录，提供模型支持、功能和修复信息，有助于核对本地推理环境的变化。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "Ollama 版本更新",
@@ -587,6 +625,7 @@
 },
 {
   "id": "vllm",
+  "intro": "vLLM 模型推理项目的版本记录，提供模型支持、性能功能与修复说明，可用于核对服务部署及测试环境版本。",
   "source_class": "厂商与研究机构",
   "purpose": "核对工具版本、默认配置、功能与修复记录。",
   "name": "vLLM 版本更新",
@@ -604,6 +643,7 @@
 },
 {
   "id": "terminal-bench",
+  "intro": "Terminal-Bench 项目的版本记录，追踪终端任务评测所用代码和测试内容的变化，便于核对不同结果的评测条件。",
   "source_class": "专业评测机构",
   "purpose": "追踪基准版本、测试集和评分规则变化。",
   "name": "Terminal-Bench 版本更新",
@@ -620,6 +660,7 @@
 },
 {
   "id": "deepresearch-bench",
+  "intro": "DeepResearch Bench 的代码仓库更新，记录研究型智能体评测项目的提交变化，可供回查基准实现和版本历史。",
   "source_class": "专业评测机构",
   "purpose": "追踪基准版本、测试集和评分规则变化。",
   "name": "DeepResearch Bench 仓库更新",
@@ -636,6 +677,7 @@
 },
 {
   "id": "livebench",
+  "intro": "LiveBench 评测项目的代码仓库更新，记录基准实现及相关文件的变化，可用于回查测试版本和评测方法。",
   "source_class": "专业评测机构",
   "purpose": "追踪基准版本、测试集和评分规则变化。",
   "name": "LiveBench 仓库更新",
@@ -652,6 +694,7 @@
 },
 {
   "id": "swe-bench-code",
+  "intro": "SWE-bench 评测代码的仓库更新，记录真实软件问题测试工具的变更，有助于核对实验使用的实现与版本。",
   "source_class": "专业评测机构",
   "purpose": "追踪基准版本、测试集和评分规则变化。",
   "name": "SWE-bench 评测代码更新",
@@ -668,6 +711,7 @@
 },
 {
   "id": "zai-hf",
+  "intro": "智谱 Z.ai在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "智谱 Z.ai 公开模型",
@@ -684,6 +728,7 @@
 },
 {
   "id": "moonshot-hf",
+  "intro": "月之暗面在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "月之暗面公开模型",
@@ -700,6 +745,7 @@
 },
 {
   "id": "minimax-hf",
+  "intro": "MiniMax在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "MiniMax 公开模型",
@@ -716,6 +762,7 @@
 },
 {
   "id": "baidu-hf",
+  "intro": "百度在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "百度公开模型",
@@ -732,6 +779,7 @@
 },
 {
   "id": "internlm-hf",
+  "intro": "书生 InternLM在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "书生 InternLM 公开模型",
@@ -748,6 +796,7 @@
 },
 {
   "id": "stepfun-hf",
+  "intro": "阶跃星辰在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "阶跃星辰公开模型",
@@ -764,6 +813,7 @@
 },
 {
   "id": "bytedance-seed-hf",
+  "intro": "字节 Seed在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "字节 Seed 公开模型",
@@ -780,6 +830,7 @@
 },
 {
   "id": "tencent-hf",
+  "intro": "腾讯在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "腾讯公开模型",
@@ -796,6 +847,7 @@
 },
 {
   "id": "xiaomimimo-hf",
+  "intro": "小米 MiMo在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "小米 MiMo 公开模型",
@@ -812,6 +864,7 @@
 },
 {
   "id": "openbmb-hf",
+  "intro": "OpenBMB在 Hugging Face 的公开模型目录，列出该账号发布的模型仓库和模型卡，可用于发现版本并查阅使用说明。",
   "source_class": "厂商与研究机构",
   "purpose": "识别新模型卡和版本，发布时间另查官方公告。",
   "name": "OpenBMB 公开模型",
@@ -828,6 +881,7 @@
 },
 {
   "id": "qbitai",
+  "intro": "量子位的科技报道订阅，关注人工智能研究、产品及产业动态，可用于发现中文报道线索并回查论文或官方公告。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "量子位",
@@ -847,6 +901,7 @@
 },
 {
   "id": "infoq-cn",
+  "intro": "InfoQ 中文的技术资讯订阅，覆盖软件开发、架构和人工智能应用，提供开发者实践与行业变化的报道线索。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "InfoQ 中文",
@@ -867,6 +922,7 @@
 },
 {
   "id": "tmtpost",
+  "intro": "钛媒体的科技与商业报道订阅，关注企业、产品和产业动态，可用于发现商业事件并核对相关企业的公开原始披露。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "钛媒体",
@@ -887,6 +943,7 @@
 },
 {
   "id": "sspai",
+  "intro": "少数派的数字产品与效率工具内容订阅，提供软件使用体验和实践介绍，可用于发现具体工具应用及用户体验线索。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "少数派",
@@ -907,6 +964,7 @@
 },
 {
   "id": "mit-tech-review-ai",
+  "intro": "MIT Technology Review 的人工智能栏目，报道研究、产业与社会影响，提供科技新闻及相关专家观点的线索。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "MIT Technology Review AI",
@@ -926,6 +984,7 @@
 },
 {
   "id": "verge-ai",
+  "intro": "The Verge 的人工智能栏目，报道消费产品、科技公司和政策动态，可用于发现产品发布及行业争议的报道线索。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "The Verge AI",
@@ -945,6 +1004,7 @@
 },
 {
   "id": "ars-ai",
+  "intro": "Ars Technica 的人工智能报道，关注技术产品、研究及其社会影响，可用于发现事件背景并回查报道引用的资料。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "Ars Technica AI",
@@ -964,6 +1024,7 @@
 },
 {
   "id": "wired-ai",
+  "intro": "WIRED 的人工智能栏目，报道技术公司、产品及社会影响，可用于了解行业事件的背景和不同当事人的说法。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "WIRED AI",
@@ -983,6 +1044,7 @@
 },
 {
   "id": "marktechpost",
+  "intro": "MarkTechPost 的人工智能资讯订阅，介绍研究论文、模型和工具，可用于发现技术线索并回原论文核查实验。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "MarkTechPost",
@@ -1002,6 +1064,7 @@
 },
 {
   "id": "eugene-yan",
+  "intro": "Eugene Yan 的个人技术文章，讨论机器学习系统、推荐和大模型应用，结合工程实践分析模型评估与部署问题。",
   "source_class": "独立个人",
   "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
   "name": "Eugene Yan",
@@ -1021,6 +1084,7 @@
 },
 {
   "id": "bens-bites",
+  "intro": "Ben’s Bites 的人工智能资讯通讯，汇集模型、产品和工具动态，适合作为发现新应用及进一步查证的线索入口。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "Ben’s Bites",
@@ -1040,6 +1104,7 @@
 },
 {
   "id": "last-week-ai",
+  "intro": "Last Week in AI 的资讯订阅，整理人工智能研究、产品及政策新闻，便于集中发现近期事件和进一步阅读的来源。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "Last Week in AI",
@@ -1059,6 +1124,7 @@
 },
 {
   "id": "lilian-weng",
+  "intro": "Lilian Weng 的技术博客，以长文梳理机器学习与人工智能研究，提供概念解释、论文引用及研究脉络。",
   "source_class": "独立个人",
   "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
   "name": "Lilian Weng",
@@ -1078,6 +1144,7 @@
 },
 {
   "id": "bair",
+  "intro": "伯克利人工智能研究团队的博客，介绍研究项目、方法及实验结果，可追溯研究团队对其工作的技术说明和论文。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "Berkeley AI Research",
@@ -1097,6 +1164,7 @@
 },
 {
   "id": "cmu-ml",
+  "intro": "卡内基梅隆大学机器学习博客，介绍研究人员的项目与研究进展，可用于发现方法论文及其研究作者对工作的解释。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "CMU Machine Learning Blog",
@@ -1116,6 +1184,7 @@
 },
 {
   "id": "mit-ai-news",
+  "intro": "麻省理工学院新闻中的人工智能内容，报道校内研究成果和相关活动，可用于发现具体研究项目及其所属研究团队。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "MIT News AI",
@@ -1135,6 +1204,7 @@
 },
 {
   "id": "google-research",
+  "intro": "Google Research 的官方研究动态，介绍机器学习等领域的方法、实验和论文，提供研究团队对成果的原始说明。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "Google Research",
@@ -1155,6 +1225,7 @@
 },
 {
   "id": "google-ai-blog",
+  "intro": "Google 的人工智能官方博客，介绍研究、模型及产品应用，可用于追溯发布方对技术进展和使用场景的说明。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "Google AI Blog",
@@ -1174,6 +1245,7 @@
 },
 {
   "id": "huggingface-blog",
+  "intro": "Hugging Face 的官方博客，介绍开放模型、数据集、工具及社区实践，可用于发现模型资源和技术使用方法。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "Hugging Face Blog",
@@ -1193,6 +1265,7 @@
 },
 {
   "id": "allenai",
+  "intro": "Allen Institute for AI 的研究动态，介绍开放模型、数据集和人工智能研究，可追溯机构发布的论文与工具。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "Allen Institute for AI",
@@ -1212,6 +1285,7 @@
 },
 {
   "id": "far-ai",
+  "intro": "FAR.AI 的研究动态，关注人工智能安全及评测，提供研究项目、方法与实验结果的机构说明，便于回查原始材料。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "FAR.AI",
@@ -1231,6 +1305,7 @@
 },
 {
   "id": "apple-ml",
+  "intro": "Apple 的机器学习研究网站，发布论文及研究介绍，可追踪苹果研究人员在模型、算法和应用方面的公开成果。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "Apple Machine Learning Research",
@@ -1250,6 +1325,7 @@
 },
 {
   "id": "two-minute-papers",
+  "intro": "Two Minute Papers的公开视频订阅，提供人工智能研究与技术演示的视频线索；具体实验内容和发布者的说法可回原片核对。",
   "source_class": "独立个人",
   "purpose": "从视频标题和简介发现演示，回原片核实。",
   "name": "Two Minute Papers",
@@ -1268,6 +1344,7 @@
 },
 {
   "id": "yt-anthropic",
+  "intro": "Anthropic的公开视频订阅，提供人工智能研究与技术演示的视频线索；具体实验内容和发布者的说法可回原片核对。",
   "source_class": "厂商与研究机构",
   "purpose": "从视频标题和简介发现演示，回原片核实。",
   "name": "Anthropic YouTube",
@@ -1286,6 +1363,7 @@
 },
 {
   "id": "yt-deepmind",
+  "intro": "Google DeepMind的公开视频订阅，提供人工智能研究与技术演示的视频线索；具体实验内容和发布者的说法可回原片核对。",
   "source_class": "厂商与研究机构",
   "purpose": "从视频标题和简介发现演示，回原片核实。",
   "name": "Google DeepMind YouTube",
@@ -1304,6 +1382,7 @@
 },
 {
   "id": "practical-ai",
+  "intro": "Practical AI 播客的节目订阅，讨论机器学习工具与实际应用，通过开发者和研究者访谈呈现技术落地经验。",
   "source_class": "社区与发现平台",
   "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
   "name": "Practical AI",
@@ -1323,6 +1402,7 @@
 },
 {
   "id": "eye-on-ai",
+  "intro": "Eye On A.I. 播客的节目订阅，访谈人工智能研究者和行业参与者，提供关于技术发展与应用的当事人观点。",
   "source_class": "社区与发现平台",
   "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
   "name": "Eye On A.I.",
@@ -1344,6 +1424,7 @@
 },
 {
   "id": "twiml-podcast",
+  "intro": "TWIML AI Podcast 的节目订阅，访谈机器学习研究者与工程人员，讨论论文、工具和实际系统中的技术选择。",
   "source_class": "社区与发现平台",
   "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
   "name": "TWIML AI Podcast",
@@ -1363,6 +1444,7 @@
 },
 {
   "id": "issues-anthropics-claude-code",
+  "intro": "Claude Code 仓库的问题记录，汇集用户报告的故障、复现步骤及开发者讨论，可发现版本问题并追踪处理状态。",
   "source_class": "社区与发现平台",
   "purpose": "找用户报告的版本回退、错误和复现步骤。",
   "name": "Claude Code 用户反馈",
@@ -1380,6 +1462,7 @@
 },
 {
   "id": "issues-cline-cline",
+  "intro": "Cline 仓库的问题记录，汇集用户报告的错误、使用环境和开发者讨论，可用于发现故障线索与回查处理过程。",
   "source_class": "社区与发现平台",
   "purpose": "找用户报告的版本回退、错误和复现步骤。",
   "name": "Cline 用户反馈",
@@ -1397,6 +1480,7 @@
 },
 {
   "id": "openai-developer",
+  "intro": "OpenAI 开发者社区的最新讨论，包含接口调用、工具使用和故障反馈，可用于发现开发者遇到的问题及复现线索。",
   "source_class": "社区与发现平台",
   "purpose": "找开发者反馈、调用异常和可复现问题。",
   "name": "OpenAI 开发者社区",
@@ -1415,6 +1499,7 @@
 },
 {
   "id": "langchain-forum",
+  "intro": "LangChain 社区论坛的最新讨论，包含智能体、工具调用和框架使用问题，可用于发现故障场景及开发者反馈。",
   "source_class": "社区与发现平台",
   "purpose": "找智能体与工具调用的实际故障和复现条件。",
   "name": "LangChain 社区论坛",
@@ -1433,6 +1518,7 @@
 },
 {
   "id": "sv101",
+  "intro": "硅谷101 的中文播客订阅，通过访谈讨论科技公司、创业和产业变化，可发现人工智能领域参与者的观点与经历。",
   "source_class": "社区与发现平台",
   "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
   "name": "硅谷101",
@@ -1453,6 +1539,7 @@
 },
 {
   "id": "late-talk",
+  "intro": "晚点聊的中文播客订阅，以访谈和讨论呈现科技、商业与产业变化，可为人工智能公司的商业发展提供背景线索。",
   "source_class": "社区与发现平台",
   "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
   "name": "晚点聊 LateTalk",
@@ -1473,6 +1560,7 @@
 },
 {
   "id": "kexue",
+  "intro": "苏剑林的科学空间博客，讨论深度学习、语言模型和数学方法，以公式推导与技术分析帮助读者深入理解研究细节。",
   "source_class": "独立个人",
   "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
   "name": "科学空间 苏剑林",
@@ -1492,6 +1580,7 @@
 },
 {
   "id": "leiphone-ai",
+  "intro": "雷峰网的人工智能栏目，报道研究、产品和产业动态，可用于发现中文行业线索并回查论文、公告及受访者原话。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "雷峰网 AI",
@@ -1511,6 +1600,7 @@
 },
 {
   "id": "cognitive-revolution",
+  "intro": "The Cognitive Revolution 播客的节目订阅，访谈人工智能研究者和创业者，讨论模型进展、应用和行业影响。",
   "source_class": "社区与发现平台",
   "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
   "name": "The Cognitive Revolution",
@@ -1531,6 +1621,7 @@
 },
 {
   "id": "acquired",
+  "intro": "Acquired 商业播客的节目订阅，以长篇讨论梳理企业历史和战略，可为涉及人工智能的公司提供商业背景。",
   "source_class": "社区与发现平台",
   "purpose": "从访谈发现当事人说法，核对原话和实验出处。",
   "name": "Acquired",
@@ -1552,6 +1643,7 @@
 },
 {
   "id": "karpathy-blog",
+  "intro": "Andrej Karpathy 的个人博客，分享深度学习、语言模型与软件开发的技术观点和实践，提供研究者的一手观察。",
   "source_class": "独立个人",
   "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
   "name": "Andrej Karpathy",
@@ -1571,6 +1663,7 @@
 },
 {
   "id": "hamel",
+  "intro": "Hamel Husain 的个人技术博客，讨论大语言模型应用和评测实践，包括错误分析、样本选择与评估方法。",
   "source_class": "独立个人",
   "purpose": "看评测集怎么选样、归纳错误和校准模型裁判。",
   "name": "Hamel Husain",
@@ -1590,6 +1683,7 @@
 },
 {
   "id": "fastai",
+  "intro": "fast.ai 的研究与教学动态，围绕深度学习工具、课程和实践展开，可用于发现面向开发者的研究和技术教程。",
   "source_class": "厂商与研究机构",
   "purpose": "查研究方法、实验条件和发布方自报结果。",
   "name": "fast.ai",
@@ -1609,6 +1703,7 @@
 },
 {
   "id": "pragmatic-engineer",
+  "intro": "The Pragmatic Engineer 的软件工程通讯，讨论工程团队、开发工具和行业实践，可提供人工智能应用的工程背景。",
   "source_class": "独立个人",
   "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
   "name": "The Pragmatic Engineer",
@@ -1629,6 +1724,7 @@
 },
 {
   "id": "semianalysis",
+  "intro": "SemiAnalysis 的半导体与计算产业分析，关注芯片、数据中心和人工智能基础设施，可为算力及成本讨论提供线索。",
   "source_class": "社区与发现平台",
   "purpose": "按需查证推理硬件、吞吐量和成本假设。",
   "name": "SemiAnalysis",
@@ -1648,6 +1744,7 @@
 },
 {
   "id": "stratechery",
+  "intro": "Ben Thompson 的科技商业分析通讯，讨论平台、企业战略和市场结构，可为人工智能行业变化提供商业背景。",
   "source_class": "独立个人",
   "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
   "name": "Stratechery",
@@ -1668,6 +1765,7 @@
 },
 {
   "id": "transformer-news",
+  "intro": "Transformer 的人工智能新闻订阅，关注人工智能公司、政策和产业发展，可用于发现事件并回查原始披露。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "Transformer",
@@ -1687,6 +1785,7 @@
 },
 {
   "id": "normal-tech",
+  "intro": "Normal Technology 的技术评论订阅，讨论人工智能及其社会影响，可提供对行业叙事和技术应用的批评视角。",
   "source_class": "社区与发现平台",
   "purpose": "发现讨论和争议，沿引用回查一手实验。",
   "name": "Normal Technology",
@@ -1706,6 +1805,7 @@
 },
 {
   "id": "armin-ronacher",
+  "intro": "Armin Ronacher 的个人博客，讨论软件开发、编程语言和开发工具，可提供开发者对人工智能工具的使用观察。",
   "source_class": "独立个人",
   "purpose": "找作者亲历的技术案例与质疑，按原始实验核查。",
   "name": "Armin Ronacher",
@@ -1726,6 +1826,7 @@
 },
   {
     "id": "simon-evals",
+    "intro": "Simon Willison 博客中评测主题的文章订阅，集中收录模型测试和提示词实践，可回查具体案例及其测试条件。",
     "source_class": "独立个人",
     "purpose": "找可回查的提示词、模型对比和能力边界案例。",
     "name": "Simon Willison · evals",
@@ -1745,6 +1846,7 @@
   },
   {
     "id": "aa-articles",
+    "intro": "Artificial Analysis 的评测文章目录，讨论模型能力、价格与速度等指标，可用于核对同一评测体系下的比较。",
     "source_class": "专业评测机构",
     "purpose": "比较同版指数下的能力、推理成本和生成速度。",
     "name": "Artificial Analysis · 评测文章",
@@ -1761,6 +1863,7 @@
   },
   {
     "id": "vals-benchmarks",
+    "intro": "Vals AI 的评测目录，展示针对专业领域任务的模型测试与结果，可用于查看任务设置、评分方式和模型表现。",
     "source_class": "专业评测机构",
     "purpose": "看行业任务如何评分，核对样本、任务条件和结果。",
     "name": "Vals AI · 评测目录",
@@ -1777,6 +1880,7 @@
   },
   {
     "id": "epoch-reviews",
+    "intro": "Epoch AI 的基准评测综述目录，分析测试设计、可靠性和数据污染等问题，有助于判断模型基准的解释范围。",
     "source_class": "专业评测机构",
     "purpose": "核对基准设计、可靠性、饱和与数据污染风险。",
     "name": "Epoch AI · Benchmark Reviews",
@@ -1793,6 +1897,7 @@
   },
   {
     "id": "andon-publications",
+    "intro": "Andon Labs 的公开研究目录，收录智能体在经营模拟和开放环境中的实验，可查研究方法、结果与失误案例。",
     "source_class": "专业评测机构",
     "purpose": "找经营模拟、开放环境任务和智能体失误案例。",
     "name": "Andon Labs · 公开研究",
@@ -1809,6 +1914,7 @@
   },
   {
     "id": "superclue",
+    "intro": "SuperCLUE 的中文模型评测入口，提供中文场景下的模型比较和报告，可用于核对题型、参评模型及成绩口径。",
     "source_class": "专业评测机构",
     "purpose": "核对中文场景的题型、参评模型与报告口径。",
     "name": "SuperCLUE · 中文评测",
@@ -1825,6 +1931,7 @@
   },
   {
     "id": "scale-leaderboards",
+    "intro": "Scale Labs 的评测榜单入口，展示模型在专业任务上的表现，可用于回查测试任务、评分细则和报告结果。",
     "source_class": "专业评测机构",
     "purpose": "核对专业任务、评分细则和实际交付率之间的差别。",
     "name": "Scale Labs · 榜单",
@@ -1841,6 +1948,7 @@
   },
   {
     "id": "arena-image",
+    "intro": "Arena 图像榜的公开数据目录，提供文生图榜单相关数据文件，可发现数据更新并回原站核对模型排名和口径。",
     "source_class": "专业评测机构",
     "purpose": "发现文生图偏好榜数据刷新，具体名次回原站确认。",
     "name": "Arena · 图像榜",
@@ -1857,6 +1965,7 @@
   },
   {
     "id": "drb-unified",
+    "intro": "DeepResearch Bench 统一榜的公开空间，提供深度研究系统评测的榜单入口，可追踪版本变化并回查具体成绩。",
     "source_class": "专业评测机构",
     "purpose": "发现深度研究统一榜版本变化，回原站核对成绩。",
     "name": "DeepResearch Bench · 统一榜",
@@ -1873,6 +1982,7 @@
   },
   {
     "id": "matharena",
+    "intro": "MathArena 的数学竞赛目录，汇集竞赛题目和模型成绩入口，可用于发现新题集并核对具体竞赛的评测结果。",
     "source_class": "赛事与挑战平台",
     "purpose": "追踪数学竞赛新题集和官方成绩入口。",
     "name": "MathArena · 数学竞赛",
@@ -1889,6 +1999,7 @@
   },
   {
     "id": "aimo",
+    "intro": "AIMO Prize 的官方赛事动态，发布数学推理挑战的规则、进展与结果，是核对参赛条件和获奖方案的直接来源。",
     "source_class": "赛事与挑战平台",
     "purpose": "核对数学挑战赛规则、赛果和获奖方案。",
     "name": "AIMO Prize · 赛事动态",
@@ -1905,6 +2016,7 @@
   },
   {
     "id": "anthropic",
+    "intro": "Anthropic 的官方研究目录，发布模型能力、安全和智能体相关研究，可追溯实验设计、结果及研究者说明。",
     "source_class": "厂商与研究机构",
     "purpose": "查找智能体实验、能力边界和人机协作研究。",
     "name": "Anthropic Research",

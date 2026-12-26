@@ -50,11 +50,11 @@ def run(api, apply=False, *, probe=False):
         ledger_ok = False
     checks = views.rollout(api, apply=apply and valid, reader_only=True)
     verified = checks["verified"] == 3 and valid and before <= {r["编号"] for r in rows}
-    cleanup = views.simplify(api, apply=apply and verified)
+    cleanup = views.simplify(api)
     path = api._table_path(table) + "/views"
     remaining = list(api._pages(path))
     count = len(remaining)
-    extra = [v for v in remaining if v.get("view_name") not in ("随手记", "白天读报", "晚上聊", "全部情报", "接着看", "丢一条灵感", "今日读报", "今晚聊")]
+    extra = [v for v in remaining if v.get("view_name") not in ("全部情报", "丢一条灵感", "今日读报", "今晚聊")]
     reevaluation = {}
     if probe:
         reevaluation = translation.refresh_pending(db)
@@ -331,7 +331,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mobile", action="store_true")
     mode.add_argument("--source-rollout", action="store_true")
-    mode.add_argument("--evening", action="store_true", help="只核对或迁移晚上聊视图")
+    mode.add_argument("--evening", action="store_true", help="只核对今晚聊视图")
     args = parser.parse_args()
     try:
         if args.evening:

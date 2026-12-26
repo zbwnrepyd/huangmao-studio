@@ -62,7 +62,7 @@ def copy():
 
 @pytest.mark.parametrize(
     "mode,platform,column,minutes",
-    [("深度", "公众号", "同题合读", 240), ("快速", "小红书", "一条评测", 60)],
+    [("深度", "公众号", "AI选型指导", 240), ("快速", "小红书", "黄毛小剧场", 60)],
 )
 def test_modes_and_child(mode, platform, column, minutes):
     db, t = ready()
@@ -81,13 +81,13 @@ def test_modes_and_child(mode, platform, column, minutes):
     assert c["状态"] == "待处理" and not c["已核实"] and not c.get("栏目")
     assert db.require("选题库", t)["已核实"]
     assert (
-        desk.plan(db, child, "快速", "小红书", "一条评测")["母稿"]["正文"] == "测试正文"
+        desk.plan(db, child, "快速", "小红书", "黄毛小剧场")["母稿"]["正文"] == "测试正文"
     )
 
 
 def test_manual_cloud_authority_no_sync(monkeypatch, tmp_path):
     db, t = ready(MemoryRemote())
-    desk.decide(db, t, decision("深度", "公众号", "同题合读"))
+    desk.decide(db, t, decision("深度", "公众号", "AI选型指导"))
     key = work.draft(db, t, "公众号", copy())
     with pytest.raises(ValueError, match="云稿链接"):
         work.approve(db, key)
@@ -112,12 +112,12 @@ def test_disabled_and_missing_decisions(tmp_path, monkeypatch):
         shutil.copytree(columns.ROOT / name, tmp_path / name)
     monkeypatch.setattr(columns, "ROOT", tmp_path)
     db, t = ready()
-    values = decision("快速", "小红书", "一条评测")
+    values = decision("快速", "小红书", "黄毛小剧场")
     with pytest.raises(ValueError):
         desk.decide(db, t, {**values, "行文大纲": ""})
     desk.decide(db, t, values)
-    active = tmp_path / "columns/active/one-review/column.md"
-    active.rename(tmp_path / "columns/archive/one-review.md")
+    active = tmp_path / "columns/active/huangmao-theater/column.md"
+    active.rename(tmp_path / "columns/archive/huangmao-theater.md")
     with pytest.raises(ValueError, match="未启用"):
         work.draft(db, t, "小红书", copy())
     db.save()
@@ -125,12 +125,12 @@ def test_disabled_and_missing_decisions(tmp_path, monkeypatch):
     db.save()
     desk.upgrade(db)
     assert not db.changes
-    assert "一条评测" not in columns.active(db, "小红书")
+    assert "黄毛小剧场" not in columns.active(db, "小红书")
 
 
 def test_local_proof_never_writes_or_reads_cloud_doc(tmp_path):
     db, t = ready(MemoryRemote())
-    desk.decide(db, t, decision("快速", "小红书", "一条评测"))
+    desk.decide(db, t, decision("快速", "小红书", "黄毛小剧场"))
     db.put("选题库", t, 云稿链接="https://demo.feishu.cn/docx/example")
     db.save()
     before = dict(db.require("选题库", t))
@@ -155,14 +155,14 @@ def test_enable_extra_column_from_directory(tmp_path, monkeypatch):
         shutil.copytree(columns.ROOT / name, tmp_path / name)
     monkeypatch.setattr(columns, "ROOT", tmp_path)
     db, t = ready()
-    active = tmp_path / "columns/active/ai-company-profile/column.md"
-    archive = tmp_path / "ai-company-profile-test.md"
+    active = tmp_path / "columns/active/ai-startup-atlas/column.md"
+    archive = tmp_path / "ai-startup-atlas-test.md"
     active.rename(archive)
     pitch = dict(
         题目="TestBench 对公司有何价值",
         评测="TestBench",
         情报编号="i",
-        栏目="AI公司介绍",
+        栏目="AI初创图鉴",
         H=3,
         K=2,
         R=2,
@@ -175,4 +175,4 @@ def test_enable_extra_column_from_directory(tmp_path, monkeypatch):
         work.propose(db, [{**pitch, "H": 0}])
     (new,) = work.propose(db, [{**pitch, "H": 2}])
     assert "总分" not in desk.today(db)["候选"][0]
-    assert desk.plan(db, new, "深度", "公众号", "AI公司介绍")["配置"]["版本"] == "1"
+    assert desk.plan(db, new, "深度", "公众号", "AI初创图鉴")["配置"]["版本"] == "1"

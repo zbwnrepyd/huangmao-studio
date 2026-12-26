@@ -38,51 +38,12 @@ def feedback(db, key):
 
 
 def learning_fields(api, apply=False):
-    table = layout.NAMES["情报库"]
-    required = {"学习内容": 1, "接着看": 7}
-    path = api._table_path(table)
-    fields = api._fields(path)
-    if any(k in fields and fields[k].get("type") != kind for k, kind in required.items()):
-        raise ValueError("学习字段类型冲突，请核对")
-    missing = sorted(required.keys() - fields.keys())
-    if apply and missing:
-        api.setup({table: {"编号": 1, **required}})
-        return learning_fields(api)
-    return {"状态": "待补字段" if missing else "回读通过", "缺少": missing}
+    """旧学习功能已停用，保留原有学习内容。"""
+    return {"状态": "已停用", "缺少": []}
 
 
 def handoff(db, key, content, *, apply=False, expected=None):
-    if not isinstance(content, str) or not content.strip() or len(content) > 95000:
-        raise ValueError("学习摘要为空或过长")
-    row = _fresh(db, key)
-    private = " ".join(str(row.get(k) or "") for k in ("标题", "中文标题", "备注", "我的想法", "情报分类", "学习内容"))
-    if editor.PRIVATE.search(private) or editor.PRIVATE.search(content):
-        raise ValueError("含保密标记，留在本地")
-    current = fingerprint(row)
-    same = str(row.get("学习内容") or "") == content and row.get("接着看") is True
-    if not apply:
-        return {"状态": "内容相同" if same else "待授权", "旧值指纹": current,
-                "已有材料": bool(row.get("学习内容")), "已勾选": row.get("接着看") is True}
-    if expected != current:
-        raise ValueError("旧值已变化或未提供预览指纹，请重新核对")
-    if same:
-        return {"状态": "无需重写", "旧值指纹": current}
-    db.put("情报库", key, 学习内容=content, 接着看=True)
-    try:
-        db.save()
-    except Exception:
-        # 写入可能成功而响应超时；只回读，不自动重试。
-        if not db.remote:
-            raise
-        db.changes.clear()
-        check = _fresh(db, key)
-        if check.get("学习内容") == content and check.get("接着看") is True:
-            return {"状态": "回读通过", "旧值指纹": fingerprint(check)}
-        raise RuntimeError("写入结果未确认；请重新预览核对，未自动重试") from None
-    check = _fresh(db, key)
-    if check.get("学习内容") != content or check.get("接着看") is not True:
-        raise RuntimeError("写后回读不一致，请核对；未自动重试")
-    return {"状态": "回读通过", "旧值指纹": fingerprint(check)}
+    raise ValueError("学习交接功能已停用，已有学习内容保留")
 
 
 def main():
@@ -102,7 +63,7 @@ def main():
         if args.view or args.fields:
             if not args.online or args.local or args.id or args.file or args.expected:
                 raise ValueError("视图或字段操作需单独指定 --online")
-            result = (views.learning_view if args.view else learning_fields)(Feishu(), apply=args.apply)
+            result = {"状态": "已停用"}
         else:
             if not args.id or not (args.feedback or args.file) or args.online == bool(args.local):
                 raise ValueError("需指定编号、摘要文件，以及 --online 或 --local")

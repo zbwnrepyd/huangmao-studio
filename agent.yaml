@@ -7,10 +7,10 @@ purpose: 汇集公开情报，查证、创作并复盘
 guide: AGENTS.md
 datasets:
   intel: [情报库, 一条来源或投稿。采集更新事实，主编保管标记与想法。]
-  topics: [选题库, 一项选题或一个作品版本，关联原始情报与云稿。]
+  topics: [选题库, 一条选题素材、一项选题或一个作品版本，关联原始情报与云稿。]
   posts: [发布记录, 一个账号的一次发布及两期累计数据，另存复盘报告。]
   scores: [跑分档案, 一条有来源和评测条件的成绩。]
-  companies: [公司生死簿, 一条有出处的公司事件。]
+  columns: [知识库, 本地活动栏目的写作规范和成稿入口。]
   sources: [信源库, 一个信源的订阅设置与最近检查。]
   budget: [工作台, 中文摘要额度与调用保护，只有采集流程可更新账本。]
 flows:
@@ -26,16 +26,22 @@ flows:
     reads: [intel, topics]
     writes: [topics, intel]
     guide: .agents/skills/huangmao-topic/SKILL.md
+  column_sync:
+    name: 栏目拔插
+    trigger: 调整活动目录后先预检再同步
+    reads: [columns, topics]
+    writes: [columns, topics]
+    guide: .agents/skills/column-switch/SKILL.md
   research:
     name: 独立查证
     trigger: 主编要求核查，研究留本机
-    reads: [intel, scores, companies]
+    reads: [intel, scores]
     writes: []
     guide: .agents/skills/huangmao-research/SKILL.md
   editor:
     name: 制作与核稿
     trigger: 确认提纲后按授权范围制作
-    reads: [intel, topics, scores, companies]
+    reads: [intel, topics, scores]
     writes: [topics]
     guide: .agents/skills/huangmao-editor/SKILL.md
   publish:

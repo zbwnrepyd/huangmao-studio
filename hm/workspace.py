@@ -236,7 +236,7 @@ def summary(api, now):
 
 
 def setup(api):
-    """仅补建目录、五个常用视图和必要的显示字段。绝不迁移未知表。"""
+    """仅补建目录、工作视图和必要的显示字段。绝不迁移未知表。"""
     tables = api.tables()
     if not set(layout.ACTIVE.values()).issubset(tables):
         raise ValueError("缺少业务表，请先核对工作室")
@@ -248,7 +248,9 @@ def setup(api):
     api.setup(
         {
             layout.NAMES["发布记录"]: {"编号": 1, **operations.POST_FIELDS},
-            layout.NAMES["选题库"]: {"编号": 1, **operations.TOPIC_FIELDS},
+            layout.NAMES["选题库"]: layout.FIELDS["选题库"],
+            layout.NAMES["信源库"]: {"编号": 1, "信源简介": 1},
+            layout.NAMES["知识库"]: layout.FIELDS["知识库"],
         }
     )
     now = datetime.now(BEIJING)
