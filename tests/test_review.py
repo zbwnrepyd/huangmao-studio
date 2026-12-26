@@ -193,6 +193,10 @@ def test_source_value_combines_origins_but_keeps_entry_counts():
 
 def test_wechat_columns_keep_accounts_separate_and_respect_missing_periods():
     posts = [post(str(i), "w", "2026-06-01", "公众号") for i in range(5)]
+    from hm.operations import missing
+
+    posts[0]["平台"] = "微信公众号"
+    assert missing(posts[0], "7天", {"阅读": 0, "涨粉": 0}) == ["分享"]
     posts[1]["7天缺测"] = True
     posts[2]["账号"] = "另一账号"
     posts[3]["实际时间"] = "2026-06-29"
@@ -210,4 +214,5 @@ def test_wechat_columns_keep_accounts_separate_and_respect_missing_periods():
     assert "| 工作室 | Benchmark前沿 | 4 | 2 | 2.00% | 2 |" in summary
     assert "| 另一账号 | Benchmark前沿 | 1 | 1 | — | 0 |" in summary
     assert "分享率 2.00%（2）" in summary
+    assert posts[0]["平台"] == "微信公众号"
     assert "小红书栏目" not in summary

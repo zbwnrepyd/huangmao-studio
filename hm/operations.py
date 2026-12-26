@@ -1,6 +1,6 @@
 """只从发布行生成回填提醒。不更新主编填写的原始数字。"""
 
-from .review import PERIODS, _beijing, _count
+from .review import PERIODS, _beijing, _count, post_platform
 
 POST_FIELDS = {"待填数据": 7, "回填提示": 1, "24小时缺测": 7, "7天缺测": 7}
 
@@ -8,7 +8,7 @@ POST_FIELDS = {"待填数据": 7, "回填提示": 1, "24小时缺测": 7, "7天�
 def missing(post, period, snapshot):
     if post.get(period + "缺测") is True:
         return []
-    fields = ("阅读", "分享", "涨粉") if post.get("平台") == "公众号" else ("阅读", "收藏", "涨粉")
+    fields = ("阅读", "分享", "涨粉") if post_platform(post) == "公众号" else ("阅读", "收藏", "涨粉")
     result = []
     for key in fields:
         try:
