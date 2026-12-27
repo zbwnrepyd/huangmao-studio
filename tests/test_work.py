@@ -48,7 +48,7 @@ def test_remote_roundtrip_manual_and_unchanged():
     intake.batch(
         db,
         {"id": "feed"},
-        [{"原始链接": "https://example.org/a", "标题": "原文"}],
+        [{"原始链接": "https://example.org/a", "标题": "Claude vs Gemini"}],
         [],
         intake.now(),
     )
@@ -76,8 +76,8 @@ def test_update_score_reversion():
 
     assert snap(1, 0) == (0, 1)
     assert snap(2, 0) == (0, 0)
-    assert snap(3, 1) == (1, 1)
-    assert snap(4, 0) == (1, 1)
+    assert snap(3, 1) == (0, 1)
+    assert snap(4, 0) == (0, 1)
     assert len(db.rows("跑分档案")) == 3
 
 
@@ -139,7 +139,7 @@ def test_partial_feed_failure():
         side_effect=[
             TimeoutError(),
             ([], []),
-            ([dict(标题="文章", 原始链接="https://e.org", 发布时间=intake.now())], []),
+            ([dict(标题="Claude vs Gemini", 原始链接="https://e.org", 发布时间=intake.now())], []),
             *[([], []) for _ in intake.config()[3:]],
         ],
     ):

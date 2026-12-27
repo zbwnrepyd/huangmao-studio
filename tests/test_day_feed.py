@@ -37,9 +37,9 @@ def test_collect_skips_bad_links_and_handles_bad_dates():
     intake.seed(db)
     db.put('信源库', 'metr-blog', 最近成功='2026-01-10T00:00:00+00:00')
     rows = [
-        dict(标题='Bad', 原始链接='http://[bad', 发布时间='2026-01-12T00:00:00+00:00'),
-        dict(标题='Good', 原始链接='https://example.org/good', 发布时间='nonsense'),
-        dict(标题='Old', 原始链接='https://example.org/old', 发布时间='2020-01-01T00:00:00'),
+        dict(标题='Bad', 摘要='Claude vs Gemini', 原始链接='http://[bad', 发布时间='2026-01-12T00:00:00+00:00'),
+        dict(标题='Good', 摘要='Claude vs Gemini', 原始链接='https://example.org/good', 发布时间='nonsense'),
+        dict(标题='Old', 摘要='Claude vs Gemini', 原始链接='https://example.org/old', 发布时间='2020-01-01T00:00:00'),
     ]
     with patch('hm.collect.fetch', return_value=(rows, [])):
         assert intake.collect(db, force=True, only='metr-blog') == []

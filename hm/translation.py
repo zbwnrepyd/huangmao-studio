@@ -122,7 +122,7 @@ def _trusted(row, catalog=None):
 
 def matches(current, row, catalog=None):
     """重新检查当前账本状态；只用新抓的 row 构造外发数据。"""
-    if not current or any(current.get(k) != row.get(k) for k in FIELDS):
+    if not current or not intake.comparable(row) or any(current.get(k) != row.get(k) for k in FIELDS):
         return False
     if (current.get("采集方式") != "自动" or any(current.get(k) for k in BLOCKED)
             or any(current.get(k) for k in TRANSLATED if k != "摘要状态")
@@ -139,7 +139,7 @@ def capture(db, source, articles, before, *, only_old=False):
         try:
             link = intake.canonical(article["原始链接"])
             key = uid("I", link)
-            if any(article.get(k) for k in BLOCKED):
+            if not intake.comparable(article) or any(article.get(k) for k in BLOCKED):
                 continue
             row = {k: article.get(k, "") for k in ("标题", "摘要", "原始链接", "发布时间")}
             if not all(isinstance(row[k], str) for k in row):
@@ -210,8 +210,6 @@ def candidates(db, featured=()):
             if (not stamp or not timedelta(0) <= now - stamp <= window
                     or (not off_hours and row["编号"] not in featured)):
                 continue
-        if len(row["摘要"].strip()) < 32:
-            continue
         # 原始载荷中有链接或隐私标记时，交由 payload 的同等保护规则排除。
         if editor.PRIVATE.search(row["标题"] + " " + row["摘要"]):
             continue
@@ -270,3 +268,4 @@ def cache_put(db, article, fields):
         if not hasattr(db, "_translation_cache"):
             db._translation_cache = {}
         db._translation_cache[uid("TC", article)] = checked
+

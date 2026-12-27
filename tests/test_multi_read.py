@@ -37,7 +37,7 @@ def test_multisource_and_evening_refreshes_public_peers(monkeypatch):
 def test_translation_only_latest_event_representative(monkeypatch):
     monkeypatch.setattr(intake, 'now', lambda: '2026-12-19T20:00:00+08:00')
     db = Store()
-    base = {'采集方式': '自动', '事件编号': 'same', '标题': 'Public benchmark study',
+    base = {'采集方式': '自动', '事件编号': 'same', '标题': 'Claude vs Gemini benchmark study',
             '摘要': 'Researchers evaluated several models on a public benchmark dataset.',
             '信源编号': 'metr-blog', '发布时间': '2026-12-18T12:00:00+08:00'}
     for key, hour in [('old', '12'), ('new', '13')]:
@@ -51,7 +51,7 @@ def test_translation_only_latest_event_representative(monkeypatch):
 def test_old_translation_does_not_hide_new_representative(monkeypatch):
     monkeypatch.setattr(intake, 'now', lambda: '2026-12-19T20:00:00+08:00')
     db = Store()
-    base = {'采集方式': '自动', '事件编号': 'same', '标题': 'Public benchmark study',
+    base = {'采集方式': '自动', '事件编号': 'same', '标题': 'Claude vs Gemini benchmark study',
             '摘要': 'Researchers evaluated several models on a public benchmark dataset.',
             '信源编号': 'metr-blog', '发布时间': '2026-12-18T12:00:00+08:00'}
     db.put('情报库', 'old', **base, 原始链接='https://metr.org/old', 采集时间='2026-12-18T12:00:00+08:00',

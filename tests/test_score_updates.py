@@ -53,19 +53,22 @@ def test_bulk_metadata_updates_keep_history_without_news():
     [article] = db.rows("情报库")
     revision = db.require("跑分档案", article["跑分编号"])
     assert revision["上次编号"] == corrections["0"]["编号"]
-    assert "51%" in article["摘要"]
+    assert "51%" in article["摘要"] and "Model 1 50%" in article["摘要"]
     assert "前次记录 50%" in article["摘要"]
 
 
-def test_result_definition_change_creates_news_at_same_score():
+def test_results_require_same_scope_for_news():
     for field, value in [("版本", "Pro"), ("模型", "Model C"), ("单位", "分"), ("评测", "新榜")]:
         db = Store()
         initial = score(0)
         assert intake.batch(db, SOURCE, [], [initial], FIRST) == (0, 1)
         updated = {**initial, field: value}
-        assert intake.batch(db, SOURCE, [], [updated, score(1)], NEXT) == (2, 2), field
+        assert intake.batch(db, SOURCE, [], [updated, score(1)], NEXT) == ((2 if field == "模型" else 0), 2), field
         assert intake.batch(db, SOURCE, [], [updated, score(1)], NEXT) == (0, 0), field
         by_title = {row["标题"]: row for row in db.rows("情报库")}
+        if field != "模型":
+            assert not by_title
+            continue
         revision = by_title[f"{updated['评测']} 修订记录 · {updated['模型']}"]
         assert db.require("跑分档案", revision["跑分编号"])[field] == value
         assert "SWE-bench 新增记录 · Model 1" in by_title
@@ -97,7 +100,7 @@ def test_readback_numeric_strings_whitespace_and_zero():
     stats = {}
     assert intake.batch(db, SOURCE, [], [initial], NEXT, stats) == (0, 0)
     assert stats["已有成绩"] == stats["未变化"] == 1
-    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=0, 排名=0)], NEXT, stats) == (1, 1)
+    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=0, 排名=0)], NEXT, stats) == (0, 1)
     assert stats["成绩变化"] == stats["排名变化"] == 1
     assert len(db.rows("跑分档案")) == 2
     assert intake.batch(db, SOURCE, [], [dict(initial, 得分=0, 排名=0)], NEXT) == (0, 0)

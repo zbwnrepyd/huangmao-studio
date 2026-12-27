@@ -1,0 +1,123 @@
+"""同一内容标准覆盖自动入库、旧闻补译与直达翻译的路径。"""
+from unittest.mock import Mock
+from datetime import date
+
+import pytest
+from hm import comparison, flash, intake, translation, digest
+from hm.store import Store
+from tests.test_work import MemoryRemote
+from tests.test_flash import article, response
+
+
+@pytest.mark.parametrize("title", [
+    "Claude Code vs. Cursor: which is cheaper?",
+    "Claude Opus 5.6 beats Claude Opus 5.5 on coding tasks.",
+    "GPT-5 is faster than Gemini 3 Pro.",
+    "DeepSeek 与 Qwen 哪个更适合写代码？",
+    "Claude 和 ChatGPT 谁的性价比更高？",
+    "亚马逊 Ergo 一项编程测试超过 Opus，另一项排倒数第二",
+    "豆包比千问快 3 秒", "甲方比较「新产品甲」与「新产品乙」的费用",
+    "产品甲与产品乙的优劣", "Model A outperforms Model B",
+    "Gemini 4 Neon 得分 71%，GPT-6.3 Astra 得分 70%。",
+    "ChatGPT: $20, Claude: $15", "OpenAI leads on cost but trails Anthropic on quality",
+    "Cursor and Windsurf: price comparison",
+    "Claude 和 GPT-5 在合同审查上的差距",
+])
+def test_comparisons(title):
+    assert comparison.comparable({"标题":title})
+
+
+@pytest.mark.parametrize("title", [
+    "OpenAI releases GPT-5", "OpenAI and Anthropic announce a partnership",
+    "Claude Code 支持 GPT-5 和 Gemini", "ChatGPT 发布新功能，速度提高 40%",
+    "OpenAI 和微软合作，推出更好的服务", "Claude 价格比去年低 30%",
+    "New AI benchmark results", "Gemini 3 Pro vs Gemini 3 Pro",
+    "Claude 解决率 77%，价格 $20", "GPT-5 scores 80% on SWE-bench",
+    "Claude is faster than ever. Google announces Gemini.",
+    "GitHub adds support for Claude and Gemini", "Claude 和 Gemini 已发布，未进行对比",
+    "OpenAI 与 Anthropic 均参加大会", "METR evaluated agents on 42 tasks.",
+    "London vs Paris", "Cats vs Dogs", "Claude Code now supports 3 new tools", "OpenAI：GPT-5 比过去更好了",
+])
+def test_no_comparison(title):
+    assert not comparison.comparable({"标题":title, "我的想法":"Gemini vs Claude"})
+
+
+def test_automated_ingress_and_backfill(monkeypatch):
+    db = Store(remote=MemoryRemote())
+    intake.seed(db)
+    flash.provision(db)
+    db.save()
+    yes = article(标题="新进展", 摘要="Claude outperforms Gemini on long writing tasks.")
+    no = article(1, 标题="OpenAI and Google launch a new lab")
+    articles = [{k:r[k] for k in ("标题","摘要","原始链接")} for r in (no,yes)]
+    monkeypatch.setattr("hm.collect.fetch", lambda source: (articles, []))
+    assert not intake.collect(db, True, "metr-blog")
+    assert [r["标题"] for r in db.rows("情报库")] == ["新进展"]
+    assert len(db._translation_collected) == len(translation.candidates(db)) == 1
+    db.put("情报库", "old", **no)
+    db.save()
+    old = dict(no, 编号="old", _old=True)
+    assert not translation.matches(old,old)
+    monkeypatch.setattr(flash, "_send", Mock())
+    flash._run(db,[old],"unused")
+    flash._send.assert_not_called()
+    assert flash._read(db.require("工作台",flash.LEDGER),date.fromisoformat(intake.now()[:10]))["daily"] == 0
+
+
+def test_budget_after_old_daily_cap(monkeypatch):
+    db = Store(remote=MemoryRemote())
+    flash.provision(db)
+    monkeypatch.setenv("GITHUB_RUN_ID","999")
+    sent=Mock(return_value=response())
+    monkeypatch.setattr(flash,"_send",sent)
+    rows=[]
+    for i in (1,2):
+        db.put("情报库",str(i),**article(i))
+        rows.append(dict(article(i),编号=str(i)))
+    flash._write(db,dict(version=2,day=intake.now()[:10],daily=675000,monthly=675000,keys=[],halt=False))
+    db.save()
+    flash._run(db,rows,"unused")
+    assert sent.call_count == 1
+
+
+def test_rank_only_single_archived_and_comparison_displayed():
+    from tests.test_score_updates import score, SOURCE, FIRST, NEXT
+    db=Store()
+    intake.batch(db,SOURCE,[],[score(0)],FIRST)
+    assert intake.batch(db,SOURCE,[],[dict(score(0),得分=59)],NEXT)==(0,1)
+    assert not db.rows("情报库")
+    intake.batch(db,SOURCE,[],[dict(score(0),得分=59),score(1)],NEXT)
+    assert "Model 0 59%" in digest.score(db.rows("情报库")[0])["中文摘要"]
+
+
+@pytest.mark.parametrize("day,limit", [
+    ("2027-02-01",19600000), ("2028-02-29",20300000),
+    ("2027-04-30",21000000), ("2026-12-31",21700000),
+])
+def test_calendar_months(day,limit):
+    assert flash.month_limit(date.fromisoformat(day)) == limit
+
+
+def test_validate_previous_month_before_rollover():
+    data = dict(version=2,day="2027-01-31",daily=690000,monthly=21690000,keys=[],halt=False)
+    new = flash._read({"预算账本":flash._pack(data)},date(2027,2,1))
+    assert new["daily"] == new["monthly"] == 0
+    data.update(day="2027-02-28", monthly=19600001)
+    with pytest.raises(ValueError):
+        flash._read({"预算账本":flash._pack(data)},date(2027,3,1))
+
+
+def test_summary_evidence_and_native():
+    from hm import reading
+    line = "Claude outperformed Gemini on coding tasks."
+    raw = "The company celebrated its anniversary. We tested 5 tasks. " + line
+    _, evidence = flash.payload(article(标题="Team report",摘要=raw))
+    assert evidence["片段"].splitlines() == [line,"We tested 5 tasks."]
+    ok = dict(中文摘要="【背景】编程。 【过程】实测。 【结果】Claude 优于 Gemini。",事实摘录=line)
+    flash.check_comparison(ok,evidence)
+    for change in [dict(事实摘录="We tested 5 tasks."),dict(中文摘要="今天推出了新模型。")]:
+        with pytest.raises(ValueError):
+            flash.check_comparison({**ok,**change}, evidence)
+    _, zh = reading.content(article(标题="编程工具实测",摘要="公司召开新品发布会。团队测试了相同的工单。Claude 比 Gemini 快了 5 秒。"))
+    assert "发布会" not in zh and "5 秒" in zh and "相同的工单" in zh
+    assert all(tag in zh for tag in ("【背景】","【过程】","【结果】"))

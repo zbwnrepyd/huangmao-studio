@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from .comparison import comparable
 from .store import uid
 
 CN = timezone(timedelta(hours=8))
@@ -198,7 +199,11 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
     if diagnostics is not None:
         diagnostics.update(stats)
         stats = diagnostics
+    stats["无比较跳过"] = 0
     for a in articles:
+        if not comparable(a):
+            stats["无比较跳过"] += 1
+            continue
         try:
             link = canonical(a["原始链接"])
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -270,6 +275,13 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
     delta = 0
     compare = ("评测", "版本", "模型", "条件", "得分", "单位", "测试方", "日期")
     result_fields = {"评测", "版本", "模型", "得分", "单位"}
+    # 数值逐条入档。仅用同一次抓取、同口径的另一模型生成比较新闻。
+    peers = {}
+    def scope(s):
+        return tuple(_text(s.get(k)) for k in ("评测", "版本", "指标", "条件", "单位", "测试方", "原始链接"))
+    for s in scores:
+        if s.get("模型") and s.get("得分") is not None:
+            peers.setdefault(scope(s), {})[_text(s["模型"]).casefold()] = s
     for s in scores:
         identity = (_text(s["外部编号"]), _text(s["指标"]))
         old = prev[identity][1] if identity in prev else {}
@@ -299,8 +311,13 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
         prev[identity] = ((True, stamp, key), {**s, "编号": key})
         if baseline or (old and result_fields.isdisjoint(changed)):
             continue
+        peer = next((v for model, v in peers.get(scope(s), {}).items()
+                     if model != _text(s["模型"]).casefold()), None)
+        if not peer or s.get("得分") is None:
+            continue
         typ = "新增" if not old else "修订"
         info = f"{s['模型']} · {s['指标']} {s['得分']}{s['单位']}。{s.get('条件', '')}"
+        info += f"。同口径对比：{peer['模型']} {peer['得分']}{peer['单位']}。"
         if old:
             info += f"。前次记录 {old['得分']}{old['单位']}，请先核对版本和测试条件。"
         db.put(
@@ -549,7 +566,7 @@ def collect(db, force=False, only=None):
             if used + ni + nb > limit:
                 raise OverflowError("单次入库超限")
             used += ni + nb
-            summary = f"新增情报 {ni}，新增跑分 {nb}，本轮检查间隔 {hours:g} 小时"
+            summary = f"新增情报 {ni}，新增跑分 {nb}，无比较跳过 {diagnostics['无比较跳过']}，本轮检查间隔 {hours:g} 小时"
             detail = "，".join(f"{name} {value}" for name, value in diagnostics.items())
             db.put(
                 "信源库",
@@ -632,3 +649,4 @@ def submit(db, url, note, benchmark):
     db.put("人工收件箱", rid, 原始链接=url, 备注=note, 评测=benchmark)
     manual(db)
     return rid
+

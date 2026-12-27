@@ -15,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import yaml
 
+from .comparison import comparable
 from .intake import config
 from . import screen
 
@@ -393,6 +394,12 @@ def _bounded(text):
     if len(text) <= MAX_SUMMARY_CHARS:
         return text
     marker = " …（采集片段，完整内容见原始链接）"
+    if comparable({"摘要": text}):
+        from .curated import _excerpt
+        # _excerpt 的无完整句回退使用 _bounded，因此先确认存在可用原句。
+        from .digest import sentences
+        if any(len(x) <= 480 for x in sentences(text)):
+            return _excerpt(text)
     head = text[:MAX_SUMMARY_CHARS - len(marker)]
     breaks = list(re.finditer(r"[。！？]|[.?!](?=\s)", head))
     if breaks:
@@ -432,14 +439,16 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
         ):
             article_requests += 1
             summary = _article_text(link)
-        if opinion and not (EVALUATION_TERMS.search(f"{title} {summary}") or screen.topic(f"{title} {summary}")):
+        comparison = comparable({"标题": title, "摘要": summary})
+        if opinion and not comparison and not (EVALUATION_TERMS.search(f"{title} {summary}") or screen.topic(f"{title} {summary}")):
             continue
-        if source.get("ai_only") and not AI_TERMS.search(f"{title} {summary}"):
+        if source.get("ai_only") and not comparison and not AI_TERMS.search(f"{title} {summary}"):
             continue
         if source.get("feedback_only"):
             feedback = _feedback_type(title)
-            if not feedback or ISSUE_SPAM.search(title):
+            if (not feedback and not comparable({"标题": title})) or ISSUE_SPAM.search(title):
                 continue
+            feedback = feedback or "比较"
             summary = f"社区{feedback}，内容未经核实。"
         seen.add(link)
         stories.append(
@@ -480,8 +489,9 @@ def _issues(payload: bytes, source: dict) -> list[dict]:
             continue
         labels = [_plain_text(x.get("name", "")) for x in item.get("labels", []) if isinstance(x, dict) and isinstance(x.get("name"), str)]
         feedback = _feedback_type(title, " ".join(labels), issue=True)
-        if not feedback:
+        if not feedback and not comparable({"标题": title}):
             continue
+        feedback = feedback or "比较"
         state = item.get("state")
         if state not in {"open", "closed"}:
             continue
@@ -512,13 +522,13 @@ def _index_news(payload, source):
             if (
                 not str(x.get("objectID", "")).isdigit()
                 or not x.get("title")
-                or x.get("points", 0) < 20
+                or (x.get("points", 0) < 20 and not comparable({"标题": x.get("title")}))
             ):
                 continue
             title = x["title"]
             url = "https://news.ycombinator.com/item?id=" + str(x["objectID"])
             stamp = x["created_at"]
-            summary = f"采集时 {x['points']} 分，{x.get('num_comments') or 0} 条评论。热度仅供定位。"
+            summary = f"采集时 {x.get('points') or 0} 分，{x.get('num_comments') or 0} 条评论。热度仅供定位。"
             if (x.get("url") or "").startswith("https://"):
                 reference = x["url"]
         elif kind == "papers":
@@ -526,7 +536,8 @@ def _index_news(payload, source):
             title = x.get("title") or paper["title"]
             summary = x.get("summary") or paper.get("summary") or ""
             if not (
-                EVALUATION_TERMS.search(title)
+                comparable({"标题": title, "摘要": summary})
+                or EVALUATION_TERMS.search(title)
                 or screen.topic(f"{title} {summary}")
                 or re.search(
                     r"\b[\w-]+bench\b|\b(?:benchmark|evaluat|metric)\w*", title, re.I
@@ -621,3 +632,4 @@ def fetch(source: dict) -> tuple[list[dict], list[dict]]:
     ):
         raise ValueError("没有可解析的文章")
     return entries, []
+

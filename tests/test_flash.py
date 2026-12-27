@@ -14,7 +14,7 @@ QUOTE = "METR evaluated agents on 42 development tasks."
 def response():
     content = json.dumps(
         dict(
-            标题="智能体评测", 摘要="METR 在 42 个开发任务上评测智能体。", 摘录=[QUOTE]
+            标题="智能体评测", 摘要="【背景】Claude 与 Gemini 的能力对比。 【过程】METR 测了 42 个开发任务。 【结果】原文片段未说明。", 摘录=[QUOTE]
         )
     )
     return dict(
@@ -26,7 +26,7 @@ def response():
 
 def article(i=0, **kwargs):
     row = dict(
-        标题=f"SWE-bench benchmark study {i}",
+        标题=f"SWE-bench benchmark study {i}: Claude vs Gemini",
         摘要=QUOTE,
         评测="SWE-bench",
         采集方式="自动",
@@ -159,7 +159,7 @@ def test_limits_and_dedup(setup, monkeypatch):
     assert state["daily"] == state["monthly"] == 12 * 2800
     flash.run(db, rows)
     assert send.call_count == 12
-    assert flash.DAILY == 200000 and flash.MONTHLY == 5000000 and flash.SLOT == 25000
+    assert flash.DAILY == 700000 and flash.month_limit(date(2026,12,18)) == 21700000 and flash.SLOT == 25000
     assert 10000 * 2 + flash.MAX_OUTPUT * 8 <= flash.SLOT
 
 
@@ -167,7 +167,7 @@ def test_month_rollover(setup, monkeypatch):
     db, send = setup
     monkeypatch.setattr(intake, "now", lambda: "2026-12-31")
     flash._write(db, dict(version=2, day="2026-12-30", keys=[], daily=2000,
-                          monthly=4_980_000, halt=False))
+                          monthly=21_680_000, halt=False))
     db.save()
     rows = fresh(db, 3)
     flash.run(db, rows)
@@ -287,7 +287,7 @@ def test_cached_result_ignores_full_budget(setup):
     db.put("情报库", "copy", **article())
     copied = dict(db.require("情报库", "copy"), _old=False)
     state = flash._read(ledger(db), date(2026, 12, 18))
-    state.update(daily=flash.DAILY, monthly=flash.MONTHLY)
+    state.update(daily=flash.DAILY, monthly=flash.month_limit(date.fromisoformat(state["day"])))
     flash._write(db, state)
     db.save()
     flash.run(db, [copied])
@@ -337,7 +337,7 @@ def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
     raw = send.call_args.args[1]
     request = json.loads(raw)
     prompt = request["messages"][0]["content"]
-    for instruction in ("受阻步骤", "替代做法", "个例不外推", "标价不等于成交", "建议约20字", "单看就知道发生了什么", "X与Y如何", "1至2句",
+    for instruction in ("【背景】", "【过程】", "【结果】", "个例不外推", "标价不等于成交", "建议约20字", "单看就知道发生了什么", "比较对象", "保留双方名称",
                         "不重复标题", "需要的背景", "跟谁比、测的是哪一步", "数字保留适用范围",
                         "自然中文", "必要术语", "证据不足不补造", "栏目名、节日名", "不写“为何重要”",
                         "数字必须出现在所选摘录中", "不重复摘录合计字符数"):
@@ -345,7 +345,10 @@ def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
     assert len(raw) <= flash.MAX_BYTES
     long_body, long_article = flash.payload(article(摘要=" ".join(sentences)))
     assert len(long_body) <= flash.MAX_BYTES
-    assert len(long_article["片段"].encode()) >= 4500
+    assert len(long_article["片段"].splitlines()) <= 6
+    # 对比在最后也不能被开头挤掉。
+    long = " ".join(sentences) + " Claude is faster than Gemini."
+    assert "Claude is faster than Gemini." in flash.payload(article(摘要=long))[1]["片段"]
 
 
 def test_fact_and_length_limits_remain_enforced():

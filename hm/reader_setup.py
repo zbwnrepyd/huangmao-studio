@@ -213,7 +213,7 @@ def source_rollout(api):
                     link = intake.canonical(article["原始链接"])
                 except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
                     continue
-                if now - timedelta(hours=24) <= dt <= now and not db.get("情报库", uid("I", link)):
+                if intake.comparable(article) and now - timedelta(hours=24) <= dt <= now and not db.get("情报库", uid("I", link)):
                     accepted.append(article)
             if len({r["编号"] for r in db.rows("情报库")} - before) + len(accepted) > 500:
                 raise OverflowError("单次入库超限")

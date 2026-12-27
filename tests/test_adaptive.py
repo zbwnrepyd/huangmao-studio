@@ -41,8 +41,8 @@ def test_new_source_does_not_import_old_articles_even_when_selected(monkeypatch)
     monkeypatch.setattr(intake, 'now', lambda: iso())
     db = Store()
     intake.seed_sources(db)
-    articles = [{'标题': 'old', '原始链接': 'https://example.org/old', '发布时间': iso(days=30)},
-                {'标题': 'new', '原始链接': 'https://example.org/new', '发布时间': iso(hours=1)}]
+    articles = [{'标题': 'old', '摘要': 'Claude vs Gemini', '原始链接': 'https://example.org/old', '发布时间': iso(days=30)},
+                {'标题': 'new', '摘要': 'Claude vs Gemini', '原始链接': 'https://example.org/new', '发布时间': iso(hours=1)}]
     with patch('hm.collect.fetch', return_value=(articles, [])):
         assert intake.collect(db, only='s') == []
     assert [row['标题'] for row in db.rows('情报库')] == ['new']
