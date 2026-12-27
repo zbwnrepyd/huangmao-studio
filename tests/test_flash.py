@@ -337,7 +337,7 @@ def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
     raw = send.call_args.args[1]
     request = json.loads(raw)
     prompt = request["messages"][0]["content"]
-    for instruction in ("建议约20字", "单看就知道发生了什么", "X与Y如何", "1至2句",
+    for instruction in ("受阻步骤", "替代做法", "个例不外推", "标价不等于成交", "建议约20字", "单看就知道发生了什么", "X与Y如何", "1至2句",
                         "不重复标题", "需要的背景", "跟谁比、测的是哪一步", "数字保留适用范围",
                         "自然中文", "必要术语", "证据不足不补造", "栏目名、节日名", "不写“为何重要”",
                         "数字必须出现在所选摘录中", "不重复摘录合计字符数"):

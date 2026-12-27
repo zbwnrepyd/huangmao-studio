@@ -50,6 +50,60 @@ def apply(db, stage, data):
             raise ValueError("栏目或素材类型不符")
         return row
 
+    if stage == "single":
+        common = {"栏目", "题目", "单一主线", "行文大纲", "判断", "主编定题"}
+        if set(data) not in (common | {"选题编号"}, common | {"情报编号"}):
+            raise ValueError("请提供单篇登记所需字段及一个选题编号或情报编号")
+        from .work import ids
+        direct = "情报编号" in data
+        if direct:
+            intel_id = _text(data["情报编号"])
+            if intel_id != data["情报编号"] or any(c in intel_id for c in ",\n\r"):
+                raise ValueError("请提供一个完整稳定的情报编号")
+            item = db.require("情报库", intel_id)
+            if (item.get("_blank") or not (item.get("采集方式") or item.get("信源编号"))
+                    or item.get("筛选反馈") == "不相关"):
+                raise ValueError("情报不可用，请先核对稳定编号、来源和筛选反馈")
+            related = [row for row in db.rows("选题库") if intel_id in ids(row.get("情报编号") or "")]
+            topic_id = uid("T", "single", intel_id)
+            if any(row["编号"] != topic_id for row in related):
+                raise ValueError("已有其他关联选题，请提供选题编号")
+            t = db.get("选题库", topic_id)
+            if t and (not related or t.get("情报编号") != intel_id):
+                raise ValueError("固定选题编号已被占用，请人工核对")
+        else:
+            t = db.require("选题库", _text(data.get("选题编号")))
+        # 不复述来源中的保密内容，关联失效时也不能推定安全。
+        for source_id in ([intel_id] if direct else ids(t.get("情报编号") or "")):
+            source = db.require("情报库", source_id)
+            if editor.PRIVATE.search(" ".join(str(source.get(k, "")) for k in ("标题", "中文标题", "备注", "我的想法"))):
+                raise ValueError("保密内容请在原记录中处理")
+        values = _fields(data, "题目 单一主线 行文大纲")
+        point = _text(data.get("判断"))
+        if data.get("主编定题") is not True or "\n" in values["单一主线"]:
+            raise ValueError("等待主编定题并锁定单一主线和结构")
+        if ((t and t.get("_blank")) or (t and editor.PRIVATE.search(" ".join(str(t.get(k, "")) for k in ("题目", "理由", "黄毛切入角度"))))
+                or editor.PRIVATE.search(" ".join([*values.values(), point]))):
+            raise ValueError("选题或内容不可用于登记")
+        fields = {"栏目归属": name, "素材类型": "判断", "选题编号": topic_id if direct else t["编号"],
+                  "情报编号": intel_id if direct else t.get("情报编号", ""), "takeaways": point}
+        key = uid("M", fields)
+        target = {**values, "栏目": name, "素材编号": key, "状态": "选题会"}
+        if direct and not t:
+            _save(db, "选题素材", key, fields)
+            db.put("选题库", topic_id, **target, 情报编号=intel_id,
+                   评测=item.get("评测") or "待核实", 已核实=False, 创建时间=intake.now(),
+                   下一步="等待确认平台和排期")
+            return topic_id
+        if t.get("状态") == "选题会" and all(t.get(k) == v for k, v in target.items()):
+            _save(db, "选题素材", key, fields)
+            return t["编号"]
+        if (direct or t.get("状态") != "待处理" or t.get("当前稿件") or t.get("已核实") or t.get("云稿链接")
+                or any(t.get(k) and t[k] != target[k] for k in ("栏目", "单一主线", "行文大纲", "素材编号"))):
+            raise ValueError("请核对原选题状态，不覆盖已有决定")
+        _save(db, "选题素材", key, fields)
+        db.put("选题库", t["编号"], **target, 下一步="等待确认平台和排期")
+        return t["编号"]
     if stage == "takeaways":
         groups = data.get("条目")
         if not isinstance(groups, dict) or not groups:
@@ -126,18 +180,27 @@ def apply(db, stage, data):
             raise ValueError("缺少已审插图")
         images = [_image(p) for p in paths]
         positions = data.get("插图位置")
+        attached = db.get("选题素材", t["素材编号"])
+        single = bool(attached and attached.get("素材类型") == "判断"
+                      and attached.get("栏目归属") == name and attached.get("选题编号") == t["编号"])
         if name == "AI选型指导":
             length = len("".join(values["正文"].split()))
             if (not isinstance(positions, list) or len(positions) != len(images)
                     or any(type(p) is not int for p in positions)):
                 raise ValueError("请提供与插图对应的正文非空白字位置数组")
-            gaps = [positions[0]] + [b-a for a,b in zip(positions, positions[1:])]
-            if any(g < 200 or g > 300 for g in gaps) or not 0 <= length - positions[-1] <= 300:
-                raise ValueError("插图间隔须为 200–300 字，尾段不得超过 300 字")
+            if single:
+                if any(p < 1 or p > length for p in positions) or any(a >= b for a, b in zip(positions, positions[1:])):
+                    raise ValueError("插图位置须按正文顺序排列，且位于正文范围内")
+            else:
+                gaps = [positions[0]] + [b-a for a,b in zip(positions, positions[1:])]
+                if any(g < 200 or g > 300 for g in gaps) or not 0 <= length - positions[-1] <= 300:
+                    raise ValueError("插图间隔须为 200–300 字，尾段不得超过 300 字")
         elif positions is not None:
             if (not isinstance(positions, list) or len(positions) != len(images)
-                    or any(type(p) is not int for p in positions)):
-                raise ValueError("插图位置须与图片对应")
+                    or any(type(p) is not int for p in positions)
+                    or (single and (any(p < 1 or p > len("".join(values["正文"].split())) for p in positions)
+                                    or any(a >= b for a, b in zip(positions, positions[1:]))))):
+                raise ValueError("插图位置须与图片对应并按正文顺序排列")
         if positions is not None:
             values["插图位置"] = json.dumps(positions, ensure_ascii=False)
         key = uid("W", t["编号"], name, platform, values, [hashlib.sha256(b).hexdigest() for b in images])
