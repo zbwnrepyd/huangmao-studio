@@ -9,10 +9,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import sys
 from pathlib import Path
-from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -35,6 +33,10 @@ from hm.feishu import Feishu, FeishuError  # noqa: E402
 
 # V2.1 需要补齐的字段（与「纯飞书工作台」冻结规格一致；只增不删）
 NEW_FIELDS: list[dict] = [
+    {"field_name": "品牌", "type": 1},
+    {"field_name": "摘要", "type": 1},
+    {"field_name": "封面", "type": 17},
+    {"field_name": "阶段附件", "type": 17},
     {
         "field_name": "目标平台",
         "type": 3,
@@ -56,40 +58,26 @@ NEW_FIELDS: list[dict] = [
 
 def resolve_works(client) -> tuple[str, str | None]:
     """返回 (table_id, 物理表名或 None)。"""
-    override = os.environ.get("FEISHU_TABLE_WORKS", "").strip()
-    tables = client.tables()
-    if override:
-        name = next((n for n, tid in tables.items() if tid == override), None)
-        return override, name
-    for cand in sync_mod.TABLE_NAMES["works"]:
-        for name, tid in tables.items():
-            if name == cand or cand in name or name in cand:
-                return tid, name
-    raise FeishuError(
-        "未找到「作品库」数据表（可用表：%s）" % ", ".join(sorted(tables))
-    )
+    sync = sync_mod.Sync(client)
+    name = sync._physical_name("works")
+    return client.tables()[name], name
 
 
 def main() -> int:
     env_loader.load(setenv=True)
     client = Feishu()
     table_id, table_name = resolve_works(client)
-    if table_name:
-        path = client._table_path(table_name)
-    else:
-        path = client._tables_path + "/" + quote(table_id, safe="")
+    path = client._table_path(table_name)
     fields = client._fields(path)
+    for spec in NEW_FIELDS:
+        name = spec["field_name"]
+        if name in fields and fields[name].get("type") != spec["type"]:
+            raise FeishuError(f"「{name}」类型不匹配，未写入")
 
     report = []
     for desired in NEW_FIELDS:
         name = desired["field_name"]
         if name in fields:
-            existing = fields[name]
-            if existing.get("type") != desired["type"]:
-                raise FeishuError(
-                    f"字段「{name}」已存在但类型为 {existing.get('type')}，期望 {desired['type']}；"
-                    f"为保护现有数据，本次未做任何修改，请在飞书中人工核对"
-                )
             report.append({"field": name, "action": "skip", "detail": "已存在，类型一致"})
         else:
             client._call("POST", path + "/fields", desired)
@@ -124,3 +112,4 @@ if __name__ == "__main__":
     except (FeishuError, sync_mod.SyncError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1)
+

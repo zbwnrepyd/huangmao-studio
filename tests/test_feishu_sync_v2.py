@@ -194,6 +194,9 @@ class FakeFeishu:
 
     # ---- 记录 API（_call 模拟） ----
 
+    def _pages(self, path, *, page_size=100):
+        yield from self._call("GET", path, query={"page_size": page_size})["items"]
+
     def _call(self, method, path, body=None, query=None):
         query = query or {}
         body = body or {}
@@ -433,7 +436,7 @@ class FeishuSyncV2Tests(unittest.TestCase):
         self.assertEqual(titles, {"昨天晚聊", "三天前想法"})
 
     def test_03_create_关联母稿_与_多选实体复用(self):
-        """关联母稿落库；实体标签大小写/空格复用已有词，新词自动追加 options。"""
+        """关联母稿落库；实体标签大小写/空格复用已有词，新词交给记录接口，禁止改全表选项。"""
         created = self.sync.create({
             "标题": "新稿",
             "关联母稿": "W-001",
@@ -442,7 +445,7 @@ class FeishuSyncV2Tests(unittest.TestCase):
         record = self.work_record(created["record_id"])
         self.assertEqual(record["fields"]["关联母稿"], "W-001")
         self.assertEqual(record["fields"]["实体标签"], ["实体A", "新实体"])
-        self.assertEqual(self.fake.options("02 成稿库", "实体标签"), ["实体A", "新实体"])
+        self.assertEqual(self.fake.options("02 成稿库", "实体标签"), ["实体A"])
         self.assertEqual(created["id"], record["fields"]["短编号"])
 
     def test_04_update_字段改名硬报错(self):
@@ -504,7 +507,7 @@ class FeishuSyncV2Tests(unittest.TestCase):
         old = [{"file_token": "old_1", "name": "old.png"}]
         rid = self.seed_work(正文="旧文", 插图=old, 图片状态="已同步")
         trash = Path(self._tmp.name)
-        old_file = trash / "old_31d.json"
+        old_file = trash / "HM-042_20260101-100000.json"
         old_file.write_text('{"旧": "过期备份"}', encoding="utf-8")
         keep_file = trash / "keep_1d.json"
         keep_file.write_text('{"旧": "近期备份"}', encoding="utf-8")
@@ -669,6 +672,49 @@ class FeishuSyncV2Tests(unittest.TestCase):
         self.assertNotEqual(h1, h4)
         self.assertRegex(h1, r"^[0-9a-f]{64}$")
 
+    def test_other_number_cannot_match_auto(self):
+        self.seed_work(编号="W-002")
+        with self.assertRaises(SyncError):
+            self.sync.pull("W-042")
+
+    def test_unrelated_table_does_not_match(self):
+        self.fake._table_ids = {"99 封存 · 成稿库":"tblWorks"}
+        with self.assertRaises(SyncError):
+            self.sync.schema("works")
+
+    def test_text_id_and_publish_on_realistic_fields(self):
+        schema = self.fake._fields_by_tid["tblWorks"]
+        schema.pop("短编号")
+        for key in ("状态","品牌","摘要"):
+            schema[key] = _field(key, 1)
+        for key in ("封面","阶段附件"):
+            schema[key] = _field(key, 17)
+        created = self.sync.create(dict(标题="草稿",品牌="AI Startups",摘要="简述",目标平台="公众号"))
+        key = created["id"]
+        self.assertRegex(key,r"^W-[0-9a-f]{20}$")
+        rev = self.sync.pull(key)["rev_hash"]
+        with self.assertRaises(SchemaError):
+            self.sync.update(key,rev,{"插图":[]})
+        with self.assertRaises(SchemaError):
+            self.sync.update(key,rev,{"编号":"W-002"})
+        self.sync.publish(key,"定稿","https://example.org/a","2026-12-17T14:00:00+08:00")
+        self.assertEqual(self.sync.pull()["items"],[])
+        with self.assertRaises(ConflictError):
+            self.sync.publish(key,"不同稿","https://example.org/b","2026-12-18T14:00:00+08:00")
+        self.assertEqual(self.fake.read("03 运营中心")[0]["链接"],"https://example.org/a")
+
+    def test_attachments_are_ordered_and_links_are_ephemeral(self):
+        def att(tokens):
+            return [{"file_token":v, "tmp_url":"example"} for v in tokens]
+        self.assertEqual(canonical_rev({"插图":att("a")},"1"),
+                         canonical_rev({"插图":[{"file_token":"a"}]},"1"))
+        with self.assertRaises(ReadbackError):
+            self.sync._verify_writeback({"插图":att("ab")},{"插图":att("ba")},WORKS_FIELDS)
+
+    def test_do_not_rediscuss_unchanged_notes(self):
+        self.fake.seed("01 情报中心",{"编号":"I-2","我的想法":"看完","已聊指纹":sync_mod.uid("N","看完")})
+        self.assertEqual(self.sync.intel_list(),[])
+
     def test_20_table_id_映射与环境变量优先(self):
         """默认按候选名匹配三张表；works 优先环境变量 FEISHU_TABLE_WORKS。"""
         self.assertEqual(self.sync.table_id("works"), "tblWorks")
@@ -680,3 +726,4 @@ class FeishuSyncV2Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

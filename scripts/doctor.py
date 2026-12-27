@@ -160,70 +160,22 @@ def check_feishu(report: Report, loaded: dict, online: bool) -> None:
         return
     try:
         client = Feishu()
-        tables = client.tables()
-        works_name = None
-        for cand in sync_mod.TABLE_NAMES["works"]:
-            for name in tables:
-                if name == cand or cand in name or name in cand:
-                    works_name = name
-                    break
-            if works_name:
-                break
-        if not works_name:
-            report.add("FAIL", "飞书连通性", "未找到作品库（成稿库/作品库）数据表")
-            return
-        fields = client._fields(client._table_path(works_name))
-        required = ("编号", "标题", "正文", "状态")
-        v2 = ("目标平台", "来源情报", "关联母稿", "实体标签", "创作交接", "下一步", "缺口自白", "图片状态")
-        miss_v2 = [k for k in v2 if k not in fields]
-        miss_base = [k for k in required if k not in fields]
-        if miss_base:
-            report.add("FAIL", "飞书 works 表头", f"缺基础字段 {', '.join(miss_base)}")
-            return
-        # 自动编号查询自检：以剥离前缀后的值构造筛选，不报错即视为通过
-        auto = None
-        for name in sync_mod.AUTO_NUMBER_CANDIDATES:
-            if name in fields and (
-                fields[name].get("type") == 1005
-                or (fields[name].get("property") or {}).get("auto_serial")
-            ):
-                auto = name
-                break
-        probe = "（无自动编号字段，回退文本编号）" if auto is None else "（自动编号筛选自检通过）"
-        if auto:
-            client._call(
-                "GET",
-                client._table_path(works_name) + "/records",
-                query={
-                    "filter": f'CurrentValue.[{auto}]="{sync_mod.normalize_auto_id("HM-042")}"',
-                    "page_size": 5,
-                },
-            )
-        posts_name = next(
-            (
-                n
-                for n in tables
-                if any(
-                    n == c or c in n or n in c for c in sync_mod.TABLE_NAMES["posts"]
-                )
-            ),
-            None,
-        )
-        if posts_name:
-            post_fields = client._fields(client._table_path(posts_name))
-            post_miss = [k for k in ("作品编号", "稿件标题", "账号", "平台", "实际时间", "链接", "状态") if k not in post_fields]
-            probe += "；posts 表头齐全" if not post_miss else f"；posts 缺 {', '.join(post_miss)}"
+        sync = sync_mod.Sync(client)
+        for key, required in {
+            "works": "编号 标题 正文 品牌 摘要 插图 封面 阶段附件 状态 目标平台 来源情报 关联母稿 实体标签 创作交接 下一步 缺口自白 图片状态",
+            "posts": "编号 作品编号 稿件标题 账号 平台 实际时间 链接 状态",
+        }.items():
+            fields = sync.schema(key)["fields"]
+            missing = sorted(set(required.split()) - fields.keys())
+            report.add("FAIL" if missing else "OK", key + " 表头",
+                       "缺 " + "、".join(missing) if missing else "已读取，尚未测试写入")
+        items = sync.pull()["items"]
+        if items and items[0].get("id"):
+            sync.pull(items[0]["id"])
+            report.add("OK", "按实际作品编号回读")
         else:
-            probe += "；未找到发布记录表"
-        if miss_v2:
-            report.add(
-                "FAIL",
-                "飞书 works 表头",
-                f"缺 V2.1 字段 {', '.join(miss_v2)}，请运行 python scripts/setup_v2_fields.py 补齐{probe}",
-            )
-        else:
-            report.add("OK", "飞书 works 表头", f"基础与 V2.1 字段齐全{probe}")
-    except FeishuError as exc:
+            report.add("SKIP", "无可用于回读的活跃作品")
+    except (FeishuError, sync_mod.SyncError) as exc:
         report.add("FAIL", "飞书连通性", str(exc))
 
 
@@ -270,3 +222,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

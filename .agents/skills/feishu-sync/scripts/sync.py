@@ -60,7 +60,7 @@ AUTO_NUMBER_CANDIDATES: tuple[str, ...] = ("短编号",)
 ATTACHMENT_CANDIDATES: tuple[str, ...] = ("成图附件", "插图")
 
 # intel-list 判定为「已处理」的状态值
-DONE_STATUSES: tuple[str, ...] = ("已处理", "已归档", "忽略")
+DONE_STATUSES: tuple[str, ...] = ("已处理", "已归档", "忽略", "合并")
 
 
 class SyncError(RuntimeError):
@@ -80,15 +80,9 @@ class ReadbackError(SyncError):
 
 
 def normalize_auto_id(value) -> str:
-    """剥离飞书自定义自动编号的固定前缀：'HM-042' -> '42'；'042' -> '42'；'42' -> '42'。
-
-    取最后一串数字并去前导零；无数字时原样返回。
-    """
-    runs = re.findall(r"\d+", str(value))
-    if not runs:
-        return str(value)
-    digits = runs[-1].lstrip("0")
-    return digits or "0"
+    """只转换约定的 HM 编号。W-... 等业务主键不得误投另一行。"""
+    m = re.fullmatch(r"(?:HM-)?(\d+)", str(value), re.I)
+    return str(int(m[1])) if m else str(value)
 
 
 def canonical_rev(record: dict, last_modified: str) -> str:
@@ -100,6 +94,9 @@ def canonical_rev(record: dict, last_modified: str) -> str:
         fields = record["fields"]
     else:
         fields = record
+    # 飞书临时附件地址会轮换，仅把有序的文件标识计入版本。
+    fields = {k: [i.get("file_token") if isinstance(i, dict) and i.get("file_token") else i
+                  for i in v] if isinstance(v, list) else v for k, v in fields.items()}
     payload = (
         json.dumps(fields, sort_keys=True, ensure_ascii=False, default=str)
         + "|"
@@ -168,22 +165,15 @@ class Sync:
     def _physical_name(self, logical: str) -> str:
         candidates = TABLE_NAMES.get(logical, (logical,))
         tables = self.tables()
-        for cand in candidates:
-            for name in tables:
-                if name == cand or cand in name or name in cand:
-                    return name
-        raise SyncError(
-            f"未在飞书找到「{logical}」对应的数据表（可用表：{sorted(tables)}）"
-        )
+        exact = [name for name in candidates if name in tables]
+        override = os.getenv("FEISHU_TABLE_WORKS", "").strip() if logical == "works" else ""
+        if override:
+            exact = [name for name in exact if tables[name] == override]
+        if len(exact) != 1:
+            raise SyncError(f"{logical} 表名缺失、重名或绑定不符，请核对表标识")
+        return exact[0]
 
     def _path(self, logical: str) -> str:
-        if logical == "works":
-            override = os.environ.get("FEISHU_TABLE_WORKS", "").strip()
-            if override:
-                base = getattr(self.client, "_tables_path", None)
-                if not base:
-                    raise SyncError("FEISHU_TABLE_WORKS 需要客户端提供 _tables_path")
-                return base + "/" + quote(override, safe="")
         return self.client._table_path(self._physical_name(logical))
 
     def table_id(self, logical: str) -> str:
@@ -214,16 +204,13 @@ class Sync:
         return self.client._fields(self._path(logical))
 
     def auto_number_field(self, logical: str = "works") -> str | None:
-        """返回自动编号字段名（候选名优先，其次 type==1005 或 property 自动编号），无则 None。"""
+        """返回自动编号字段名（仅短编号列），无则 None。"""
         raw = self._raw_fields(logical)
         for name in AUTO_NUMBER_CANDIDATES:
             if name in raw and (
                 raw[name].get("type") == 1005
                 or (raw[name].get("property") or {}).get("auto_serial")
             ):
-                return name
-        for name, row in raw.items():
-            if row.get("type") == 1005 or (row.get("property") or {}).get("auto_serial"):
                 return name
         return None
 
@@ -245,6 +232,12 @@ class Sync:
         )
         return data.get("items") or []
 
+    @staticmethod
+    def _text_fields(fields, schema):
+        return {name: "".join(x.get("text", "") for x in value)
+                if schema.get(name, {}).get("type") == 1 and isinstance(value, list)
+                else value for name, value in fields.items()}
+
     def _mtime_of(self, path: str, item: dict) -> str:
         if item.get("last_modified_time"):
             return str(item["last_modified_time"])
@@ -262,19 +255,18 @@ class Sync:
         raw = self._raw_fields(logical)
         auto = self.auto_number_field(logical)
         items: list[dict] = []
-        if auto:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", str(key)):
+            raise SyncError("作品编号格式错误")
+        if auto and re.fullmatch(r"(?:HM-)?\d+", str(key), re.I):
             items = self._list_records(path, auto, normalize_auto_id(key))
         if not items and "编号" in raw:
-            fallback = self._list_records(path, "编号", str(key))
-            if not fallback and auto:
-                fallback = self._list_records(path, "编号", normalize_auto_id(key))
-            items = fallback
+            items = self._list_records(path, "编号", str(key))
         if not items:
             raise SyncError(f"未找到「{logical}」中编号为 {key} 的记录")
         if len(items) > 1:
             raise SyncError(f"编号 {key} 命中多条记录，请核对数据表")
         item = items[0]
-        fields = item.get("fields") or {}
+        fields = self._text_fields(item.get("fields") or {}, raw)
         last_modified = self._mtime_of(path, item)
         display = fields.get(auto) if auto else None
         display = display or fields.get("编号") or str(key)
@@ -294,10 +286,11 @@ class Sync:
         rows = self.client.read(self._physical_name("intel"))
         out = []
         for row in rows:
-            if row.get("状态") in DONE_STATUSES:
+            if row.get("状态") in DONE_STATUSES or row.get("筛选反馈") == "不相关":
                 continue
             if row.get("晚上聊") is True or (
                 row.get("我的想法") and str(row.get("我的想法")).strip()
+                and uid("N", str(row["我的想法"]).strip()) != row.get("已聊指纹")
             ):
                 out.append(row)
         return out
@@ -316,15 +309,17 @@ class Sync:
             }
         path = self._path("works")
         auto = self.auto_number_field("works")
-        data = self.client._call("GET", path + "/records", query={"page_size": 100})
+        raw = self._raw_fields("works")
+        items = list(self.client._pages(path + "/records", page_size=500))
+        items.sort(key=lambda item: int(item.get("last_modified_time") or item.get("created_time") or 0))
         summaries = []
-        for item in data.get("items") or []:
-            fields = item.get("fields") or {}
-            if fields.get("状态") == "弃稿":
+        for item in items:
+            fields = self._text_fields(item.get("fields") or {}, raw)
+            if fields.get("状态") in ("弃稿", "已发布", "已归档") or fields.get("是否发布"):
                 continue
             summaries.append(
                 {
-                    "id": fields.get(auto) if auto else fields.get("编号"),
+                    "id": fields.get(auto) or fields.get("编号"),
                     "标题": fields.get("标题", ""),
                     "状态": fields.get("状态", ""),
                     "品牌": fields.get("品牌", ""),
@@ -339,57 +334,34 @@ class Sync:
 
     # ---- 选项防分裂 ----
 
-    def _match_option(self, options, value, field_name, spec, path) -> str:
-        target = _norm_option(value)
-        for option in options:
-            if _norm_option(option) == target:
-                return option
-        new_name = str(value).strip()
-        field_id = spec.get("field_id")
-        if not field_id:
-            raise SyncError(
-                f"字段「{field_name}」缺少 field_id，无法追加选项「{new_name}」，请核对表头"
-            )
-        updated = [{"name": option} for option in options] + [{"name": new_name}]
-        self.client._call(
-            "PUT",
-            path + f"/fields/{field_id}",
-            {"field": {"type": spec.get("type"), "property": {"options": updated}}},
-        )
-        return new_name
-
-    def _ensure_options(self, path, raw, payload: dict) -> None:
-        """单选/多选字段：忽略大小写与空格优先复用已有选项，新词先追加 options 再写入。"""
-        for name in list(payload):
-            spec = raw.get(name) or {}
-            ftype = spec.get("type")
-            if ftype not in (3, 4):
+    @staticmethod
+    def _ensure_options(raw, payload):
+        """只规范本行的值，禁止修改全表的选项定义、颜色与顺序。"""
+        for name, value in payload.items():
+            spec = raw[name]
+            kind = spec.get("type")
+            if kind not in (3, 4):
                 continue
-            options = [
-                option.get("name")
-                for option in (spec.get("property") or {}).get("options") or []
-                if isinstance(option, dict) and option.get("name")
-            ]
-            if ftype == 3:
-                payload[name] = self._match_option(
-                    options, payload[name], name, spec, path
-                )
-            else:
-                values = payload[name]
-                if isinstance(values, str):
-                    values = [values]
-                seen: set[str] = set()
-                unique: list[str] = []
-                for value in values:
-                    key = _norm_option(value)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    unique.append(value)
-                payload[name] = [
-                    self._match_option(options, value, name, spec, path)
-                    for value in unique
-                ]
+            known = {_norm_option(o["name"]): o["name"] for o in
+                     (spec.get("property") or {}).get("options", []) if o.get("name")}
+            values = [value] if isinstance(value, str) else value
+            if not isinstance(values, list) or (kind == 3 and len(values) != 1):
+                raise SchemaError(f"请检查「{name}」的选项格式")
+            result = {}
+            for v in values:
+                if not isinstance(v, str) or not v.strip():
+                    raise SchemaError(f"「{name}」存在空选项")
+                key = _norm_option(v)
+                if kind == 3 and known and key not in known:
+                    raise SchemaError(f"「{name}」选项不存在，请核对飞书")
+                result.setdefault(key, known.get(key, v.strip()))
+            payload[name] = list(result.values()) if kind == 4 else next(iter(result.values()))
+
+    @staticmethod
+    def _guard_fields(raw, payload):
+        for field in payload:
+            if field in ("编号", "短编号", "是否发布", "图片状态") or raw[field]["type"] not in (1, 2, 3, 4, 7, 15):
+                raise SchemaError(f"不可直接覆盖「{field}」，附件请用上传操作或在飞书手动维护")
 
     # ---- 新建 / 更新 ----
 
@@ -404,15 +376,20 @@ class Sync:
                 f"以下字段不在「作品库」表头中（可能被改名，已中止且未写入）：{'、'.join(missing)}；请用 schema 核对表头"
             )
         auto = self.auto_number_field("works")
-        if auto is None and "编号" in raw and "编号" not in payload:
+        self._guard_fields(raw, payload)
+        if "编号" in raw and raw["编号"]["type"] == 1:
             payload["编号"] = uid("W", datetime.now(BEIJING).isoformat())
-        self._ensure_options(path, raw, payload)
+        self._ensure_options(raw, payload)
         response = self.client._call("POST", path + "/records", {"fields": payload})
         record = response.get("record") or {}
         record_id = record.get("record_id")
         if not record_id:
             raise SyncError("新建作品后未返回 record_id")
-        fields = record.get("fields") or {}
+        fields = self._text_fields(record.get("fields") or {}, raw)
+        if not fields or (auto and not fields.get(auto)):
+            saved = self.client._call("GET", path + f"/records/{record_id}")["record"]
+            fields = self._text_fields(saved["fields"], raw)
+        self._verify_writeback(fields, payload, raw)
         display = fields.get(auto) if auto else None
         display = display or fields.get("编号") or payload.get("编号")
         return {"id": display, "record_id": record_id}
@@ -424,7 +401,7 @@ class Sync:
         except OSError as exc:
             raise SyncError(f"无法创建本地留底目录 {self.trash_dir}：{exc}") from None
         safe = re.sub(r"[^0-9A-Za-z_-]", "_", str(key))
-        ts = datetime.now(BEIJING).strftime("%Y%m%d-%H%M%S")
+        ts = datetime.now(BEIJING).strftime("%Y%m%d-%H%M%S-%f")
         snapshot = self.trash_dir / f"{safe}_{ts}.json"
         snapshot.write_text(
             json.dumps(
@@ -437,6 +414,8 @@ class Sync:
         )
         cutoff = time.time() - 30 * 24 * 3600
         for old in self.trash_dir.glob("*.json"):
+            if not re.fullmatch(r"[A-Za-z0-9_-]+_\d{8}-\d{6}(-\d{6})?\.json", old.name):
+                continue
             try:
                 if old.stat().st_mtime < cutoff:
                     old.unlink()
@@ -469,6 +448,7 @@ class Sync:
                 f"以下字段不在「作品库」表头中（可能被改名，已中止且未写入）：{'、'.join(missing)}；请用 schema 核对表头"
             )
 
+        self._guard_fields(raw, payload)
         # ① 写前冲突检测
         if not force and expected_rev != rec["rev_hash"]:
             raise ConflictError(
@@ -502,13 +482,6 @@ class Sync:
                 raise SyncError(
                     f"第 {index} 张图上传失败，已中止，云端旧附件保持不变（{exc}）"
                 ) from None
-        if images and not force:
-            again = self.find_record("works", key)
-            if again["rev_hash"] != rec["rev_hash"]:
-                raise ConflictError(
-                    "传图期间云端被并发修改，已中止写入，新图未落库、旧附件保持不变。请重新 pull 后合并。"
-                )
-
         fields_to_write = dict(payload)
         att_field = self.attachment_field("works")
         status_field = "图片状态" if "图片状态" in raw else None
@@ -530,7 +503,7 @@ class Sync:
             fields_to_write[status_field] = "图片需更新"
 
         # ⑤ 多选/单选实体防分裂：复用已有选项，新词先追加
-        self._ensure_options(path, raw, fields_to_write)
+        self._ensure_options(raw, fields_to_write)
 
         # 附件整套替换（若本次传图）
         if tokens:
@@ -545,7 +518,11 @@ class Sync:
                 "rev_hash": rec["rev_hash"],
             }
 
-        # 原子写入（附件字段必须走 _call PUT；hm/feishu.py 的 write() 会过滤 type 17）
+        # 仅缩小并发窗口。即使用户选择以当前稿为准，也不得覆盖传图期间的新修改。
+        again = self.find_record("works", key)
+        if again["record_id"] != rec["record_id"] or again["rev_hash"] != rec["rev_hash"]:
+            raise ConflictError("保存期间云端发生变更，请重新拉取。")
+        # 一次写入整套引用，上传失败不更改记录。
         self.client._call(
             "PUT", path + f"/records/{rec['record_id']}", {"fields": fields_to_write}
         )
@@ -571,10 +548,8 @@ class Sync:
                         f"回读复核失败：多选「{name}」落库 {got}，期望 {want}"
                     )
             elif ftype == 17:
-                want = sorted(str(v.get("file_token")) for v in value)
-                got = sorted(
-                    str(v.get("file_token")) for v in (actual or []) if isinstance(v, dict)
-                )
+                want = [v.get("file_token") for v in value]
+                got = [v.get("file_token") for v in (actual or []) if isinstance(v, dict)]
                 if want != got:
                     raise ReadbackError(f"回读复核失败：附件「{name}」落库与上传不一致")
             elif value in ("", None):
@@ -640,6 +615,8 @@ class Sync:
                 raise SyncError(
                     f"未找到匹配账号（品牌={brand!r}，平台={platform!r}），请用 --account xhs|wx|mirror 指定"
                 )
+        if entry["平台"] != platform or (work_fields.get("品牌") and entry["名称"] != work_fields["品牌"]):
+            raise SyncError("指定账号不符合本篇平台或品牌")
         account_id = entry["编号"]
         actual = parse_published_at(published_at)
 
@@ -654,21 +631,17 @@ class Sync:
             )
 
         rows = self.client.read(posts_name)
-        target = None
-        for row in rows:
-            if (
-                row.get("作品编号") == work_no
-                and row.get("链接") == url
-                and platform_matches(row.get("平台"))
-            ):
-                target = row
-                break
         pid = uid("P", work_no, account_id)
-        if target is None:
-            for row in rows:
-                if row.get("编号") == pid and row.get("状态") in ("待发布", "已发布"):
-                    target = row
-                    break
+        matching = [row for row in rows if row.get("编号") == pid or (
+            row.get("作品编号") == work_no and platform_matches(row.get("平台"))
+            and row.get("链接") == url)]
+        if len(matching) > 1:
+            raise ConflictError("发布记录不唯一，请先核对")
+        target = matching[0] if matching else None
+        if target and (target.get("链接") not in (url, "", None)
+                       or target.get("作品编号") != work_no or not platform_matches(target.get("平台"))
+                       or target.get("账号") not in (entry["名称"],account_id)):
+            raise ConflictError("已有其他发布记录，保留原链接与回填数据")
 
         update_fields = {
             "稿件标题": title,
@@ -686,7 +659,7 @@ class Sync:
             raise SchemaError(
                 f"以下字段不在「发布记录」表头中（可能被改名，已中止）：{'、'.join(set(missing))}"
             )
-        self._ensure_options(path, raw, update_fields)
+        self._ensure_options(raw, update_fields)
 
         if target:
             record_id = target["_rid"]
@@ -706,11 +679,18 @@ class Sync:
             if not post_record_id:
                 raise SyncError("登记发布后未返回发布记录 ID")
 
+        post = self.client._call("GET", path + f"/records/{post_record_id}")["record"]
+        self._verify_writeback(self._text_fields(post["fields"], raw),
+                               {**update_fields, "作品编号":work_no, "链接":url}, raw)
+        if self.find_record("works", key)["rev_hash"] != rec["rev_hash"]:
+            raise ConflictError("发布已登记，作品已变更，请核对后重试")
         # works 状态 -> 已发布（回读复核）
         work_path = self._path("works")
         work_raw = self._raw_fields("works")
         work_updates = {"状态": "已发布"}
-        self._ensure_options(work_path, work_raw, work_updates)
+        if "状态" not in work_raw:
+            raise SchemaError("成稿库缺状态列")
+        self._ensure_options(work_raw, work_updates)
         if "是否发布" in work_raw:
             work_updates["是否发布"] = True
         self.client._call(
@@ -800,3 +780,4 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -112,20 +112,22 @@ def load(keys: tuple[str, ...] = DEFAULT_KEYS, setenv: bool = True) -> dict[str,
 
     返回仅含 keys 中命中项的 dict。
     """
-    merged: dict[str, str] = {}
-    merged.update(keychain_credentials())
-    merged.update(load_dotenv())
+    merged = load_dotenv()
+    if any(not os.environ.get(k) and not merged.get(k) for k in keys):
+        merged = {**keychain_credentials(), **merged}
     merged.update({k: os.environ[k] for k in keys if os.environ.get(k)})
     if setenv:
         for k, v in merged.items():
-            os.environ.setdefault(k, v)
+            if k in (*keys, "FEISHU_TABLE_WORKS", "HM_TABLE_IDS") and v and not os.environ.get(k):
+                os.environ[k] = v
     return {k: merged[k] for k in keys if merged.get(k)}
 
 
 if __name__ == "__main__":
     found = load(setenv=True)
     for k, v in found.items():
-        print(f"{k}={v[:6]}…({len(v)} 字符)")
+        print(f"{k} 已配置")
     if not found:
         print("未找到任何凭证：os.environ、仓库 .env 与 macOS 钥匙串均无命中。")
         sys.exit(1)
+
