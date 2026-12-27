@@ -358,9 +358,14 @@ def execute(a):
     elif cmd == "manual":
         print("处理人工记录", ingest.manual(db))
     elif cmd in ("cycle", "collect"):
-        before = len(db.rows("情报库")) if cmd == "cycle" else 0
+        prior = {r["编号"] for r in db.rows("情报库")} if cmd == "cycle" else set()
+        before = len(prior)
+        # 手动点 cycle 即刻检查已启用的新闻源。定时触发仍按各自的检查间隔执行。
+        manual_cycle = (cmd == "cycle" and online and os.getenv("GITHUB_ACTIONS") == "true"
+                        and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                        and os.getenv("ACTION") == "cycle")
         failed = ingest.collect(
-            db, getattr(a, "force", False), getattr(a, "only", None)
+            db, manual_cycle or getattr(a, "force", False), getattr(a, "only", None)
         )
         if cmd == "cycle" and online and os.getenv("HM_DEEPSEEK_API_KEY"):
             from . import translation
@@ -375,10 +380,17 @@ def execute(a):
             added = len(db.rows("情报库")) - before
             coverage = reading.summary_coverage(db)
         db.save()
-        if cmd == "cycle" and fresh:
+        if cmd == "cycle" and (fresh or (manual_cycle and os.getenv("HM_DEEPSEEK_API_KEY"))):
             flash.run(db, fresh)
             reading.refresh(db)
             coverage = reading.summary_coverage(db)
+        if cmd == "cycle" and online:
+            new = [r for r in db.rows("情报库") if r["编号"] not in prior and r.get("采集方式") == "自动"]
+            summaries = [str(r.get("中文摘要") or "") for r in new]
+            ready = sum(all(tag in text for tag in ("【背景】", "【过程】", "【结果】")) for text in summaries)
+            print("新增自动新闻", len(new), "其中三段摘要", ready,
+                  "新跑分新闻", sum(bool(r.get("跑分编号")) for r in new))
+            print("在读待补原因", reading.coverage_report(db)["待补原因"])
     elif cmd == "brief":
         dump(work.brief(db, a.topic, a.platform))
         return
@@ -445,3 +457,4 @@ if __name__ == "__main__":
     except (ValueError, OSError, RuntimeError, KeyError) as e:
         print("运行未完成", str(e), file=sys.stderr)
         sys.exit(1)
+

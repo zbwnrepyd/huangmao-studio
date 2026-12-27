@@ -254,7 +254,12 @@ def _run(db, rows, key):
     deadline = time.monotonic() + RUN_SECONDS
     today = date.fromisoformat(intake.now()[:10])
     db.require("工作台", LEDGER + "-guard")
-    state = _read(db.require("工作台", LEDGER), today)
+    ledger = db.require("工作台", LEDGER)
+    state = _read(ledger, today)
+    # 没有新译文时也刷新旧额度说明。校验原账本后仅写变化字段，不重置本月用量。
+    if (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and (db.max_writes is None or db.written < db.max_writes)):
+        _commit(db, state)
     sent = 0
     budget_skipped = set()
     for row in rows:

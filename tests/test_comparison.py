@@ -126,3 +126,36 @@ def test_native_question_is_not_an_outcome():
     summary = comparison.native("合同审查工具实测", "Claude 和 Gemini 哪个更快？两者用了相同的合同。")
     assert "【结果】原文片段未说明" in summary
     assert "相同的合同" in summary
+
+
+@pytest.mark.parametrize("event,force", [("workflow_dispatch",True),("schedule",False)])
+def test_manual_cycle_only_polls_enabled_sources_immediately(monkeypatch,event,force):
+    from hm import __main__
+    from types import SimpleNamespace
+    db=Store()
+    monkeypatch.setenv("ACTION","cycle")
+    monkeypatch.setenv("GITHUB_ACTIONS","true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME",event)
+    monkeypatch.delenv("HM_DEEPSEEK_API_KEY",raising=False)
+    monkeypatch.setattr(__main__,"Feishu",lambda:object())
+    monkeypatch.setattr(__main__,"Store",lambda **kwargs:db)
+    collect=Mock(return_value=[])
+    monkeypatch.setattr(intake,"collect",collect)
+    __main__.execute(SimpleNamespace(cmd="cycle",online=True))
+    collect.assert_called_once_with(db,force,None)
+
+
+def test_empty_manual_cycle_repairs_ledger_label_without_charging(monkeypatch):
+    db=Store(remote=MemoryRemote())
+    monkeypatch.setenv("GITHUB_EVENT_NAME","workflow_dispatch")
+    flash.provision(db)
+    flash._write(db,dict(version=2,day=intake.now()[:10],daily=1321,monthly=6009,keys=[],halt=False))
+    db.put("工作台",flash.LEDGER,今日安排="旧额度")
+    db.save()
+    before=db.require("工作台",flash.LEDGER)["预算账本"]
+    with_send=Mock()
+    monkeypatch.setattr(flash,"_send",with_send)
+    flash._run(db,[],"unused")
+    with_send.assert_not_called()
+    ledger=db.require("工作台",flash.LEDGER)
+    assert ledger["预算账本"]==before and "/0.70" in ledger["今日安排"]
