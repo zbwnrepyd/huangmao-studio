@@ -95,7 +95,7 @@ def test_fact_import_preview_and_approval_lock(tmp_path):
 
 
 def test_bad_source_settings_are_isolated(monkeypatch, capsys):
-    sources = intake.config()[:6]
+    sources = [s for s in intake.config() if not intake.board_only(s)][:6]
     monkeypatch.setattr(intake, 'config', lambda: sources)
     db = Store()
     values = [None, -1, 'invalid', 1, 1]

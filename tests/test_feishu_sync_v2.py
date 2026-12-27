@@ -530,6 +530,15 @@ class FeishuSyncV2Tests(unittest.TestCase):
         self.assertTrue(snapshots, "应生成一份旧正文快照")
         self.assertTrue(any("旧文" in p.read_text(encoding="utf-8") for p in snapshots))
 
+    def test_manual_work_without_internal_id(self):
+        self.seed_work(编号="", 品牌="黄毛 Benchmark")
+        for _ in range(2):
+            self.sync.publish("HM-042","手工稿","https://example.org/post",1766836800000)
+        posts = self.fake.read("03 运营中心")
+        self.assertEqual(len(posts),1)
+        self.assertRegex(posts[0]["作品编号"], r"^W-[0-9a-f]{20}$")
+        self.assertEqual(self.sync.pull("HM-042")["fields"]["编号"], posts[0]["作品编号"])
+
     def test_09_publish_字段映射_与_重试幂等(self):
         """posts 字段映射（稿件标题/链接/实际时间/作品编号/平台/账号）；
         同（作品编号,平台,链接）重试命中更新不新建；works 行置已发布。"""

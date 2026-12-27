@@ -17,7 +17,8 @@
     "evidence": "https://artificialanalysis.ai/articles/claude-opus-5-6-and-sonnet-5-6",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "在这次综合测试中，Opus 5.6 即使开低档也比 Opus 5.5 最高档多 4 分。"
+    "takeaway": "在这次综合测试中，Opus 5.6 即使开低档也比 Opus 5.5 最高档多 4 分。",
+    "ranking": "第 1 名  Claude Opus 5.6（最高档）"
   },
   {
     "id": "arena-image",
@@ -37,7 +38,8 @@
     "evidence": "https://arena.ai/leaderboard/image/text-to-image",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "总榜反映整体审美偏好，不能据此判断哪款模型写汉字最准确。"
+    "takeaway": "总榜反映整体审美偏好，不能据此判断哪款模型写汉字最准确。",
+    "ranking": "第 1 名  GPT-Image-2.5 Sunburst"
   },
   {
     "id": "arc-agi",
@@ -57,7 +59,8 @@
     "evidence": "https://arcprize.org/blog/arc-prize-2026-results-analysis",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "在这次交互测试中，同一模型采用不同的记忆设置，得分相差 44 个百分点。"
+    "takeaway": "在这次交互测试中，同一模型采用不同的记忆设置，得分相差 44 个百分点。",
+    "ranking": ""
   },
   {
     "id": "metr-horizon",
@@ -77,7 +80,8 @@
     "evidence": "https://metr.org/time-horizons/",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "50% 时间跨度为一小时，指人类专家耗时一小时的任务，模型预计能完成一半。"
+    "takeaway": "50% 时间跨度为一小时，指人类专家耗时一小时的任务，模型预计能完成一半。",
+    "ranking": ""
   },
   {
     "id": "matharena",
@@ -97,7 +101,8 @@
     "evidence": "https://matharena.ai/models/anthropic_opus_56_max",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "在 2026 年 11 月的两组题里，Opus 5.6 最高档都只答对了约一半。"
+    "takeaway": "在 2026 年 11 月的两组题里，Opus 5.6 最高档都只答对了约一半。",
+    "ranking": ""
   },
   {
     "id": "livecodebench",
@@ -117,7 +122,8 @@
     "evidence": "https://github.com/LiveCodeBench/LiveCodeBench",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "同一批难题上首次通过率越高，模型越常一次写对，不能由此推断它能维护大型工程。"
+    "takeaway": "同一批难题上首次通过率越高，模型越常一次写对，不能由此推断它能维护大型工程。",
+    "ranking": ""
   },
   {
     "id": "swe-verified",
@@ -137,7 +143,8 @@
     "evidence": "https://www.swebench.com/",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "固定工具后，解决率越高，说明该模型能修好更多经测试验证的仓库问题。"
+    "takeaway": "固定工具后，解决率越高，说明该模型能修好更多经测试验证的仓库问题。",
+    "ranking": ""
   },
   {
     "id": "cua-work",
@@ -157,7 +164,8 @@
     "evidence": "https://www.vals.ai/benchmarks/cua_work",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "这批专业工单中，即使第一名的通过率也没过半，交付前仍需人工复核。"
+    "takeaway": "这批专业工单中，即使第一名的通过率也没过半，交付前仍需人工复核。",
+    "ranking": "第 1 名  Claude Opus 5.6"
   },
   {
     "id": "personal-agent",
@@ -177,7 +185,8 @@
     "evidence": "https://personalagenteval.com/",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "助手能记住旧信息，也可能漏掉后来改变的安排。涉及变更时应主动确认。"
+    "takeaway": "助手能记住旧信息，也可能漏掉后来改变的安排。涉及变更时应主动确认。",
+    "ranking": "第 1 名  Muse Wonder（跨任务记忆）  第 2 名  Instinct  第 3 名  Claude Duet"
   },
   {
     "id": "osworld",
@@ -197,7 +206,8 @@
     "evidence": "https://os-world.github.io/",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "在 500 步限制下，表现最好的配置部分得分为 54.8%，整项完成率只有 20.6%。"
+    "takeaway": "在 500 步限制下，表现最好的配置部分得分为 54.8%，整项完成率只有 20.6%。",
+    "ranking": ""
   },
   {
     "id": "deepresearch",
@@ -217,7 +227,8 @@
     "evidence": "https://github.com/Ayanami0730/deep_research_bench/blob/main/README.md",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "报告得分高不保证引文可靠。需要逐条核查出处时，应单看引用准确性。"
+    "takeaway": "报告得分高不保证引文可靠。需要逐条核查出处时，应单看引用准确性。",
+    "ranking": ""
   },
   {
     "id": "terminal-bench",
@@ -237,7 +248,8 @@
     "evidence": "https://www.tbench.ai/news/terminal-bench-4-1",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "4.1 版复评后，35 个智能体的分数都在原先的统计误差范围内。"
+    "takeaway": "4.1 版复评后，35 个智能体的分数都在原先的统计误差范围内。",
+    "ranking": ""
   },
   {
     "id": "music-listeners",
@@ -257,6 +269,7 @@
     "evidence": "https://aimusicbenchmark.org/",
     "added": "2026-12-24",
     "checked": "2026-12-26",
-    "takeaway": "按场景等权计分，Mureka 得分 65.6%，Suno 为 62.5%。两者的估计区间有重叠。"
+    "takeaway": "按场景等权计分，Mureka 得分 65.6%，Suno 为 62.5%。两者的估计区间有重叠。",
+    "ranking": ""
   }
 ]

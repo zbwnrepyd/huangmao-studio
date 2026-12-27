@@ -7,6 +7,8 @@ description: 使用时机：主编提出与黄毛编辑部选题、研究、写�
 
 把主编的一句话意图拆成本轮要做的局部步骤，调用已安装的专业 Skill 执行，阶段结束后把进展写回飞书。不是固定流水线，每一步都可以单独做、跳过或反过来做。
 
+黄毛选型稿先让读者看清「什么场景选谁，换什么条件就改选」。再用容易扫读的对照说明任务、成本、比较过程、结果和局限，区分实测、自报和推断。优先查近几天的公开比较与原始出处，注明版本和时间。没有证据就列待验证项。不得把名次当推荐，不按榜单异动派题。小红书先由主编手工确定一篇的表达和版式，AI 按需处理局部工作，不强制页数或顺序。
+
 遵循根目录[工作约定](../../../AGENTS.md)。按意图选择客户端可用的工具，可替换。已知示例包括 huangmao-topic、huangmao-research、huangmao-editor、huangmao-review、editorial-review、human-writing、humanwriting，以及 write-benchmark-frontier、write-huangmao-theater、write-ai-selection-guide、write-ai-startup-atlas。
 
 ## 先手工做稿

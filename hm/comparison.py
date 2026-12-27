@@ -124,14 +124,16 @@ def native(title, raw):
     parts = [x.strip() for x in re.split(r"(?<=[。！？])|\n", raw) if x.strip()]
     selected = focus(parts, title)
     basis = [x for x in selected if comparable({"摘要": x})]
-    result = next((x for x in basis if _OUTCOME.search(x) or _STRONG.search(x)
-                   and not re.search(r"对比|横评|vs", x, re.I)), None)
+    result = next((x for x in basis if not re.search(r"谁|哪个|哪款|[?？]", x) and (
+        _OUTCOME.search(x) or _STRONG.search(x) and not re.search(r"对比|横评|vs", x, re.I))), None)
     if not result:
-        result = next((x for x in selected if _OUTCOME.search(x)), None)
+        result = next((x for x in selected if _OUTCOME.search(x) and not re.search(r"谁|哪个|哪款|[?？]", x)), None)
     method = next((x for x in selected if x != result and _METHOD.search(x)), None)
     context = next((x for x in basis if x not in (method, result)), title)
-    if not comparable({"标题": context}) and result:
+    if not comparable({"标题": context}) and result and not (_CONTEXT.search(context) or _METHOD.search(context)):
         context = next((x for x in selected if x not in (result, method) and _METHOD.search(x)), "原文未单独交代")
+    if context == result:
+        context = "原文未单独交代"
     def fit(text, n):
         return text if text and len(text) <= n and "…" not in text else "原文片段未说明"
     if result and len(result) > 125:

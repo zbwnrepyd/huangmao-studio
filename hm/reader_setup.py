@@ -185,7 +185,7 @@ def source_rollout(api):
     catalog = intake.config()
     new = [s for s in catalog if s["id"] not in existing and s.get("first_hours")]
     intake.seed_sources(db, additions_only=True)
-    candidates = [s for s in catalog if s.get("first_hours") and
+    candidates = [s for s in catalog if not intake.board_only(s) and s.get("first_hours") and
                   (row := db.get("信源库", s["id"])) and row.get("启用") is True and
                   not row.get("最近成功")]
     failed = []

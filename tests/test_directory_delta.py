@@ -52,9 +52,9 @@ def test_version_notices_preserve_history_and_do_not_assert_scores(sid, monkeypa
                      "sha": sha * 40, "lastModified": date}
         monkeypatch.setattr(collect, "_download", lambda _: json.dumps(data).encode())
         assert not intake.collect(db, force=True)
-        # 目录修订没有两个比较对象，仍检查源但不入新闻。
+        # 目录修订不再轮询，也不改变旧记录。
         assert not db.rows("情报库") and not db.rows("跑分档案")
-        assert db.require("信源库", sid)["最近成功"]
+        assert not db.require("信源库", sid).get("最近成功")
 
 
 def test_scheduled_collect_respects_feishu_blank_and_user_override(monkeypatch):
@@ -68,7 +68,7 @@ def test_scheduled_collect_respects_feishu_blank_and_user_override(monkeypatch):
         return [{"标题": "mock", "原始链接": "https://example.org/a"}], []
     monkeypatch.setattr(collect, "fetch", fake)
     assert not intake.collect(db, force=True)
-    assert set(hits) == {s["id"] for s in intake.config() if s["enabled"]} - {"metr-blog"} | {"openai"}
+    assert set(hits) == {s["id"] for s in intake.config() if s["enabled"] and not intake.board_only(s)} - {"metr-blog"} | {"openai"}
 
 
 def test_fresh_install_does_not_replay_legacy_rss(monkeypatch):

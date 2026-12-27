@@ -32,7 +32,11 @@ def test_feishu_checks_fields_and_handoff(monkeypatch):
         def _table_path(self, table): return table
         def _fields(self, table):
             logical = next(k for k, v in check.layout.ACTIVE.items() if v == table)
-            return {k: {"type": v} for k, v in check.layout.FIELDS[logical].items()}
+            fields = {k: {"type": v} for k, v in check.layout.FIELDS[logical].items()}
+            if logical == "作品库":
+                from scripts.setup_v2_fields import NEW_FIELDS
+                fields.update({item["field_name"]:item for item in NEW_FIELDS})
+            return fields
     monkeypatch.setattr(check, "Feishu", Fake)
     calls = []
     monkeypatch.setattr(check.desk, "today", lambda db, with_columns: calls.append(with_columns) or {"数据来源": "飞书", "启用栏目": ["模拟"], "晚上聊": []})

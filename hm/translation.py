@@ -161,7 +161,7 @@ def refresh_pending(db):
     pending = {}
     for r in db.rows("情报库"):
         sid = r.get("信源编号")
-        if (sid in seen or sid not in catalog or not r.get("阅读中")
+        if (sid in seen or sid not in catalog or intake.board_only(catalog[sid]) or not r.get("阅读中")
                 or reading._reading_note(r)
                 or not matches(r, r, catalog) or len((r.get("摘要") or "").strip()) < 32
                 or (db.get("信源库", sid) or {}).get("启用") is not True):

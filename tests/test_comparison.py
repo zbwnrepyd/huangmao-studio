@@ -80,14 +80,13 @@ def test_budget_after_old_daily_cap(monkeypatch):
     assert sent.call_count == 1
 
 
-def test_rank_only_single_archived_and_comparison_displayed():
-    from tests.test_score_updates import score, SOURCE, FIRST, NEXT
+def test_comparative_editorial_but_not_score_changes():
+    from tests.test_score_updates import score, NEXT
     db=Store()
-    intake.batch(db,SOURCE,[],[score(0)],FIRST)
-    assert intake.batch(db,SOURCE,[],[dict(score(0),得分=59)],NEXT)==(0,1)
-    assert not db.rows("情报库")
-    intake.batch(db,SOURCE,[],[dict(score(0),得分=59),score(1)],NEXT)
-    assert "Model 0 59%" in digest.score(db.rows("情报库")[0])["中文摘要"]
+    story=dict(标题="Claude 比 Gemini 更适合写代码吗？", 原始链接="https://example.com/opinion")
+    assert intake.batch(db, {"id":"metr-blog"}, [story], [score(0),score(1)], NEXT)==(1,0)
+    assert db.rows("情报库")[0]["标题"]==story["标题"]
+    assert not db.rows("跑分档案")
 
 
 @pytest.mark.parametrize("day,limit", [
@@ -121,3 +120,9 @@ def test_summary_evidence_and_native():
     _, zh = reading.content(article(标题="编程工具实测",摘要="公司召开新品发布会。团队测试了相同的工单。Claude 比 Gemini 快了 5 秒。"))
     assert "发布会" not in zh and "5 秒" in zh and "相同的工单" in zh
     assert all(tag in zh for tag in ("【背景】","【过程】","【结果】"))
+
+
+def test_native_question_is_not_an_outcome():
+    summary = comparison.native("合同审查工具实测", "Claude 和 Gemini 哪个更快？两者用了相同的合同。")
+    assert "【结果】原文片段未说明" in summary
+    assert "相同的合同" in summary

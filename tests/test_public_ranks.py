@@ -26,7 +26,7 @@ def test_escape_content_and_reject_unsafe_links(monkeypatch):
     html = public_ranks.rank_html('models')
     assert '&lt;榜单&gt;' in html and '<榜单>' not in html
     assert 'href="javascript:' not in html and 'https://example.com/?a=1&amp;b=2' in html
-    assert '更新 未披露' in html and '2025-01-01' not in html
+    assert '<dt>更新时间</dt><dd>未披露' in html and '2025-01-01' not in html
     assert 'id="test"' in html and 'href="#test"' in html
 
 
@@ -37,27 +37,30 @@ def test_static_navigation(monkeypatch):
     assert 'href="models.html"' in html and 'href="products.html"' in html
 
 
-def test_cards_and_details_show_interpretation_and_verified_update(monkeypatch):
-    board = dict(id='sample', name='榜单甲', summary='简介甲', meaning='用途甲',
+def test_only_four_facts_on_list_and_detail(monkeypatch):
+    board = dict(id='sample', name='榜单甲', ranking='第 1 名 甲', publisher='机构甲', summary='简介甲', meaning='用途甲',
                  takeaway='结论甲', change='更新甲', updated='2025-02-01',
                  evidence='https://example.com/update', url='https://example.com/')
     monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [board])
     for kind in ('models', 'products'):
         html = public_ranks.rank_html(kind)
         card, detail = html.split('<article class="detail"', 1)
-        for value in ('榜单甲', '简介甲', '用途甲', '结论甲', '更新甲', '2025-02-01', 'https://example.com/update'):
+        for value in ('榜单甲', '简介甲', '机构甲', '第 1 名 甲', '2025-02-01', 'https://example.com/update'):
             assert value in card and value in detail
+        for part in (card,detail):
+            assert part.count('<dt>') == 4
+            assert all(label in part for label in ['发起人','比较内容','排名','更新时间'])
+            assert all(old not in part for old in ['用途甲','结论甲','更新甲'])
         assert ('选底层模型' if kind == 'models' else '选现成工具') in html
 
 
 def test_missing_card_fields_are_explicit(monkeypatch):
     monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [dict(id='empty', name='空榜')])
     card = public_ranks.rank_html('models').split('<article class="detail"', 1)[0]
-    assert '测评内容未披露' in card
-    assert '尚无可核实的更新' in card
-    assert 'class="update-ref"' not in card
-    assert '<dt>用途</dt><dd>未披露</dd>' in card
-    assert '<dt>看结论</dt><dd>未披露</dd>' in card
+    assert '<dt>比较内容</dt><dd>未披露' in card
+    assert '<dt>更新时间</dt><dd>未披露' in card
+    assert '<dt>发起人</dt><dd>未披露' in card
+    assert '见官方榜单' in card
 
 
 def test_all_real_cards_show_catalog_content_without_search_attributes():
@@ -102,11 +105,13 @@ def test_all_real_cards_show_catalog_content_without_search_attributes():
         total += len(boards)
         for board, card in zip(boards, parser.cards):
             text = ' '.join(card['text'])
-            for field in ('name', 'summary', 'meaning', 'takeaway', 'change'):
+            for field in ('name', 'summary', 'publisher'):
                 assert board[field] and board[field] in text, (board['id'], field)
             assert board['evidence'] in card['links'], board['id']
+            assert (board["ranking"] or "见官方榜单") in text
+            assert board["url"] in card["links"]
             if board['updated']:
-                assert board['updated'] in text and '最新更新' in text, board['id']
+                assert board['updated'] in text and '更新时间' in text, board['id']
             else:
-                assert '日期未披露' in text and '已知进展' in text, board['id']
+                assert '未披露' in text, board['id']
     assert total >= 13

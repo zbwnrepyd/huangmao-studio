@@ -587,9 +587,19 @@ class Sync:
         返回 {"post_record_id", "work_id", "account"}。"""
         rec = self.find_record("works", key)
         work_fields = rec["fields"]
+        work_raw = self._raw_fields("works")
+        work_updates = {"状态": "已发布"}
+        if "状态" not in work_raw:
+            raise SchemaError("成稿库缺状态列")
+        self._ensure_options(work_raw, work_updates)
+        if "是否发布" in work_raw:
+            work_updates["是否发布"] = True
         work_no = work_fields.get("编号")
         if not work_no:
-            raise SyncError(f"作品 {key} 缺少「编号」字段，无法登记发布")
+            # 手机直接建稿只有短编号。稳定地从行 ID 补业务编号，失败重试不多建发布记录。
+            if work_raw.get("编号", {}).get("type") != 1:
+                raise SchemaError("成稿库缺少文本编号列")
+            work_no = work_updates["编号"] = uid("W", rec["record_id"])
         platform = (
             work_fields.get("目标平台")
             or work_fields.get("载体平台")
@@ -686,17 +696,11 @@ class Sync:
             raise ConflictError("发布已登记，作品已变更，请核对后重试")
         # works 状态 -> 已发布（回读复核）
         work_path = self._path("works")
-        work_raw = self._raw_fields("works")
-        work_updates = {"状态": "已发布"}
-        if "状态" not in work_raw:
-            raise SchemaError("成稿库缺状态列")
-        self._ensure_options(work_raw, work_updates)
-        if "是否发布" in work_raw:
-            work_updates["是否发布"] = True
         self.client._call(
             "PUT", work_path + f"/records/{rec['record_id']}", {"fields": work_updates}
         )
         after = self.find_record("works", key)
+        self._verify_writeback(after["fields"], work_updates, work_raw)
         if after["fields"].get("状态") != "已发布":
             raise ReadbackError(
                 f"作品状态复核失败：云端为 {after['fields'].get('状态')!r}，期望 已发布"

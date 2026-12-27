@@ -20,7 +20,7 @@ KEY_FIELDS = {
     "作品库": "编号 选题编号 平台 标题 栏目 制作模式 状态 栏目版本 栏目指纹 载体平台 记录类型 正文 文案 出处 插图 插图位置 是否发布 创建时间".split(),
     "信源库": ["编号", "名称"],
     "知识库": ["编号", "标题", "启用"],
-    "发布记录": "编号 记录类型 链接 实际时间 24小时阅读 7天阅读".split(),
+    "发布记录": "编号 记录类型 作品编号 账号 平台 稿件标题 链接 实际时间 24小时阅读 7天阅读".split(),
     "跑分档案": ["编号"],
     "工作台": ["编号"],
 }
@@ -36,6 +36,14 @@ def feishu():
             print("缺少业务表", logical)
             raise ValueError
         fields = api._fields(api._table_path(physical))
+        if logical == "作品库":
+            from scripts.setup_v2_fields import NEW_FIELDS
+            for item in NEW_FIELDS:
+                if fields.get(item["field_name"], {}).get("type") != item["type"]:
+                    print("请核对成稿库字段及类型", item["field_name"])
+                    raise ValueError
+            print("创作交接和两平台图文字段已核验。自动短编号", "可用" if
+                  fields.get("短编号", {}).get("type") == 1005 else "未配置，使用作品编号")
         for key in keys:
             if key not in fields or fields[key].get("type") != layout.FIELDS[logical][key]:
                 print("请核对字段及类型", logical, key)

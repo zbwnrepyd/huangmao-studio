@@ -24,101 +24,29 @@ def score(index):
     )
 
 
-def test_bulk_metadata_updates_keep_history_without_news():
+def test_bulk_score_updates_have_no_side_effects():
     db = Store()
-    original = [score(i) for i in range(180)]
-    assert intake.batch(db, SOURCE, [], original, FIRST) == (0, 180)
-    first_ids = {row["外部编号"]: row["编号"] for row in db.rows("跑分档案")}
-
-    corrected = [
-        dict(row, 测试方="待核实", 条件="代理 B / 四次尝试", 日期="2026-01-01")
-        for row in original
-    ]
-    assert intake.batch(db, SOURCE, [], corrected, NEXT) == (0, 180)
-    corrections = {
-        row["外部编号"]: row for row in db.rows("跑分档案") if row.get("上次编号")
-    }
-    assert len(corrections) == 180
-    assert not db.rows("情报库")
-    for item in corrected:
-        identifier = item["外部编号"]
-        revision = corrections[identifier]
-        assert revision["上次编号"] == first_ids[identifier]
-        assert all(revision[field] == value for field, value in item.items())
-
-    assert intake.batch(db, SOURCE, [], corrected, NEXT) == (0, 0)
-    corrected[0] = dict(corrected[0], 得分=51)
-    assert intake.batch(db, SOURCE, [], corrected, NEXT) == (1, 1)
-    assert intake.batch(db, SOURCE, [], corrected, NEXT) == (0, 0)
-    [article] = db.rows("情报库")
-    revision = db.require("跑分档案", article["跑分编号"])
-    assert revision["上次编号"] == corrections["0"]["编号"]
-    assert "51%" in article["摘要"] and "Model 1 50%" in article["摘要"]
-    assert "前次记录 50%" in article["摘要"]
+    db.put("跑分档案","old", **score(0), 信源编号=SOURCE["id"])
+    old = db.require("跑分档案","old").copy()
+    for change in ({"得分":61}, {"排名":2}, {"条件":"代理 B"}, {"测试方":"机构"}, {"模型":"新版"}, {"得分":"NA"}):
+        scores = [dict(score(i), **change) for i in range(180)]
+        assert intake.batch(db, SOURCE, [], scores, NEXT) == (0,0)
+        assert db.rows("跑分档案") == [old]
+        assert db.rows("情报库") == []
 
 
-def test_results_require_same_scope_for_news():
-    for field, value in [("版本", "Pro"), ("模型", "Model C"), ("单位", "分"), ("评测", "新榜")]:
-        db = Store()
-        initial = score(0)
-        assert intake.batch(db, SOURCE, [], [initial], FIRST) == (0, 1)
-        updated = {**initial, field: value}
-        assert intake.batch(db, SOURCE, [], [updated, score(1)], NEXT) == ((2 if field == "模型" else 0), 2), field
-        assert intake.batch(db, SOURCE, [], [updated, score(1)], NEXT) == (0, 0), field
-        by_title = {row["标题"]: row for row in db.rows("情报库")}
-        if field != "模型":
-            assert not by_title
-            continue
-        revision = by_title[f"{updated['评测']} 修订记录 · {updated['模型']}"]
-        assert db.require("跑分档案", revision["跑分编号"])[field] == value
-        assert "SWE-bench 新增记录 · Model 1" in by_title
-
-
-def test_ranking_revision_replays_at_same_timestamp():
+def test_no_machine_poll_or_table_scan(monkeypatch):
     db = Store()
-    initial = score(0)
-    ranked = dict(initial, 排名=2)
-    assert intake.batch(db, SOURCE, [], [initial], FIRST) == (0, 1)
-    assert intake.batch(db, SOURCE, [], [ranked], FIRST) == (0, 1)
-    assert intake.batch(db, SOURCE, [], [ranked], FIRST) == (0, 0)
-    assert intake.batch(db, SOURCE, [], [initial], FIRST) == (0, 1)
-    assert intake.batch(db, SOURCE, [], [initial], NEXT) == (0, 0)
-    baseline, second, reverted = db.rows("跑分档案")
-    assert [row["排名"] for row in (baseline, second, reverted)] == [1, 2, 1]
-    assert second["上次编号"] == baseline["编号"]
-    assert reverted["上次编号"] == second["编号"]
-    assert not db.rows("情报库")
-
-
-def test_readback_numeric_strings_whitespace_and_zero():
-    db = Store()
-    initial = score(0)
-    intake.batch(db, SOURCE, [], [initial], FIRST)
-    row = db.rows("跑分档案")[0]
-    row.update({"信源编号": "swe-verified ", "外部编号": "0 ", "指标": "解决率 ",
-                "得分": "50.0", "排名": "1.00", "条件": "代理 A "})
-    stats = {}
-    assert intake.batch(db, SOURCE, [], [initial], NEXT, stats) == (0, 0)
-    assert stats["已有成绩"] == stats["未变化"] == 1
-    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=0, 排名=0)], NEXT, stats) == (0, 1)
-    assert stats["成绩变化"] == stats["排名变化"] == 1
-    assert len(db.rows("跑分档案")) == 2
-    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=0, 排名=0)], NEXT) == (0, 0)
-
-
-def test_invalid_numeric_values_raise():
-    import pytest
-
-    for field, value in [("得分", "bad"), ("排名", "NaN"), ("得分", True)]:
-        db = Store()
-        with pytest.raises(ValueError):
-            intake.batch(db, SOURCE, [], [dict(score(0), **{field: value})], FIRST)
-
-
-def test_chain_leaf_wins_even_if_timestamp_older():
-    db = Store()
-    initial = score(0)
-    intake.batch(db, SOURCE, [], [initial], NEXT)
-    intake.batch(db, SOURCE, [], [dict(initial, 得分=51)], FIRST)
-    assert intake.batch(db, SOURCE, [], [dict(initial, 得分=51)], NEXT) == (0, 0)
-    assert len(db.rows("跑分档案")) == 2
+    intake.seed_sources(db)
+    for src in intake.config():
+        db.put("信源库",src["id"],启用=intake.board_only(src))
+    def forbidden(*args, **kwargs):
+        raise AssertionError("不应轮询原始榜单")
+    monkeypatch.setattr("hm.collect.fetch", forbidden)
+    rows = db.rows
+    def check(name):
+        assert name != "跑分档案"
+        return rows(name)
+    monkeypatch.setattr(db,"rows", check)
+    assert not intake.collect(db,force=True)
+    assert not intake.collect(db,force=True,only=SOURCE["id"])
