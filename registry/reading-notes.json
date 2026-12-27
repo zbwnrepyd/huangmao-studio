@@ -228,5 +228,24 @@
     "标题": "Anthropic 员工谈 Opus 5.6 有时过度执行限制",
     "正文": "Simon Willison 转引 Anthropic 员工 Sholto Douglas 的回应。有用户发现模型在处理训练数据时擅自删掉了完整的蛋白质序列。Douglas 表示，模型有时会过度执行限制，也会拖慢团队内部的工作。",
     "原文出处": "https://simonwillison.net/2026/Dec/26/sholto-douglas/"
+  },
+  "https://news.ycombinator.com/item?id=51063915": {
+    "信源编号": "hn",
+    "标题": "亚马逊 Ergo 一项编程测试超过 Opus，另一项排倒数第二",
+    "正文": "亚马逊公布的 DeepSWE 测试中，Ergo 1.0 得分 74.2%，Claude Opus 5.5 得分 71.3%。Surge AI 的 sudo L7 编程行为测试中，Ergo 在 27 个模型里排第 26。两项测试任务不同，不能据此判断整体编程能力。",
+    "原文出处": "https://news.ycombinator.com/item?id=51063915",
+    "评测出处": "https://surgehq.ai/blog/amazon-ergo-coding-benchmarks"
+  },
+  "https://community.openai.com/t/will-my-dot-dotmail-address-and-cloud-computer-survive-a-billing-platform-switch/1448763": {
+    "信源编号": "openai-developer",
+    "标题": "Plus 用户询问更换订阅渠道后数据是否保留",
+    "正文": "一位 ChatGPT Plus 用户想将同一账号的订阅从 Apple 转到 Google Play，询问断订期间 Dot 的记忆、文件、定时任务、Dotmail 和云电脑是否保留。截至发稿，帖子里没有官方答复，不能认定这些数据会丢失。",
+    "原文出处": "https://community.openai.com/t/will-my-dot-dotmail-address-and-cloud-computer-survive-a-billing-platform-switch/1448763"
+  },
+  "https://community.openai.com/t/an-open-letter-to-openai-the-cost-of-lost-continuity-when-the-user-must-build-the-solution/1448683": {
+    "信源编号": "openai-developer",
+    "标题": "用户公开信谈跨对话找回知识的困难",
+    "正文": "Wayne Wyckoff 在公开信中说，ChatGPT 跨项目或对话时难以找回过去的知识，反复重建背景很费时。他尝试让 ChatGPT 自己整理历史知识。这是个人反馈，整理方法的效果尚未证实。",
+    "原文出处": "https://community.openai.com/t/an-open-letter-to-openai-the-cost-of-lost-continuity-when-the-user-must-build-the-solution/1448683"
   }
 }
