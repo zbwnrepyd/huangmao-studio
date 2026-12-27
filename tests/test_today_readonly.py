@@ -152,3 +152,27 @@ def test_online_recent_manual_is_bounded_private_filtered_and_read_only(run_toda
     assert "不应显示" not in out and "旧投稿" not in out
     assert not result["晚上聊"]
     assert_read_only(fake)
+
+
+def test_desktop_resume_compares_mobile_note_without_writes(run_today, monkeypatch, tmp_path):
+    from hm import session
+    monkeypatch.setattr(session, "ROOT", tmp_path / "local")
+    monkeypatch.setattr(sys, "argv", ["hm", "--online", "today", "--with-columns"])
+    saved = session.change("start", {
+        "情报编号": "i-1", "作者原问": "谁会换工具？", "品牌": "AI Startups",
+        "栏目": "AI初创图鉴", "形式": "公众号长文",
+        "飞书想法快照": {"情报编号": "i-1", "我的想法": "旧假设"},
+    })
+    before = session.resume(saved["本地编号"])
+    fake = FakeFeishuHTTP(intel=[{
+        "编号": "i-1", "标题": "测试文章", "采集方式": "自动", "信源编号": "source",
+        "晚上聊": True, "我的想法": "有替代方案吗？", "采集时间": "2026-01-01T00:00:00",
+    }])
+    code, out, err = run_today(fake)
+    assert code == 0 and not err
+    merged = json.loads(out)["本地接续"]
+    assert merged["想法核对"]["原想法"] == "旧假设"
+    assert merged["想法核对"]["当前想法"] == "有替代方案吗？"
+    assert merged["当前进度"]["当前选题"] == "谁会换工具？"
+    assert session.resume(saved["本地编号"]) == before
+    assert_read_only(fake)

@@ -262,7 +262,15 @@ def execute(a):
         dump(list(days.values()))
         return
     if cmd == "today":
-        dump(desk.today(db, a.offset, with_columns=a.with_columns))
+        snapshot = desk.today(db, a.offset, with_columns=a.with_columns)
+        if online and a.with_columns and not a.offset:
+            # 桌面首次开工复用这一批标记。只在本机合并，不回传私人想法。
+            from . import handoff
+            try:
+                snapshot["本地接续"] = handoff.handoff(snapshot, handoff.local_states())
+            except (ValueError, OSError):
+                snapshot["本地接续"] = {"类型": "待核对", "提示": "本地进度或标记异常，请先核对"}
+        dump(snapshot)
         return
     if cmd == "columns":
         dump({p: columns.active(db, p) for p in ("小红书", "公众号")})

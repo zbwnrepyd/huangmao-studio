@@ -23,6 +23,16 @@ RECAP_FIELDS = {"选题缘由", "上次决定", "本次变化", "回来先看"}
 REVIEW_FIELDS = {"位置", "原因", "影响范围", "阻止交付"}
 
 
+def _thought_snapshot(snapshot, intel_id):
+    from .editor import PRIVATE
+
+    if (not isinstance(snapshot, dict) or set(snapshot) != {"情报编号", "我的想法"}
+            or not isinstance(snapshot["情报编号"], str) or not snapshot["情报编号"].strip()
+            or snapshot["情报编号"] != intel_id or not isinstance(snapshot["我的想法"], str)
+            or PRIVATE.search(snapshot["我的想法"])):
+        raise ValueError("飞书想法快照格式异常或情报编号不匹配")
+
+
 def _context(data):
     if "本篇要求" in data and not isinstance(data["本篇要求"], str):
         raise ValueError("本篇要求必须是文本")
@@ -107,6 +117,8 @@ def _read(key):
                 or not isinstance(data["更新时间"], str)):
             raise ValueError
         _context(data)
+        if "飞书想法快照" in data:
+            _thought_snapshot(data["飞书想法快照"], data["情报编号"])
         if "规则快照" in data:
             from . import columns
             columns.validate_snapshot(data["规则快照"], data["品牌"], data["栏目"], _platform(data))
@@ -235,8 +247,11 @@ def current_preview(state):
     from .workflow import ready
     flow = state["协作"]
     versions = flow.get("成果版本", {})
+    preview_version = state.get("预览版本") or 0
     return (ready(flow) and _body_current(flow, required="规则快照" in state)
-            and all(versions.get(k, 0) <= (state.get("预览版本") or 0) for k in ("5", "6", "7")))
+            and all(versions.get(k, 0) <= preview_version for k in ("5", "6", "7"))
+            and all(next(x["版本"] for x in reversed(flow["确认"]) if x["步骤"] == n)
+                    <= preview_version for n in (5, 6)))
 
 
 def _body_current(flow, required=False):
@@ -269,6 +284,9 @@ def change(action, data, key=None, version=0, page=None):
             raise ValueError("线上建稿须先查询并提供规则快照")
         context = {k: data[k] for k in ("本篇要求", "恢复说明", "复核提示") if k in data}
         _context(context)
+        if "飞书想法快照" in data:
+            _thought_snapshot(data["飞书想法快照"], data["情报编号"])
+            context["飞书想法快照"] = deepcopy(data["飞书想法快照"])
         data = {"已确认": "未定", "建议": "无", "待定": "创作方向", "依据": "待核",
                 "下一步": "确认选题后讨论策划", **data}
         data.pop("规则快照", None)
@@ -355,9 +373,11 @@ def change(action, data, key=None, version=0, page=None):
             state["协作"]["待决定"] = "规则已迁移，请重新确认核心说明和提纲"
             state["下一步"] = state["协作"]["待决定"]
         elif action == "context":
-            if not isinstance(data, dict) or not data or set(data) - {"本篇要求", "恢复说明", "复核提示"}:
+            if not isinstance(data, dict) or not data or set(data) - {"本篇要求", "恢复说明", "复核提示", "飞书想法快照"}:
                 raise ValueError("上下文字段异常")
             _context(data)
+            if "飞书想法快照" in data:
+                _thought_snapshot(data["飞书想法快照"], old["情报编号"])
             if "本篇要求" in data and "本篇要求" in old and data["本篇要求"] != old["本篇要求"]:
                 state.setdefault("本篇要求历史", []).append({"版本": version, "内容": old["本篇要求"]})
             state.update(data)

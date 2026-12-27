@@ -57,14 +57,19 @@ def ready(flow):
     validate(flow)
     if flow["研究"]["状态"] in ("进行中", "待继续"):
         return False
+    # 旧稿缺少选题版本时无法判断确认是否晚于换题，须显式重存。
+    if "1" in flow["成果"] and "1" not in flow.get("成果版本", {}):
+        return False
     for step in (5, 6):
         content = flow["成果"].get(str(step), "")
         latest = next((item for item in reversed(flow["确认"]) if item["步骤"] == step), None)
-        changed = max(flow.get("成果版本", {}).get(str(step), 0), flow.get("证据更新版本", 0))
+        changed = max(flow.get("成果版本", {}).get(str(step), 0), flow.get("证据更新版本", 0),
+                      flow.get("成果版本", {}).get("1", 0))
         if not content.strip() or not latest or latest["内容"] != content or latest["版本"] < changed:
             return False
     outline = next(item for item in reversed(flow["确认"]) if item["步骤"] == 6)
-    return outline["版本"] >= flow.get("成果版本", {}).get("5", 0)
+    viewpoint = next(item for item in reversed(flow["确认"]) if item["步骤"] == 5)
+    return outline["版本"] >= max(viewpoint["版本"], flow.get("成果版本", {}).get("5", 0))
 
 
 def apply(state, action, data):
@@ -124,7 +129,8 @@ def apply(state, action, data):
             flow["证据更新版本"] = state["版本"]
         flow["步骤"] = step
         flow["已到"] = max(reached, step)
-        if step == 7 or flow["成果"].get(str(step)) != data["内容"]:
+        if (step == 7 or str(step) not in flow.get("成果版本", {})
+                or flow["成果"].get(str(step)) != data["内容"]):
             flow.setdefault("成果版本", {})[str(step)] = state["版本"]
         flow["成果"][str(step)] = data["内容"]
         flow["待决定"] = data["待决定"]
