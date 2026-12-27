@@ -1,6 +1,6 @@
 # 黄毛 Benchmark × AI Startups 编辑部
 
-**[打开读报](https://read.aistartups.cn)　·　[一页工作流](docs/工作流手册.md)　·　[栏目与示例](docs/栏目协作.md)　·　[主编台](docs/主编台.md)**
+**[操作手册白皮书](docs/操作手册白皮书.md)　·　[打开读报](https://read.aistartups.cn)　·　[一页工作流](docs/工作流手册.md)　·　[栏目与示例](docs/栏目协作.md)　·　[主编台](docs/主编台.md)**
 
 ## 今天从哪里开始
 
@@ -18,6 +18,12 @@
 | 看效果 | 「运营中心」 | 发布后登记实际时间和链接，满 24 小时、7 天分别填累计数据 |
 
 初次接入见[飞书接入](docs/飞书接入.md)。调整栏目先[预览变化](.agents/skills/column-switch/SKILL.md)。维护时查[信源](docs/信源.md)、[视图](docs/视图.md)、[双榜](docs/双榜.md)和[公开读报部署](docs/公开读报.md)。
+
+### 已有 Mac 项目如何更新
+
+在同一项目的 scripts 目录双击「更新并检查.command」。它只快进更新干净的官方 main 分支，保留本地稿，检查依赖并试读飞书。使用 ZIP 或仅想检查当前版本时，可让桌面助手执行 `bash scripts/更新并检查.command --check-only`。旧项目还没有该脚本时，先让桌面助手核对仓库和本地改动，安全快进到最新 main。成功后说「开工」。
+
+[线上只读验收](https://github.com/zbwnrepyd/huangmao-studio/actions/workflows/delivery-check.yml)在主分支更新交接与登记相关程序后检查飞书、公开站和采集开关。它不写入业务表，也不检查个人电脑的钥匙串。
 
 ### 第一次用 Mac 桌面项目
 
