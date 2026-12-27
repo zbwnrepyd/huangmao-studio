@@ -3,7 +3,7 @@ import pytest
 from hm import intake, translation
 from hm.store import Store, uid
 
-ARTICLE = {"标题": "A public benchmark study", "摘要": "Researchers evaluated several models on a public benchmark dataset.",
+ARTICLE = {"标题": "A public benchmark study: Claude vs Gemini", "摘要": "Researchers evaluated several models on a public benchmark dataset.",
            "原始链接": "https://metr.org/blog/study", "发布时间": "2026-12-17T12:00:00+08:00"}
 
 

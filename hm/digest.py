@@ -46,6 +46,14 @@ def score(row):
         summary = f"按 METR 估计，{model} 达到 {metric.split()[0]} 成功率时，对应任务需要人类专家用时 {value} 分钟。这个时长衡量任务难度，不能当作模型连续运行时间。"
     else:
         return {}
+    peer = re.search(r"同口径对比：([^。]{1,130})。", raw)
+    if peer:
+        scope = raw[match.end():peer.start()].rstrip("。 ")
+        scope = scope if 0 < len(scope) <= 65 else "其余条件见原始榜单"
+        context = "SWE-bench Verified 编程任务" if metric == "解决率" else "METR 任务时长"
+        limit = "不等于日常开发效率" if metric == "解决率" else "不等于模型连续运行时间"
+        summary = (f"【背景】{context}。 【过程】同批次比较{metric}，{scope}。 "
+                   f"【结果】{model} {value}{unit}，{peer[1]}。{limit}。")
     prior = re.search(r"前次记录 ([\d.]+(?:%|分钟))，", raw)
     if prior and prior[1] != value + unit:
         summary += f"前次记录为 {prior[1]}，比较前请核对版本与条件。"
@@ -126,3 +134,4 @@ def apply(db, items):
     for k, v in updates.items():
         db.put("情报库", k, **v)
     return len(updates)
+

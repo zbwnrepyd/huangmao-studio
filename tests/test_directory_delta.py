@@ -21,19 +21,19 @@ def test_directory_across_runs(monkeypatch, tmp_path):
 
     past = '<a href="/articles/past">old December 15, 2026</a>'
     undated = '<a href="/articles/no-date">old undated</a>'
-    fresh = '<a href="/articles/fresh">today December 22, 2026</a>'
+    fresh = '<a href="/articles/fresh">today Claude vs Gemini December 22, 2026</a>'
     assert not run(past + undated + fresh)
-    assert [x["标题"] for x in db.rows("情报库")] == ["today"]
+    assert [x["标题"] for x in db.rows("情报库")] == ["today Claude vs Gemini"]
     db.save()
     db = Store(db.path)
     marker = db.require("信源库", source["id"])["上次目录"]
     assert run("<body></body>") == [source["id"]]
     assert db.require("信源库", source["id"])["上次目录"] == marker
     assert not run(past)
-    html = undated + fresh + '<a href="/articles/next">new undated</a>'
+    html = undated + fresh + '<a href="/articles/next">new undated Claude vs Gemini</a>'
     assert not run(html)
     assert not run(html)
-    assert [x["标题"] for x in db.rows("情报库")] == ["today", "new undated"]
+    assert [x["标题"] for x in db.rows("情报库")] == ["today Claude vs Gemini", "new undated Claude vs Gemini"]
     assert not db.rows("情报库")[-1].get("发布时间")
     assert not db.rows("跑分档案")
 
@@ -52,13 +52,9 @@ def test_version_notices_preserve_history_and_do_not_assert_scores(sid, monkeypa
                      "sha": sha * 40, "lastModified": date}
         monkeypatch.setattr(collect, "_download", lambda _: json.dumps(data).encode())
         assert not intake.collect(db, force=True)
-        first = db.rows("情报库")[0]
-        if not first.get("我的想法"):
-            db.put("情报库", first["编号"], 我的想法="保留")
-    first, second = db.rows("情报库")
-    assert first["原始链接"] == second["原始链接"]
-    assert first["我的想法"] == "保留" and not second.get("我的想法")
-    assert "_revision" not in second and not db.rows("跑分档案")
+        # 目录修订不再轮询，也不改变旧记录。
+        assert not db.rows("情报库") and not db.rows("跑分档案")
+        assert not db.require("信源库", sid).get("最近成功")
 
 
 def test_scheduled_collect_respects_feishu_blank_and_user_override(monkeypatch):
@@ -72,7 +68,7 @@ def test_scheduled_collect_respects_feishu_blank_and_user_override(monkeypatch):
         return [{"标题": "mock", "原始链接": "https://example.org/a"}], []
     monkeypatch.setattr(collect, "fetch", fake)
     assert not intake.collect(db, force=True)
-    assert set(hits) == {s["id"] for s in intake.config() if s["enabled"]} - {"metr-blog"} | {"openai"}
+    assert set(hits) == {s["id"] for s in intake.config() if s["enabled"] and not intake.board_only(s)} - {"metr-blog"} | {"openai"}
 
 
 def test_fresh_install_does_not_replay_legacy_rss(monkeypatch):
@@ -82,8 +78,8 @@ def test_fresh_install_does_not_replay_legacy_rss(monkeypatch):
     db = Store()
     intake.seed_sources(db)
     def feed(source):
-        return [dict(标题="Past", 原始链接="https://example.org/old", 发布时间="2026-12-20"),
-                dict(标题="New", 原始链接="https://example.org/" + source["id"], 发布时间="2026-12-22")], []
+        return [dict(标题="Past", 摘要="Claude vs Gemini", 原始链接="https://example.org/old", 发布时间="2026-12-20"),
+                dict(标题="New", 摘要="Claude vs Gemini", 原始链接="https://example.org/" + source["id"], 发布时间="2026-12-22")], []
     monkeypatch.setattr(collect, "fetch", feed)
     for _ in range(2):
         assert not intake.collect(db, force=True)

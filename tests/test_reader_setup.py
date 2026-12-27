@@ -40,7 +40,7 @@ def test_recent_only_for_new_sources_and_no_second_run_flood(monkeypatch):
     intake.seed(db)
     stamp = ["2026-12-21T12:00:00+08:00"]
     monkeypatch.setattr(intake, "now", lambda: stamp[0])
-    rows = [dict(标题=f"Version {i}", 原始链接=f"https://github.com/anthropics/claude-code/releases/tag/{i}",
+    rows = [dict(标题=f"Version {i}", 摘要="Claude vs Gemini", 原始链接=f"https://github.com/anthropics/claude-code/releases/tag/{i}",
                  发布时间=t) for i, t in enumerate(("2026-12-20T12:00:00+08:00", "2026-12-20T11:59:59+08:00", "", "2026-12-28"))]
     monkeypatch.setattr("hm.collect.fetch", lambda _: (rows, []))
     for t in ("2026-12-21T12:00:00+08:00", "2026-12-22T12:00:00+08:00"):
@@ -113,7 +113,7 @@ def test_source_rollout_retries_and_preserves_private(monkeypatch):
     assert 'secret' not in str(report)
     after = Store(remote=layout.Remote(api))
     assert after.require('信源库', 'rollout-test')['连续失败'] == 1
-    article = {'标题': 'New benchmark released', '原始链接': 'https://example.org/a',
+    article = {'标题': 'Claude vs Gemini benchmark released', '原始链接': 'https://example.org/a',
                '发布时间': (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(), '摘要': 'This benchmark was released today.', '类型': '社区讨论', '评测': ''}
     monkeypatch.setattr('hm.collect.fetch', lambda _: ([article], []))
     result = reader_setup.source_rollout(api)

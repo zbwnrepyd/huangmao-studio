@@ -60,7 +60,7 @@ def test_detail_to_summary_keeps_numbers_and_private_flags(monkeypatch):
     from hm.store import Store
     from hm import collect
 
-    title = 'Enterprise test results'
+    title = 'Claude vs Gemini: Enterprise test results'
     row = dict(标题=title, 原始链接='https://labs.scale.com/leaderboard/agentic-co',
                摘要='', 发布时间=intake.now(), 类型='机构动态')
     sid = 'scale-leaderboards'
@@ -86,7 +86,7 @@ def test_retry_is_bounded_and_never_sends_directory_copy(monkeypatch):
     db = Store()
     intake.seed_sources(db)
     calls = []
-    article = {**item(7), '发布时间': intake.now(), '摘要': 'Only the public directory text, not the evidence.'}
+    article = {**item(7), '标题': 'Claude vs Gemini', '发布时间': intake.now(), '摘要': 'Only the public directory text, not the evidence.'}
     monkeypatch.setattr(collect, 'fetch', lambda src: ([dict(article)], []))
     monkeypatch.setattr(collect, '_article_text', lambda link: calls.append(link) or '')
     for expected in ['详情采集失败', '详情重试失败', '详情重试失败']:

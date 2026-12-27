@@ -38,7 +38,7 @@ def test_overflow_and_manual_interval(monkeypatch):
     intake.seed(d)
     monkeypatch.setenv("HM_MAX_INTAKE", "1")
     feed = [
-        dict(标题="Eval", 原始链接="https://example.org/" + str(i), 发布时间=intake.now()) for i in range(2)
+        dict(标题="Claude vs Gemini", 原始链接="https://example.org/" + str(i), 发布时间=intake.now()) for i in range(2)
     ]
     with patch("hm.collect.fetch", return_value=(feed, [])):
         assert intake.collect(d, only="metr-blog") == ["metr-blog"]
@@ -95,7 +95,7 @@ def test_fact_import_preview_and_approval_lock(tmp_path):
 
 
 def test_bad_source_settings_are_isolated(monkeypatch, capsys):
-    sources = intake.config()[:6]
+    sources = [s for s in intake.config() if not intake.board_only(s)][:6]
     monkeypatch.setattr(intake, 'config', lambda: sources)
     db = Store()
     values = [None, -1, 'invalid', 1, 1]

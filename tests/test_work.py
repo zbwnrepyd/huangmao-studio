@@ -48,7 +48,7 @@ def test_remote_roundtrip_manual_and_unchanged():
     intake.batch(
         db,
         {"id": "feed"},
-        [{"原始链接": "https://example.org/a", "标题": "原文"}],
+        [{"原始链接": "https://example.org/a", "标题": "Claude vs Gemini"}],
         [],
         intake.now(),
     )
@@ -74,11 +74,9 @@ def test_update_score_reversion():
     def snap(i, value):
         return intake.batch(db, {"id": "s"}, [], [dict(row, 得分=value)], str(i))
 
-    assert snap(1, 0) == (0, 1)
-    assert snap(2, 0) == (0, 0)
-    assert snap(3, 1) == (1, 1)
-    assert snap(4, 0) == (1, 1)
-    assert len(db.rows("跑分档案")) == 3
+    for i, value in enumerate([0,0,1,0]):
+        assert snap(i,value) == (0,0)
+    assert not db.rows("跑分档案") and not db.rows("情报库")
 
 
 def test_demo_and_drift(tmp_path):
@@ -131,22 +129,17 @@ def test_remote_duplicate_and_errors():
 def test_partial_feed_failure():
     db = Store()
     intake.seed(db)
-    # This test needs two structured sources and one RSS source regardless of defaults.
+    sources = [s for s in intake.config() if not intake.board_only(s)][:2]
     for source in intake.config():
-        db.put("信源库", source["id"], 启用=source["id"] in {"swe-verified", "metr-horizon", "metr-blog"})
-    with patch(
-        "hm.collect.fetch",
-        side_effect=[
+        db.put("信源库", source["id"], 启用=source in sources)
+    with patch("hm.collect.fetch", side_effect=[
             TimeoutError(),
-            ([], []),
-            ([dict(标题="文章", 原始链接="https://e.org", 发布时间=intake.now())], []),
-            *[([], []) for _ in intake.config()[3:]],
-        ],
-    ):
-        broken = intake.collect(db, force=True)
-    assert broken == ["swe-verified", "metr-horizon"]
+            ([dict(标题="Claude vs Gemini", 原始链接="https://e.org", 发布时间=intake.now())], []),
+    ]):
+        broken = intake.collect(db,force=True)
+    assert broken == [sources[0]["id"]]
     assert len(db.rows("情报库")) == 1
-    assert "最近成功" not in db.require("信源库", "swe-verified")
+    assert "最近成功" not in db.require("信源库",sources[0]["id"])
 
 
 def test_column_approved_work_stays_visible_and_guarded():

@@ -10,7 +10,7 @@ URL = "https://latent.space/p/atlassian"
 
 
 def article(url):
-    return {"原始链接": url, "标题": "文章", "摘要": "内容"}
+    return {"原始链接": url, "标题": "文章", "摘要": "Claude vs Gemini"}
 
 
 def collect(db, sid, *urls):

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from . import editor, intake, intel, digest
+from . import editor, intake, intel, digest, comparison
 from .store import uid
 
 
@@ -62,7 +62,11 @@ def content(row):
             title = structured.get("中文标题") or str(row.get("标题") or "").strip()
         if not summary:
             raw = str(row.get("摘要") or "").strip()
-            summary = structured.get("中文摘要") or _native_summary(raw)
+            if (not structured and row.get("采集方式") == "自动" and
+                    digest.ready(row.get("标题"), raw) and comparison.comparable(row)):
+                summary = comparison.native(title, raw)
+            else:
+                summary = structured.get("中文摘要") or _native_summary(raw)
     return title, summary
 
 
@@ -527,3 +531,4 @@ def saved_cases(db, keyword=""):
                            采集时间=row.get("采集时间", ""), 原始链接=link,
                            研究编号=archives.get(row["编号"], [])))
     return sorted(result, key=lambda row: row["采集时间"] or "", reverse=True)
+

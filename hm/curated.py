@@ -213,7 +213,7 @@ _DETAIL_SOURCES = {
 
 def _excerpt(text):
     """长页按原文顺序保留导语、量化结果和局限，避免导航、长表格挤掉正文。"""
-    from . import digest
+    from . import digest, comparison
     from .collect import MAX_SUMMARY_CHARS, _bounded
 
     if len(text) <= MAX_SUMMARY_CHARS:
@@ -224,7 +224,7 @@ def _excerpt(text):
     evidence = re.compile(r"\d(?:\.\d+)?%|\d[\d,]* (?:tasks?|models?|trials?|participants?|cases?)\b|"
                           r"\b(?:limitations?|caveats?|failed|however|whereas|compared|baseline)\b|局限|样本|失败", re.I)
     selected = set()
-    for i in sorted(range(len(lines)), key=lambda i: (i >= 3, not evidence.search(lines[i]))):
+    for i in sorted(range(len(lines)), key=lambda i: (not comparison.comparable({"摘要":lines[i]}), i >= 3, not evidence.search(lines[i]))):
         if len(lines[i]) + 1 <= space:
             selected.add(i)
             space -= len(lines[i]) + 1
@@ -287,3 +287,4 @@ def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
         else:
             item["摘要状态"] = "详情重试失败" if priority == 2 else "详情采集失败"
     return candidates
+

@@ -4,12 +4,12 @@ import json
 import math
 import os
 import re
-from decimal import Decimal, InvalidOperation
 from . import events, screen, intel
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from .comparison import comparable
 from .store import uid
 
 CN = timezone(timedelta(hours=8))
@@ -171,44 +171,32 @@ def manual(db):
     return count
 
 
-def _text(value):
-    return value.strip() if isinstance(value, str) else value
+# 纯榜单及文件修订不属于新闻，保留旧配置和历史档案供查证。
+BOARD_ONLY = frozenset({"swe-verified", "metr-horizon", "arena-image", "drb-unified", "matharena"})
 
 
-def _number(value):
-    if value is None or value == "":
-        return None
-    if isinstance(value, bool):
-        raise ValueError("无效数值")
-    try:
-        number = Decimal(str(value).strip())
-    except (InvalidOperation, ValueError):
-        raise ValueError("无效数值") from None
-    if not number.is_finite():
-        raise ValueError("无效数值")
-    return number
+def board_only(source):
+    return source["id"] in BOARD_ONLY or source.get("kind") in {"swe_bench", "metr_horizon"}
 
 
 def batch(db, source, articles, scores, stamp, diagnostics=None):
     sid = source["id"]
     total = 0
-    stats = {"输入文章": len(articles), "输入成绩": len(scores), "已有成绩": 0,
-             "新增对象": 0, "成绩变化": 0, "排名变化": 0, "条件变化": 0,
-             "其他变化": 0, "未变化": 0}
+    stats = {"输入文章": len(articles), "无比较跳过": 0}
     if diagnostics is not None:
         diagnostics.update(stats)
         stats = diagnostics
+    if board_only(source):
+        return 0, 0
     for a in articles:
+        if not comparable(a):
+            stats["无比较跳过"] += 1
+            continue
         try:
             link = canonical(a["原始链接"])
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
-        # 统一榜链接固定，同一空间版本只收一次，不覆盖历史笔记。
-        if sid in {"drb-unified", "arena-image"} and a.get("_revision"):
-            a = dict(a)
-            key = uid("I", link, a.pop("_revision"))
-        else:
-            key = uid("I", link)
+        key = uid("I", link)
         a = screen.enrich(a, source)
         old = db.get("情报库", key)
         # 这两个订阅会把同一篇文章分别写成带和不带尾斜线的链接。
@@ -254,71 +242,8 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
             and len(a.get("摘要", "")) > len(old.get("摘要", ""))
         ):
             db.put("情报库", key, 摘要=a["摘要"])
-    if not scores:
-        return total, 0
-    records = [r for r in db.rows("跑分档案") if _text(r.get("信源编号")) == sid]
-    stats["已有成绩"] = len(records)
-    predecessors = {_text(r.get("上次编号")) for r in records}
-    prev = {}
-    for r in records:
-        identity = (_text(r.get("外部编号")), _text(r.get("指标")))
-        # 同一秒内的连续采集，以版本链末端为准。
-        order = (_text(r["编号"]) not in predecessors, _text(r.get("采集时间")) or "", _text(r["编号"]))
-        if identity not in prev or order > prev[identity][0]:
-            prev[identity] = (order, r)
-    baseline = not prev
-    delta = 0
-    compare = ("评测", "版本", "模型", "条件", "得分", "单位", "测试方", "日期")
-    result_fields = {"评测", "版本", "模型", "得分", "单位"}
-    for s in scores:
-        identity = (_text(s["外部编号"]), _text(s["指标"]))
-        old = prev[identity][1] if identity in prev else {}
-        # 即使是首次写入也校验数字，避免错误格式进入历史链。
-        numbers = {k: _number(s.get(k)) for k in ("得分", "排名")}
-        changed = {
-            k for k in compare
-            if (_number(old.get(k)) if k == "得分" else _text(old.get(k)) or "")
-            != (numbers[k] if k == "得分" else _text(s.get(k)) or "")
-        }
-        rank_changed = _number(old.get("排名")) != numbers["排名"]
-        if old and not changed and not rank_changed:
-            stats["未变化"] += 1
-            continue
-        stats["新增对象"] += not bool(old)
-        if old:
-            stats["成绩变化"] += "得分" in changed
-            stats["排名变化"] += rank_changed
-            stats["条件变化"] += "条件" in changed
-            stats["其他变化"] += bool(changed - {"得分", "条件"})
-        last = _text(old.get("编号", ""))
-        key = uid("B", sid, identity, last, [s.get(k) for k in compare])
-        if score_limit(sid) and not s.get("不可推导边界"):
-            s = {**s, "不可推导边界": score_limit(sid)}
-        db.put("跑分档案", key, **s, 信源编号=sid, 采集时间=stamp, 上次编号=last)
-        delta += 1
-        prev[identity] = ((True, stamp, key), {**s, "编号": key})
-        if baseline or (old and result_fields.isdisjoint(changed)):
-            continue
-        typ = "新增" if not old else "修订"
-        info = f"{s['模型']} · {s['指标']} {s['得分']}{s['单位']}。{s.get('条件', '')}"
-        if old:
-            info += f"。前次记录 {old['得分']}{old['单位']}，请先核对版本和测试条件。"
-        db.put(
-            "情报库",
-            uid("I", key),
-            标题=f"{s['评测']} {typ}记录 · {s['模型']}",
-            原始链接=s["原始链接"],
-            采集时间=stamp,
-            评测=s["评测"],
-            摘要=info,
-            类型="评测指标",
-            信源编号=sid,
-            跑分编号=key,
-            采集方式="自动",
-            状态="待处理",
-        )
-        total += 1
-    return total, delta
+    # 保持旧调用方的返回格式，任何来源的逐条分数都不入库。
+    return total, 0
 
 
 def label_missing(db, limit=80):
@@ -470,6 +395,10 @@ def collect(db, force=False, only=None):
     activity = _activity(db.rows("情报库"), now())
     for s in catalog:
         sid = s["id"]
+        if board_only(s):
+            if only == sid:
+                print(sid, "仅供双榜查阅，已停采逐条成绩")
+            continue
         if only and only != sid:
             continue
         r = db.get("信源库", sid)
@@ -501,7 +430,7 @@ def collect(db, force=False, only=None):
             print(f"信源 {sid} 配置或检查时间无效，已跳过")
             continue
         # Store.put creates fresh rows. Snapshot pending payloads so a broken feed cannot partially commit.
-        tables = ("情报库", "跑分档案")
+        tables = ("情报库",)
         for name in tables:
             db.rows(name)
         snapshot = {name: db.data[name].copy() for name in tables}
@@ -511,8 +440,6 @@ def collect(db, force=False, only=None):
         }
         try:
             a, b = fetch(s)
-            if not a and not b and s["kind"] in ("swe_bench", "metr_horizon"):
-                raise ValueError("榜单返回空结果")
             def article_time(item):
                 try:
                     value = datetime.fromisoformat(item.get("发布时间") or "")
@@ -549,7 +476,7 @@ def collect(db, force=False, only=None):
             if used + ni + nb > limit:
                 raise OverflowError("单次入库超限")
             used += ni + nb
-            summary = f"新增情报 {ni}，新增跑分 {nb}，本轮检查间隔 {hours:g} 小时"
+            summary = f"新增情报 {ni}，本轮检查间隔 {hours:g} 小时"
             detail = "，".join(f"{name} {value}" for name, value in diagnostics.items())
             db.put(
                 "信源库",
@@ -632,3 +559,4 @@ def submit(db, url, note, benchmark):
     db.put("人工收件箱", rid, 原始链接=url, 备注=note, 评测=benchmark)
     manual(db)
     return rid
+
