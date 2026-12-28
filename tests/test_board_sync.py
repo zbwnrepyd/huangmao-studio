@@ -175,3 +175,19 @@ def test_upgrade_legacy_without_republishing_accidental_text(monkeypatch):
     monkeypatch.setattr(sync, "refresh", fresh)
     assert sync.sync(api)["写入"] == len(feed.catalog())
     assert sync.from_feishu(api)[key] == sync.baseline()[key]
+
+
+def test_first_publish_writes_even_if_same_as_seed_then_skips_unchanged(tmp_path, monkeypatch):
+    api = Reader()
+    for rows in api.db.values():
+        for row in rows:
+            meta = json.loads(row["调度"])
+            meta.pop("fail")
+            meta.pop("error")
+            row["调度"] = json.dumps(meta)
+    path = tmp_path / "standings.json"
+    assert sync.from_feishu(api) == sync.baseline()
+    sync.publish(path, api=api)
+    assert json.loads(path.read_text()) == sync.baseline()
+    monkeypatch.setattr("hm.mobile.write_snapshot", lambda *_: pytest.fail("重复写入"))
+    sync.publish(path, api=api)

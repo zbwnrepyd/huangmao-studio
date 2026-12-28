@@ -97,7 +97,7 @@ def publish(path, *, api=None):
     from .mobile import write_snapshot
     old = load(path)
     data = from_feishu(api) if api is not None else refresh(old, intake.now())
-    if old != data:
+    if old != data or not Path(path).is_file():
         write_snapshot(path, data)
     print("双榜", json.dumps(report(data), ensure_ascii=False))
 
