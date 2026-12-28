@@ -65,6 +65,17 @@ def chinese(value):
     return bool(re.search(r"[\u4e00-\u9fff]", text)) and text not in ("待译", "待翻译", "待补中文摘要", "待补中文摘要。", "待补中文标题", "待补中文标题。")
 
 
+def meaningful_comparison(summary):
+    parts = re.fullmatch(r"【背景】([^【】]+)【过程】([^【】]+)【结果】([^【】]+)", summary)
+    if not parts:
+        return False
+    def missing(part):
+        part = re.sub(r"[\s。！.，、：；]", "", part)
+        return not part or bool(re.fullmatch(
+            r"(?:原文|片段|文中|官方|暂无|尚|暂|未|没有|无|不|提供|明确|说明|交代|披露|提及|给出|公布|详|信息|背景|过程|结果|方法|数据|具体)+", part))
+    return any(not missing(part) for part in parts.groups())
+
+
 def ready(title, summary):
     """公开卡片需有独立的中文标题和内容，未完成的条目保留在情报库。"""
     title, summary = (str(x or "").strip() for x in (title, summary))
@@ -78,6 +89,10 @@ def ready(title, summary):
         return False
     if not re.search(r"[。！？.!?][\"”’）)]*$", summary) or re.search(r"(?:\.{3,}|…|待译|待补|请查看原文)", summary):
         return False
+    if summary.startswith("【背景】"):
+        # 有三个段名并不代表有内容。只有标题和热度时，保留原始线索，不公开空卡。
+        if not meaningful_comparison(summary):
+            return False
     normalize = lambda text: re.sub(r"[\W_]+", "", text).casefold()
     return normalize(title) != normalize(summary)
 

@@ -247,5 +247,15 @@
     "标题": "用户公开信谈跨对话找回知识的困难",
     "正文": "Wayne Wyckoff 在公开信中说，ChatGPT 跨项目或对话时难以找回过去的知识，反复重建背景很费时。他尝试让 ChatGPT 自己整理历史知识。这是个人反馈，整理方法的效果尚未证实。",
     "原文出处": "https://community.openai.com/t/an-open-letter-to-openai-the-cost-of-lost-continuity-when-the-user-must-build-the-solution/1448683"
+  },
+  "https://news.ycombinator.com/item?id=51068406": {
+    "信源编号": "hn",
+    "旧稿指纹": "59cf1f0836c4879072642c2d0a5714c927fae652e686d6a64a917dbcb3ea45cf",
+    "标题": "同一块硬盘跑两种数据库，OpenZFS 从领先变成垫底",
+    "正文": "【背景】Linux 服务器选文件系统，要看跑哪种数据库。 【过程】Phoronix 在同一块固态硬盘上重新格式化，用各文件系统的默认设置测试。 【结果】SQLite 插入数据时，F2FS 和 OpenZFS 最快。换成 PostgreSQL 19，XFS 和 F2FS 领先，OpenZFS 最慢。该结果只适用于这次单盘测试。",
+    "原文出处": "https://news.ycombinator.com/item?id=51068406",
+    "测试出处": "https://www.phoronix.com/review/bcachefs-openzfs-2026",
+    "分项一": "https://www.phoronix.com/review/bcachefs-openzfs-2026/2",
+    "分项二": "https://www.phoronix.com/review/bcachefs-openzfs-2026/5"
   }
 }
