@@ -30,7 +30,7 @@ def clean(value, limit=4000):
     return text
 
 
-def export(rows, now=None):
+def export(rows, now=None, *, comparisons_only=False):
     now = now or datetime.now(timezone.utc)
     catalog = {s["id"]: s for s in intake.config()}
     eligible = []
@@ -58,6 +58,7 @@ def export(rows, now=None):
             or row.get("筛选反馈") == "不相关"
             or row.get("状态") in ("合并", "忽略")
             or not reading._public(row)
+            or (comparisons_only and not reading.comparison_ready(row))
         ):
             continue
         # 不从旧卡片、同题来源、人工备注或附件复制任何内容。
@@ -288,7 +289,7 @@ def main(argv=None):
             if not Path(args.local).is_file():
                 parser.error("本地数据文件不存在")
             db = Store(args.local)
-        write_snapshot(args.output, export(db.rows("情报库")))
+        write_snapshot(args.output, export(db.rows("情报库"), comparisons_only=args.online))
         print("快照已刷新")
     else:
         password = os.environ.get("HM_MOBILE_PASSWORD", "")
