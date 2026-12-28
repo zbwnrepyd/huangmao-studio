@@ -45,13 +45,15 @@ def test_new_catalog_sources_have_safe_destinations_and_collection_settings():
 def test_default_selection_and_legacy_addresses_are_preserved():
     rows = sources()
     legacy = {row["id"]: row["url"] for row in rows[:100]}
-    assert len(legacy) == 100 and len(rows) == 112
+    assert len(legacy) == 100 and len(rows) == 124
     snapshot = json.dumps(legacy, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     assert hashlib.sha256(snapshot.encode()).hexdigest() == "c9b82de5facde97c120ae7f1bf561ebc151712ea8f4ab6342f87a239a5223559"
     enabled = {row["id"] for row in rows if row["enabled"]}
-    assert len(enabled) == 60
+    assert len(enabled) == 80
     assert {"hn", "papers", "aimo", "matharena", "anthropic", "openai", "deepmind-blog"} <= enabled
-    assert not {"yt-deepmind", "the-decoder", "tech-ai", "qbitai"} & enabled
+    assert not {"yt-deepmind", "qbitai"} & enabled
+    assert {"the-decoder", "tech-ai", "openrouter-news", "semianalysis", "zapier-blog",
+            "product-hunt", "yc-blog", "yt-ai-explained", "toms-guide-ai", "marktechpost"} <= enabled
     assert {
         "metr-blog", "arcp", "hamel", "simon-evals", "aa-articles",
         "vals-benchmarks", "epoch-reviews", "andon-publications", "superclue",

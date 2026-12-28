@@ -16,7 +16,7 @@ _NAME = re.compile(
     r"(?:产品|模型|厂商|工具)\s*[甲乙丙丁A-Z]|[「《“][^「《”」》\n]{1,24}[」》”])"
 )
 _SKIP = set('''ai api llm llms gpu cpu ml nlp usd cny us uk we i it the a an in on of is its for new
-this how which why what after before from price pricing cost performance model models company
+this how which why what after before schools according meanwhile final attach from price pricing cost performance model models company
 score scores test results benchmark benchmarks time speed accuracy compared comparison compare
 researchers study more less higher lower better best vs versus than with both and or to at as
 swebench mmlu gpqa metr arena pass average leaderboard tokens input output data release update'''.split())
@@ -57,6 +57,10 @@ def _compares(text):
         return False
     # "better ways to use A and B" 比的是方法，不能据此认定 A 与 B 有高下。
     text = re.sub(r"\b(?:better|faster|cheaper) (?:ways?|methods?|tips?) (?:of|to|for)\b|更好地(?:使用|利用)", " ", text, flags=re.I)
+    # VS Code 是产品名，数量、时间及发布预告中的 than/ahead of 不代表两款产品有高下。
+    text = re.sub(r"\bVS Code\b", "VSCode", text)
+    text = re.sub(r"\b(?:more|less|higher|lower) than (?=(?:[$\d]|one\b|two\b|three\b|ever\b))"
+                  r"|\bahead of (?=[^.]{0,40}\b(?:release|launch|rollout)\b)", " ", text, flags=re.I)
     names = list(_objects(text))
     for i, (a, left) in enumerate(names):
         for b, right in names[i+1:i+4]:
@@ -70,6 +74,8 @@ def _compares(text):
             nearby = text[max(0, a.start()-22):b.end()+52]
             if re.search(r"(?:合作|携手|联合发布|partner(?:ed|s)? with|team up)", nearby, re.I) and not _STRONG.search(bridge):
                 continue
+            if re.search(r"\bcomes (?:in )?first,? followed by\b", bridge, re.I):
+                return True
             if _STRONG.search(bridge):
                 return True
             if re.search(r"比|相较于?", bridge) and re.search(
@@ -93,6 +99,7 @@ def _compares(text):
 def comparable(row):
     for field in ("标题", "摘要"):
         raw = unicodedata.normalize("NFKC", str(row.get(field) or ""))
+        raw = re.split(r"(?:^|\s)More from Tom.s Guide\b", raw, maxsplit=1, flags=re.I)[0]
         for sentence in re.split(r"[。！？!?;；\n]|(?<!\bvs)\.\s+", raw, flags=re.I):
             if _compares(sentence):
                 return True

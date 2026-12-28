@@ -91,17 +91,17 @@ def test_expand_keeps_extra_subscriptions_and_is_idempotent():
     db = Store()
     intake.seed_sources(db)
     db.put('信源库', 'papers', 启用=False, 间隔小时=9)
-    db.put('信源库', 'openrouter-news', 启用=True, 间隔小时=17)
+    db.put('信源库', 'wired-ai', 启用=True, 间隔小时=17)
     db.save()
-    expected = {'新增': 0, '启用': 1, '停用': 0, '不变': 59}
+    expected = {'新增': 0, '启用': 1, '停用': 0, '不变': 79}
     assert intake.sync_sources(db, preview=True, enable_only=True) == expected
     assert not db.changes
     assert intake.sync_sources(db, enable_only=True) == expected
     assert set(db.changes['信源库']) == {'papers'}
     assert db.require('信源库', 'papers')['间隔小时'] == 9
-    assert db.require('信源库', 'openrouter-news')['启用']
+    assert db.require('信源库', 'wired-ai')['启用']
     db.save()
-    assert intake.sync_sources(db, enable_only=True)['不变'] == 60
+    assert intake.sync_sources(db, enable_only=True)['不变'] == 80
     assert not db.changes
 
 

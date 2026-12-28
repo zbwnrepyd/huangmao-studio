@@ -164,8 +164,13 @@ def mobile(api, apply=False):
             "视图回读": checks["verified"], "通过": safe and checks["verified"] == 1}
 
 
+# 仅在明确执行本次扩源时打开这组旧订阅，普通采集尊重飞书的开关。
+REOPEN = frozenset({"tech-ai", "openrouter-news", "semianalysis", "the-decoder",
+                    "marktechpost", "ars-ai", "sv101", "late-talk"})
+
+
 def source_rollout(api):
-    """登记新增公开源，采集近一天内容并刷新读报，不改个人标记或视图。"""
+    """新增或重启订阅时回看一周。已有订阅不回灌，保留人工笔记和视图。"""
     from .collect import fetch
 
     table = layout.NAMES["情报库"]
@@ -185,9 +190,16 @@ def source_rollout(api):
     catalog = intake.config()
     new = [s for s in catalog if s["id"] not in existing and s.get("first_hours")]
     intake.seed_sources(db, additions_only=True)
-    candidates = [s for s in catalog if not intake.board_only(s) and s.get("first_hours") and
-                  (row := db.get("信源库", s["id"])) and row.get("启用") is True and
-                  not row.get("最近成功")]
+    # 仅随首批新源登记恢复一次，后续再次扩源不得重置用户关闭的订阅。
+    first_batch = any(s["id"] == "zapier-blog" for s in new)
+    reopened = {s["id"] for s in catalog if first_batch and s["id"] in REOPEN and s["enabled"]
+                and s["id"] in existing and not existing[s["id"]].get("启用")}
+    for sid in reopened:
+        db.put("信源库", sid, 启用=True)
+    candidates = [s for s in catalog if not intake.board_only(s)
+                  and (s.get("first_hours") or s["id"] in REOPEN)
+                  and (row := db.get("信源库", s["id"])) and row.get("启用") is True
+                  and (s["id"] in reopened or not row.get("最近成功"))]
     failed = []
     failure_types = {}
     success = 0
@@ -213,7 +225,7 @@ def source_rollout(api):
                     link = intake.canonical(article["原始链接"])
                 except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
                     continue
-                if intake.comparable(article) and now - timedelta(hours=24) <= dt <= now and not db.get("情报库", uid("I", link)):
+                if now - timedelta(days=7) <= dt <= now and intake.comparable(article) and not db.get("情报库", uid("I", link)):
                     accepted.append(article)
             if len({r["编号"] for r in db.rows("情报库")} - before) + len(accepted) > 500:
                 raise OverflowError("单次入库超限")
@@ -250,7 +262,7 @@ def source_rollout(api):
             values.pop("笔记待聊", None)
             if values:
                 return db.put(table, key, **values)
-    groups = reading.refresh(ReaderStore())
+    groups = reading.refresh(ReaderStore(), comparisons_only=True)
     # 写入前仅允许新增情报和读报展示字段，避免覆盖旧的私人数据。
     allowed = {"编号", "_rid", "阅读中", "同题来源", "手机速读", "中文摘要", "中文标题", "事实摘录", "摘要状态"}
     for key, patch in db.changes.get("情报库", {}).items():
@@ -269,7 +281,7 @@ def source_rollout(api):
     by_id = {r["编号"]: r for r in rows}
     private_preserved = all(key in by_id and tuple(by_id[key].get(k) for k in private_fields) == values
                             for key, values in private_before.items())
-    coverage = reading.summary_coverage(db)[0]
+    coverage = reading.summary_coverage(fresh)[0]
     def card_hint(row):
         return any(hint in str(row.get("手机速读") or "") for hint in ("待译", "摘要较长", "视频内容未译"))
     cards = sum(bool(str(r.get("手机速读") or "").strip()) for r in active)
@@ -286,8 +298,12 @@ def source_rollout(api):
                          timedelta(0) <= datetime.now(timezone.utc) - t <= timedelta(hours=24)}
     multi = sum(len({intel.origin(r) for r in group if intel.origin(r)}) >= 2
                 for group in intel.clusters(public))
-    verified = before <= ids and {s["id"] for s in new} <= saved_sources and links_ok and private_preserved and card_ok
-    return {"新增信源": len(new), "成功": success, "失败源": failed, "失败类别": failure_types,
+    batch = reopened | {s["id"] for s in new if s["enabled"]}
+    batch_ok = all(saved_source_rows.get(sid, {}).get("启用") is True for sid in batch)
+    verified = before <= ids and {s["id"] for s in new} <= saved_sources and links_ok and private_preserved and card_ok and batch_ok
+    return {"新增信源": len(new), "重新启用": len(reopened), "本批开关回读": batch_ok,
+            "本批新增在读": sum(r["编号"] not in before for r in active),
+            "成功": success, "失败源": failed, "失败类别": failure_types,
             "有新增的源": sources_with_additions, "过去24小时采集来源数": len(collected_sources),
             "有效中文": coverage, "多源事件": multi,
             "启用信源": enabled_total, "新源总数": len(host_ids), "新源启用": enabled_new,

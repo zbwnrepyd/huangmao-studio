@@ -257,5 +257,60 @@
     "测试出处": "https://www.phoronix.com/review/bcachefs-openzfs-2026",
     "分项一": "https://www.phoronix.com/review/bcachefs-openzfs-2026/2",
     "分项二": "https://www.phoronix.com/review/bcachefs-openzfs-2026/5"
+  },
+  "https://zapier.com/blog/claude-models": {
+    "信源编号": "zapier-blog",
+    "标题": "用 Claude 跑自动化，最贵一档通过率反而更低",
+    "正文": "【背景】让 AI 操作多个工具，既要看成本，也要看它能否反复做对。 【过程】Zapier 用 AutomationBench 1.5 比较各款的最佳设置，同一任务连做五次全对才算通过。 【结果】Opus 5.6 每任务 1.95 美元，通过率 63%。Sonnet 5.6 花 0.81 美元，通过率 50%。Fable 5.2 花 5.27 美元，通过率 45%。这个排序仅适用于这组工作流。",
+    "原文出处": "https://zapier.com/blog/claude-models"
+  },
+  "https://zapier.com/blog/clickup-vs-asana": {
+    "信源编号": "zapier-blog",
+    "标题": "团队用 AI 管项目，选 Asana 还是 ClickUp？",
+    "正文": "【背景】团队要让 AI 接手一部分项目管理工作。 【过程】Zapier 作者试用两款工具的智能体，对照任务分配、进度管理和团队协作。 【结果】作者建议，已有明确目标、负责人和截止日期的团队先看 Asana。想把聊天、文档、会议和任务放在同一处，先看 ClickUp。这是使用体验，未测节省工时。",
+    "原文出处": "https://zapier.com/blog/clickup-vs-asana"
+  },
+  "https://www.tomsguide.com/ai/19-ai-models-were-given-usd5-550-to-run-a-business-openais-gpt-6-3-astra-turned-it-into-usd73k-beating-claude-by-467-percent": {
+    "信源编号": "toms-guide-ai",
+    "标题": "让 AI 经营自动售货机，GPT 和 Claude 的差距有多大？",
+    "正文": "【背景】考验模型能否连续做采购、定价和扩张决策。 【过程】Andon Labs 让智能体搭档模拟经营一年，初始价值均为 5,550 美元，比较年末企业估值。 【结果】GPT-6.3 Astra 六次平均约 73,596 美元，Claude Fable 5.2 约 12,961 美元。原榜还列出 Claude Opus 5.6 约 55,424 美元，选哪个版本作对照很关键。模拟估值不代表真实利润。",
+    "原文出处": "https://www.tomsguide.com/ai/19-ai-models-were-given-usd5-550-to-run-a-business-openais-gpt-6-3-astra-turned-it-into-usd73k-beating-claude-by-467-percent",
+    "测试出处": "https://andonlabs.com/evals/vending-bench-3"
+  },
+  "https://the-decoder.com/tencents-hy-world-3-turns-text-or-images-into-editable-3d-worlds/": {
+    "信源编号": "the-decoder",
+    "标题": "腾讯的三维世界生成模型赢了对照，几何质量仍未达标",
+    "正文": "【背景】做游戏场景时，用户还要能移动或替换生成的物体。 【过程】据 The Decoder 转述，腾讯把自家 Hy World 3 与 World Labs 和英伟达的方案作了比较。 【结果】腾讯报告称自家模型总体领先，但几何质量仍未达到自己设定的可用标准。公开摘要没有给出分项差距，选用前仍需检查场景几何。",
+    "原文出处": "https://the-decoder.com/tencents-hy-world-3-turns-text-or-images-into-editable-3d-worlds/"
+  },
+  "https://www.marktechpost.com/2026/12/27/top-12-voice-ai-technologies-of-2026/": {
+    "信源编号": "marktechpost",
+    "标题": "实时语音助手怎么选？开口快和能被打断要分开看",
+    "正文": "【背景】语音助手既要及时回应，也要能在说话时听到用户插话。 【过程】MarkTechPost 汇总语音评测，分别看首段音频出现的时间和能否同时听说。 【结果】Gemini Live 1 首音约 0.55 秒，Gemini Live Duplex 1 约 0.58 秒。前者略快，但谷歌明确标为可同时听说的是后者。首音时间不能代替打断体验。",
+    "原文出处": "https://www.marktechpost.com/2026/12/27/top-12-voice-ai-technologies-of-2026/"
+  },
+  "https://www.marktechpost.com/2026/12/26/best-ai-code-review-tools/": {
+    "信源编号": "marktechpost",
+    "标题": "代码审查工具哪款稳？两套测试的第一名不一样",
+    "正文": "【背景】团队既怕漏掉缺陷，也怕审查意见太多却没用。 【过程】MarkTechPost 把九款工具在 Martian 真实代码改动和固定样本两项测试中的名次取平均。 【结果】Cubic 分列第三和第二，综合第一。CodeRabbit 在真实改动中居首，固定样本里误报偏多。更看重少误报时，综合名次未必适合你的团队。",
+    "原文出处": "https://www.marktechpost.com/2026/12/26/best-ai-code-review-tools/"
+  },
+  "https://www.marktechpost.com/2026/12/26/top-20-ai-technologies-of-2026/": {
+    "信源编号": "marktechpost",
+    "标题": "同样用 Opus 5.5，换个编程工具能差多少？",
+    "正文": "【背景】选编程助手时，底层模型相同也可能得到不同结果。 【过程】据 MarkTechPost 汇总，Factory 固定使用 Opus 5.5，分别搭配三套编程工具测试。 【结果】Droid 得分 65.2%，OpenCode 为 62.1%，Claude Code 为 57.6%。最高与最低相差 7.6 个百分点。这是 Droid 厂商自测，仍需独立复现。",
+    "原文出处": "https://www.marktechpost.com/2026/12/26/top-20-ai-technologies-of-2026/"
+  },
+  "https://www.marktechpost.com/2026/12/24/microsoft-agensh-1-5-multi-agent-harness/": {
+    "信源编号": "marktechpost",
+    "标题": "16 个编程智能体一起工作，一定比单个更省钱吗？",
+    "正文": "【背景】开发者要在交付速度和任务总成本之间取舍。 【过程】微软在五项软件重建任务上比较单个智能体跑 96 小时与 16 个并行跑 6 小时，总工时相同。 【结果】用 Claude Opus 5.5 时，每任务成本从约 2,590 美元降至 2,140 美元。用 GPT 6.1 Sol 时却从约 590 美元升至 670 美元。单个智能体的成本为报道据图估算。",
+    "原文出处": "https://www.marktechpost.com/2026/12/24/microsoft-agensh-1-5-multi-agent-harness/"
+  },
+  "https://www.marktechpost.com/2026/12/23/google-gemini-helium-release/": {
+    "信源编号": "marktechpost",
+    "标题": "读超长材料，Gemini Helium 比 Hydrogen 强在哪？",
+    "正文": "【背景】长文档任务需要模型跨段追踪线索。 【过程】谷歌用 GraphWalks 比较两款模型在 25.6 万到 100 万词元范围内沿关系查找信息的能力。 【结果】Helium 得分 86.8%，Hydrogen 得分 58.5%，相差 28.3 个百分点。这个测试不能直接推断长文写作质量。",
+    "原文出处": "https://www.marktechpost.com/2026/12/23/google-gemini-helium-release/"
   }
 }
