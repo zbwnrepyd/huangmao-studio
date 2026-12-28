@@ -6,7 +6,7 @@ def test_public_pages_use_real_sources():
     for kind, title in (("models", "模型榜"), ("products", "产品榜")):
         html = public_ranks.rank_html(kind)
         assert title in html and 'href="/"' in html and 'href="/models"' in html and 'href="/products"' in html
-        assert 'https://' in html and '官方榜单' in html and '查看详情' in html
+        assert 'https://' in html and '官方榜单' in html and '查看全部' in html
         assert '最近更新' in html and '黄毛精选' in html and '最新收录' in html
         assert 'rel="stylesheet"' not in html
 
@@ -107,11 +107,10 @@ def test_all_real_cards_show_catalog_content_without_search_attributes():
             text = ' '.join(card['text'])
             for field in ('name', 'summary', 'publisher'):
                 assert board[field] and board[field] in text, (board['id'], field)
-            assert board['evidence'] in card['links'], board['id']
-            assert (board["ranking"] or "见官方榜单") in text
+            from hm import board_sync
+            item = board_sync.baseline()[board['id']]
+            assert item["rows"][0][1] in text and item["rows"][0][2] in text
             assert board["url"] in card["links"]
-            if board['updated']:
-                assert board['updated'] in text and '更新时间' in text, board['id']
-            else:
-                assert '未披露' in text, board['id']
+            assert (item["updated"] or "原榜未披露") in text
+            assert '核对于' in text and "查看全部" in text
     assert total >= 13

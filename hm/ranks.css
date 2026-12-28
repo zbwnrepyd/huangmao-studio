@@ -72,3 +72,18 @@ h1 { font-size:32px}
 :focus-visible { outline:3px solid #d7a34c; outline-offset:3px }
 nav a, .actions a, .back { min-height:44px; display:inline-flex; align-items:center }
 @media(max-width:600px) { input, select { font-size:16px } }
+.standings { margin-top:20px }
+.standings label { font-size:14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.standings table { width:100%; table-layout:fixed; margin-top:15px; border-collapse:collapse; background:white; font-size:15px; font-variant-numeric:tabular-nums }
+.standings td, .standings th { text-align:left; padding:12px; border-bottom:1px solid #e4ece7 }
+.standings th { position:sticky; top:0; background:#234e3b; color:white }
+.standings th:first-child { width:5em }
+.standings td:first-child { font-weight:700; color:#38684c }
+.standings th:last-child, .standings td:last-child { width:29%; text-align:right }
+.standings tr:nth-child(even) { background:#f8faf8 }
+@media(max-width:600px) {
+  .standings table { font-size:14px }
+  .standings td, .standings th { padding:10px 6px }
+  .standings th:first-child { width:3.6em }
+  .board-facts .takeaway dd { font-size:13px; line-height:1.9 }
+}

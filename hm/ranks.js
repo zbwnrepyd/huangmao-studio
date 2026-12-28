@@ -57,6 +57,19 @@
     }
   }
 
+  document.querySelectorAll('.standings input').forEach(input => {
+    input.addEventListener('input', () => {
+      const key = input.value.trim().toLowerCase();
+      const panel = input.closest('.standings');
+      let matches = 0;
+      panel.querySelectorAll('tbody tr').forEach(row => {
+        row.hidden = !row.cells[1].textContent.toLowerCase().includes(key);
+        if (!row.hidden) matches++;
+      });
+      panel.lastElementChild.hidden = matches !== 0;
+    });
+  });
+
   let directoryScroll = null, wasDetail = false;
   function route() {
     let id = '';

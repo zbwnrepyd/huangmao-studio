@@ -448,6 +448,13 @@ def execute(a):
     if cmd in ("manual", "inbox"):
         ingest.annotate(db)
     db.save()
+    if cmd == "cycle" and online and os.getenv("GITHUB_ACTIONS") == "true":
+        from . import board_sync
+        try:
+            if set(board_sync.TABLES.values()) <= api.tables().keys():
+                print("双榜", json.dumps(board_sync.sync(api), ensure_ascii=False))
+        except Exception as exc:
+            print("::warning::双榜刷新未完成，新闻已保存", type(exc).__name__)
     if coverage is not None:
         print(f"中文摘要覆盖 {coverage[0]}/{coverage[1]}")
     if failed:
