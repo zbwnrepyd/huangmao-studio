@@ -1,2 +1,4 @@
 [Service]
 ExecStartPost=/opt/studio/.venv/bin/python -m hm.public_reader publish --source /var/lib/readnews/snapshot.json --output /var/lib/readnews/public.json
+TimeoutStartSec=5min
+ExecStartPost=-/opt/studio/.venv/bin/python -m hm.board_sync /var/lib/readnews/standings.json

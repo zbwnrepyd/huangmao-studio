@@ -119,6 +119,13 @@ class Feishu:
             if name in result:
                 raise FeishuError(f"飞书存在重名数据表「{name}」")
             result[name] = table["table_id"]
+        # 旧工作区、迁移中途和新版工作区都映射到同一组逻辑名称。
+        from .layout import LEGACY_NAMES
+        for old, new in LEGACY_NAMES.items():
+            if old in result:
+                if new in result:
+                    raise FeishuError("新旧表并存，无法确定写入目标")
+                result[new] = result.pop(old)
         # 可选地将物理表绑定到稳定标识，防止同名替换或重命名后分流。
         if configured := os.environ.get("HM_TABLE_IDS"):
             from .workspace import manifest, TABLE
@@ -434,3 +441,4 @@ class Feishu:
             if isinstance(token, str) and token:
                 return token
         raise MediaUploadError(f"素材上传失败 业务码 {code if type(code) is int else 0}")
+

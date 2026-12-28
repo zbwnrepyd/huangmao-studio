@@ -49,8 +49,8 @@ from hm.store import uid  # noqa: E402
 
 # 逻辑表 -> 物理表名候选（按优先级匹配，works 另支持 FEISHU_TABLE_WORKS 直接指定 table_id）
 TABLE_NAMES: dict[str, tuple[str, ...]] = {
-    "works": ("02 成稿库", "成稿库", "作品库"),
-    "posts": ("03 运营中心", "运营中心", "发布记录"),
+    "works": ("04 成稿库", "02 成稿库", "成稿库", "作品库"),
+    "posts": ("05 运营复盘", "03 运营中心", "运营中心", "发布记录"),
     "intel": ("01 情报中心", "情报中心", "情报库"),
 }
 

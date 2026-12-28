@@ -121,8 +121,11 @@ def handler(snapshot):
         return _index(snapshot)
 
     pages = {"/": PAGE.read_bytes()}
-    for name in ("models", "products"):
-        pages["/" + name] = rank_html(name).encode()
+    rank_path = Path(snapshot).with_name("standings.json")
+
+    @lru_cache(maxsize=2)
+    def rank_page(kind, identity):
+        return rank_html(kind, snapshot=rank_path).encode()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -148,6 +151,13 @@ def handler(snapshot):
             path, _, query = self.path.partition("?")
             if path in ("/models/", "/products/"):
                 path = path[:-1]
+            if path in ("/models", "/products"):
+                try:
+                    st = rank_path.stat()
+                    identity = (st.st_ino, st.st_mtime_ns)
+                except OSError:
+                    identity = None
+                return self.reply(200, rank_page(path[1:], identity), "text/html")
             if path in pages:
                 return self.reply(200, pages[path], "text/html")
             if path != "/api/data":

@@ -1,6 +1,7 @@
 """升级现有读报。默认只读，不改飞书原稿、个人标记、采集设置或预算。"""
 
 import argparse
+import os
 import copy
 import hashlib
 import json
@@ -322,8 +323,19 @@ def main():
     mode.add_argument("--mobile", action="store_true")
     mode.add_argument("--source-rollout", action="store_true")
     mode.add_argument("--evening", action="store_true", help="只核对今晚聊视图")
+    mode.add_argument("--boards", action="store_true", help="双榜与工作台调整，需 --apply")
     args = parser.parse_args()
+    event = os.getenv("GITHUB_EVENT_PATH")
+    if args.apply and event and os.getenv("GITHUB_EVENT_NAME") == "push":
+        head = json.loads(Path(event).read_text("utf8")).get("head_commit") or {}
+        args.boards = args.boards or "[board-layout]" in head.get("message","").split("\n")[0]
+    if args.boards and not args.apply:
+        parser.error("--boards 需指定 --apply")
     try:
+        if args.boards:
+            from .board_setup import run as install_boards
+            print("BOARD",json.dumps(install_boards(Feishu()), ensure_ascii=False))
+            return 0
         if args.evening:
             checks = views.rollout(Feishu(), apply=args.apply, evening_only=True)
             print(json.dumps(checks, ensure_ascii=False))
@@ -331,6 +343,12 @@ def main():
         report = (source_rollout(Feishu()) if args.source_rollout else
                   mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply))
     except Exception as exc:
+        if args.boards:
+            import traceback
+            loc = traceback.extract_tb(exc.__traceback__)[-1]
+            code = re.search(r"业务码 (\d+)", str(exc))
+            print("BOARD", type(exc).__name__, Path(loc.filename).name, loc.lineno, code[1] if code else "")
+            return 1
         if args.mobile or args.source_rollout:
             error = {"通过": False, "错误": type(exc).__name__}
             if isinstance(exc, FeishuError) and (match := re.search(r"业务码 (\d+)", str(exc))):
