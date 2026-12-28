@@ -21,6 +21,8 @@ from tests.test_flash import article, response
     "Gemini 4 Neon 得分 71%，GPT-6.3 Astra 得分 70%。",
     "ChatGPT: $20, Claude: $15", "OpenAI leads on cost but trails Anthropic on quality",
     "Cursor and Windsurf: price comparison",
+    "Cubic comes first, followed by GitHub Copilot and CodeRabbit.",
+    "VS Code vs Cursor for editing",
     "Claude 和 GPT-5 在合同审查上的差距",
 ])
 def test_comparisons(title):
@@ -36,6 +38,8 @@ def test_comparisons(title):
     "Claude is faster than ever. Google announces Gemini.",
     "GitHub adds support for Claude and Gemini", "Claude 和 Gemini 已发布，未进行对比",
     "OpenAI 与 Anthropic 均参加大会", "METR evaluated agents on 42 tasks.",
+    "API client for VS Code & Cursor", "OpenAI says more than 50 million people used ChatGPT.",
+    "A tutorial. More from Tom’s Guide Claude vs Gemini",
     "London vs Paris", "Cats vs Dogs", "Claude Code now supports 3 new tools", "OpenAI：GPT-5 比过去更好了",
 ])
 def test_no_comparison(title):

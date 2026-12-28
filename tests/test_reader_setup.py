@@ -120,12 +120,31 @@ def test_source_rollout_retries_and_preserves_private(monkeypatch):
     assert result['通过'] and result['真实新增'] == 1 and result['有新增的源'] == 1
     assert (result['启用信源'], result['新源总数'], result['新源启用'], result['新源曾成功']) == (1, 1, 1, 1)
     assert result['卡片及数量通过'] and result['有效卡片'] == result['读报']
-    assert result['需查看原文提示'] == 1 and result['有效中文'] == 0
+    assert result['需查看原文提示'] == 0 and result['有效中文'] == result['读报'] == 0
     after = Store(remote=layout.Remote(api))
     row = next(r for r in after.rows('情报库') if r['编号'] != 'private')
     assert row['事件编号'] and row['证据角色'] and row['情报分类']
     assert after.require('情报库', 'private')['我的想法'] == 'secret'
     assert reader_setup.source_rollout(api)['真实新增'] == 0
+
+    # 只补本批指定的旧订阅。7 天内有中文的比较可展示，8 天前的不倒灌。
+    pair = [dict(source, id=sid, name=sid) for sid in ("the-decoder", "custom")]
+    monkeypatch.setattr(intake, "config", lambda: pair + [dict(source, id="zapier-blog", name="Zapier")])
+    for src in pair:
+        after.put("信源库", src["id"], 启用=False, 最近成功=intake.now(), 间隔小时=13)
+    after.save()
+    articles = [dict(article, 标题="Claude 和 Gemini 哪个更快？", 摘要="在相同的测试条件下，Claude 比 Gemini 快了三秒。",
+                     发布时间=(datetime.now(timezone.utc)-timedelta(days=days)).isoformat(),
+                     原始链接=f"https://example.org/{days}") for days in (5, 8)]
+    monkeypatch.setattr("hm.collect.fetch", lambda _: (articles, []))
+    result = reader_setup.source_rollout(api)
+    assert result["通过"] and result["重新启用"] == result["真实新增"] == result["本批新增在读"] == 1
+    saved = Store(remote=layout.Remote(api))
+    assert not saved.require("信源库", "custom").get("启用")
+    assert saved.require("信源库", "the-decoder")["间隔小时"] == 13
+    saved.put("信源库", "the-decoder", 启用=False)
+    saved.save()
+    assert not reader_setup.source_rollout(api)["重新启用"]
 
 
 def test_source_rollout_reports_origins_and_refreshes_without_new_sources(monkeypatch):
@@ -142,4 +161,4 @@ def test_source_rollout_reports_origins_and_refreshes_without_new_sources(monkey
     result = reader_setup.source_rollout(api)
     assert result['真实新增'] == 0 and result['过去24小时采集来源数'] == 2
     assert result['多源事件'] == 0 and result['私人标记保留'] and result['卡片及数量通过']
-    assert result['读报'] == 1 and result['通过']
+    assert result['读报'] == 0 and result['通过']
