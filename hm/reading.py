@@ -270,8 +270,14 @@ def refresh(db, *, preview=False, comparisons_only=False):
                 or row.get("筛选反馈") == "不相关"
                 or row.get("状态") in ("合并", "忽略")):
             continue
-        if comparisons_only and row.get("采集方式") == "自动" and not comparison.comparable(row):
-            continue
+        if comparisons_only and row.get("采集方式") == "自动":
+            if not comparison.comparable(row):
+                continue
+            # 预览决定补译范围，实际投放时只展示中文已就绪的卡片。
+            if not preview:
+                title, summary = content(row)
+                if not digest.ready(title, summary) or not digest.meaningful_comparison(summary):
+                    continue
         if _manual_placeholder(row):
             manual.append(row)
         elif row.get("标题") and _public(row):

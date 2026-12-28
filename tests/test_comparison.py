@@ -177,7 +177,12 @@ def test_feature_request_and_manual_notes_are_not_lost():
     assert not comparison.comparable(dict(标题=title))
     db.put("情报库","u",**article(标题=title,采集时间=intake.now(),阅读中=True,晚上聊=True,我的想法="个人问题"))
     db.put("情报库","v",**article(标题="Claude vs Gemini",采集时间=intake.now()))
-    assert reading.refresh(db,comparisons_only=True)==1
+    assert reading.refresh(db, preview=True, comparisons_only=True) == {"v"}
+    assert reading.refresh(db, comparisons_only=True) == 0
+    db.put("情报库", "v", 中文标题="编程对比", 中文摘要="未按比较内容摘录。")
+    assert reading.refresh(db, comparisons_only=True) == 0
+    db.put("情报库", "v", 中文摘要="【背景】编程工具。 【过程】同题测试。 【结果】Claude 优于 Gemini。")
+    assert reading.refresh(db, comparisons_only=True) == 1
     row = db.require("情报库","u")
     assert not row["阅读中"] and row["晚上聊"] and row["我的想法"]=="个人问题"
 

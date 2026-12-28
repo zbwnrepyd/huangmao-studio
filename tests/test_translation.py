@@ -131,6 +131,9 @@ def test_pending_uses_only_enabled_public_source_and_complete_sentences(monkeypa
     db.put("情报库", key, 我的想法="想法")
     assert translation.refresh_pending(db)["源数"] == 0
     assert requests == [next(r["url"] for r in intake.config() if r["id"] == "metr-blog")]
+    db.put("情报库", key, 阅读中=False, 我的想法="")
+    assert translation.refresh_pending(db, set())["源数"] == 0
+    assert translation.refresh_pending(db, {key})["源数"] == 1
 
 
 def test_daytime_backfill_still_needs_a_recent_exact_public_match(monkeypatch):
