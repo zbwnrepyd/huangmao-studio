@@ -85,3 +85,93 @@ def test_full_table_no_private_fields_and_safe_text(tmp_path):
     html = public_ranks.rank_html("models",snapshot=p)
     assert "&lt;script&gt;bad()" in html and "<script>bad()" not in html and "私人草稿" not in html
     assert html.count("<tbody>") == sum(b["kind"]=="models" for b in feed.catalog())
+
+
+class Reader:
+    def __init__(self):
+        self.calls = []
+        self.db = {t: [] for t in sync.TABLES.values()}
+        seed = sync.baseline()
+        for b in feed.catalog():
+            item = dict(seed[b["id"]], checked=STAMP, fail=1, error="私人错误", extra="内部备注")
+            row = sync.render(b, item)
+            row.update(_rid="私有编号", 我的想法="未公开草稿")
+            self.db[sync.TABLES[b["kind"]]].append(row)
+
+    def read(self, table):
+        self.calls.append(table)
+        return deepcopy(self.db[table])
+
+
+def test_reader_only_uses_two_tables_and_projects_public_values(tmp_path, monkeypatch):
+    api = Reader()
+    path = tmp_path / "standings.json"
+    monkeypatch.setattr(sync, "refresh", lambda *_: pytest.fail("网站不可重复访问原榜"))
+    sync.publish(path, api=api)
+    assert api.calls == ["02 模型榜", "03 产品榜"]
+    raw = path.read_text()
+    assert not any(token in raw for token in ("私有编号", "内部备注", "私人错误", "未公开草稿", "checksum"))
+    public = json.loads(raw)
+    seed = sync.baseline()
+    assert public.keys() == seed.keys()
+    for key, item in public.items():
+        assert item == dict(seed[key], fail=1, error="原榜更新失败")
+    for kind in sync.TABLES:
+        html = public_ranks.rank_html(kind, snapshot=path)
+        assert html.count("<tbody>") == len(api.db[sync.TABLES[kind]])
+
+
+@pytest.mark.parametrize("case", ["permission", "partial", "duplicate", "edited", "url", "legacy", "swapped"])
+def test_reader_keeps_previous_file_on_invalid_or_inaccessible_board(tmp_path, case):
+    api = Reader()
+    path = tmp_path / "standings.json"
+    sync.publish(path, api=api)
+    previous = path.read_bytes()
+    models, products = api.db.values()
+    row = models[0]
+    if case == "permission":
+        read = api.read
+        def denied(table):
+            if table == "03 产品榜":
+                raise FeishuError("无权限")
+            return read(table)
+        api.read = denied
+    elif case == "partial":
+        products.pop()
+    elif case == "duplicate":
+        models.append(row)
+    elif case == "edited":
+        row["排名与成绩"] = row["排名与成绩"].replace(". ", ". 误贴草稿 ", 1)
+    elif case == "url":
+        row["原榜"]["link"] = "https://example.org"
+    elif case == "legacy":
+        meta = json.loads(row["调度"])
+        del meta["checksum"]
+        row["调度"] = json.dumps(meta)
+    else:
+        products.append(models.pop())
+    with pytest.raises((ValueError, FeishuError)):
+        sync.publish(path, api=api)
+    assert path.read_bytes() == previous
+
+
+def test_upgrade_legacy_without_republishing_accidental_text(monkeypatch):
+    api = Reader()
+    for rows in api.db.values():
+        for r in rows:
+            meta = json.loads(r["调度"])
+            del meta["checksum"]
+            r["调度"] = json.dumps(meta)
+    row = api.db["02 模型榜"][0]
+    row["排名与成绩"] = row["排名与成绩"].replace(". ", ". 误贴草稿 ", 1)
+    key = json.loads(row["调度"])["id"]
+    def fresh(old, stamp):
+        assert key not in old
+        return {**old, key: sync.baseline()[key]}
+    def save(table, updates):
+        for update in updates:
+            next(r for r in api.db[table] if r["榜单"] == update["榜单"]).update(update)
+    api.write = save
+    monkeypatch.setattr(sync, "refresh", fresh)
+    assert sync.sync(api)["写入"] == len(feed.catalog())
+    assert sync.from_feishu(api)[key] == sync.baseline()[key]
