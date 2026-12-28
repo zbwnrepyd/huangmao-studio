@@ -256,6 +256,16 @@ def _manual_placeholder(row):
                 and not row.get("原始链接") and (row.get("备注") or row.get("附件")))
 
 
+def comparison_ready(row, *, preview=False):
+    """两端共用同一条入选规则，先看原文，再检查中文比较摘要。"""
+    if not comparison.comparable(row):
+        return False
+    if preview:
+        return True
+    title, summary = content(row)
+    return digest.ready(title, summary) and digest.meaningful_comparison(summary)
+
+
 def refresh(db, *, preview=False, comparisons_only=False):
     """展示最近滚动 24 小时采集的公开事件，每个事件使用最新来源。"""
     rows = db.rows("情报库")
@@ -270,14 +280,8 @@ def refresh(db, *, preview=False, comparisons_only=False):
                 or row.get("筛选反馈") == "不相关"
                 or row.get("状态") in ("合并", "忽略")):
             continue
-        if comparisons_only and row.get("采集方式") == "自动":
-            if not comparison.comparable(row):
-                continue
-            # 预览决定补译范围，实际投放时只展示中文已就绪的卡片。
-            if not preview:
-                title, summary = content(row)
-                if not digest.ready(title, summary) or not digest.meaningful_comparison(summary):
-                    continue
+        if comparisons_only and row.get("采集方式") == "自动" and not comparison_ready(row, preview=preview):
+            continue
         if _manual_placeholder(row):
             manual.append(row)
         elif row.get("标题") and _public(row):

@@ -134,3 +134,18 @@ def test_handwritten_title_does_not_inherit_raw_summary_status():
     assert public_feed(mobile.export([row], NOW), NOW)["events"]
     row["中文标题"] = "改写的中文标题"
     assert not public_feed(mobile.export([row], NOW), NOW)["events"]
+
+
+def test_live_public_reader_requires_original_comparison_and_finished_digest():
+    from hm import mobile, reading
+    row = dict(编号="one", 标题="Claude vs Gemini: Claude is faster than Gemini", 信源编号="metr-blog",
+               采集方式="自动", 原始链接="https://metr.org/blog/test",
+               采集时间=(NOW - timedelta(days=4)).isoformat(), 中文标题="两款助手的响应速度对比",
+               中文摘要="【背景】两款助手处理同一任务。【过程】比较首字响应时间。【结果】Claude 更快。",
+               摘要状态="本地编译，待核实", 摘要="Raw article excerpt.", 我的想法="editor-only")
+    for original, keep in ((row,True), (dict(row,标题="Weekly release"),False),
+                           (dict(row,中文摘要="只有普通摘要，没有比较过程。"),False)):
+        assert reading.comparison_ready(original) is keep
+        result = public_feed(mobile.export([original], NOW, comparisons_only=True), NOW)
+        assert bool(result["events"]) is keep
+        assert "editor-only" not in str(result)
