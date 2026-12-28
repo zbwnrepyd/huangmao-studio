@@ -367,24 +367,29 @@ def execute(a):
         failed = ingest.collect(
             db, manual_cycle or getattr(a, "force", False), getattr(a, "only", None)
         )
-        if cmd == "cycle" and online and os.getenv("HM_DEEPSEEK_API_KEY"):
+        fresh = []
+        if cmd == "cycle" and online:
             from . import translation
-            translation.refresh_pending(db)
-        fresh = (
-            flash.candidates(db, reading.refresh(db, preview=True, comparisons_only=True))
-            if cmd == "cycle" and online else []
-        )
+            featured = reading.refresh(db, preview=True, comparisons_only=True)
+            if os.getenv("HM_DEEPSEEK_API_KEY"):
+                translation.refresh_pending(db, featured)
+            fresh = flash.candidates(db, featured)
         if cmd == "cycle":
-            # 先发布读报，摘要服务失败或超时不影响新消息可见。
-            print("手机阅读条数", reading.refresh(db, comparisons_only=online))
+            # 先保存线索，翻译失败时仍可在全部情报查看原文。
+            shown = reading.refresh(db, comparisons_only=online)
             added = len(db.rows("情报库")) - before
             coverage = reading.summary_coverage(db)
         db.save()
         if cmd == "cycle" and (fresh or (manual_cycle and os.getenv("HM_DEEPSEEK_API_KEY"))):
             flash.run(db, fresh)
-            reading.refresh(db, comparisons_only=online)
+            shown = reading.refresh(db, comparisons_only=online)
             coverage = reading.summary_coverage(db)
+        if cmd == "cycle":
+            print("手机阅读条数", shown)
         if cmd == "cycle" and online:
+            print("候选事件", len(featured), "待补中文", len(featured - {
+                r["编号"] for r in db.rows("情报库") if r.get("阅读中")
+            }))
             new = [r for r in db.rows("情报库") if r["编号"] not in prior and r.get("采集方式") == "自动"]
             summaries = [str(r.get("中文摘要") or "") for r in new]
             ready = sum(all(tag in text for tag in ("【背景】", "【过程】", "【结果】")) for text in summaries)

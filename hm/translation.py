@@ -152,7 +152,7 @@ def capture(db, source, articles, before, *, only_old=False):
             continue
 
 
-def refresh_pending(db):
+def refresh_pending(db, featured=None):
     """只从固定源重取本轮未检查过的读报材料，最多三个源，不读取用户给的地址。"""
     from .collect import fetch
     from . import reading
@@ -161,7 +161,8 @@ def refresh_pending(db):
     pending = {}
     for r in db.rows("情报库"):
         sid = r.get("信源编号")
-        if (sid in seen or sid not in catalog or intake.board_only(catalog[sid]) or not r.get("阅读中")
+        pending_card = r.get("阅读中") if featured is None else r["编号"] in featured
+        if (sid in seen or sid not in catalog or intake.board_only(catalog[sid]) or not pending_card
                 or reading._reading_note(r)
                 or not matches(r, r, catalog) or len((r.get("摘要") or "").strip()) < 32
                 or (db.get("信源库", sid) or {}).get("启用") is not True):
