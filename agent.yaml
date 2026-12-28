@@ -5,6 +5,9 @@ enabled: true
 projects: [黄毛 Benchmark, AI Startups]
 purpose: 汇集公开情报，查证、创作并复盘
 guide: docs/工作流手册.md
+public_boards:
+  models: 02 模型榜
+  products: 03 产品榜
 datasets:
   intel: [情报库, 一条来源或投稿。采集更新事实，主编保管标记与想法。]
   topics: [选题库, 从今日待处理到选题会，在这里定主线、平台和时间。]
@@ -62,3 +65,4 @@ flows:
     <<: *review
     name: 近 30 天复盘
     trigger: 每月 1 日 20:43 北京时间
+

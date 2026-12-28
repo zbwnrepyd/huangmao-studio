@@ -1,7 +1,8 @@
-"""一榜一份当前快照。网站不访问飞书，两个出口共用公开源、校验和调度。"""
+"""一榜一份当前快照。定时任务从飞书双榜生成公开快照，网站进程不持有飞书凭证。"""
+import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import board_feed as feed, intake
@@ -61,10 +62,41 @@ def load(path=None):
     return data
 
 
-def publish(path):
+def _checksum(key, item):
+    # 排查误改或截断，权限仍由飞书只读角色控制。
+    content = [key, item["rows"], item["updated"], item["checked"]]
+    return hashlib.sha256(json.dumps(content, separators=(",", ":")).encode()).hexdigest()
+
+
+def from_feishu(api):
+    """只读两表。整套校验通过才允许替换旧文件，绝不直接导出飞书记录。"""
+    catalog = {b["id"]: b for b in feed.catalog()}
+    public = {}
+    for kind, table in TABLES.items():
+        for row in api.read(table):
+            if not row.get("调度"):
+                continue
+            key, item = decode(row)
+            board = catalog.get(key)
+            if (not board or key in public or board["kind"] != kind
+                    or row.get("榜单") != board["name"]
+                    or (row.get("原榜") or {}).get("link") != board["url"]):
+                raise ValueError("双榜来源不符或重复")
+            if json.loads(row["调度"]).get("checksum") != _checksum(key, item):
+                raise ValueError("排名未通过采集校验")
+            checked = datetime.fromisoformat(item["checked"]).date().isoformat()
+            public[key] = dict(rows=item["rows"], updated=item["updated"], checked=checked)
+            if item.get("fail"):
+                public[key].update(fail=1, error="原榜更新失败")
+    if not public or public.keys() != catalog.keys():
+        raise ValueError("双榜不完整，保留旧快照")
+    return public
+
+
+def publish(path, *, api=None):
     from .mobile import write_snapshot
     old = load(path)
-    data = refresh(old, intake.now())
+    data = from_feishu(api) if api is not None else refresh(old, intake.now())
     if old != data:
         write_snapshot(path, data)
     print("双榜", json.dumps(report(data), ensure_ascii=False))
@@ -86,12 +118,13 @@ def render(b, data):
             "更新时间": data["updated"] or "原榜未披露",
             "原榜": {"text": "查看原榜", "link": b["url"]},
             "最近核对": data["checked"][:16].replace("T"," ")+(" · 沿用上次" if data.get("fail") else ""),
-            "调度": json.dumps(dict(meta, id=b["id"]), separators=(",",":"))}
+            "调度": json.dumps(dict(meta, id=b["id"], checksum=_checksum(b["id"], data)), separators=(",",":"))}
 
 
 def decode(row):
     state = json.loads(row["调度"])
     key = state.pop("id")
+    state.pop("checksum", None)
     rows = []
     for line in row["排名与成绩"].splitlines():
         prefix, value = line.split(". ", 1)
@@ -104,15 +137,22 @@ def sync(api, *, setup=False):
     if setup:
         api.setup({name: FIELDS for name in TABLES.values()}, primary="榜单")
     old, by_id, known = {}, {}, set()
+    seed = baseline()
     for name in TABLES.values():
         for row in api.read(name):
             if row.get("榜单"):
                 known.add((name, row["榜单"]))
             if row.get("调度"):
                 k, state = decode(row)
-                if k in old:
+                if k in by_id:
                     raise ValueError("榜单编号重复")
-                old[k], by_id[k] = state, (name, row)
+                checksum = json.loads(row["调度"]).get("checksum")
+                # 旧版没有校验值，只认可仓库已公开的同一份排名。其他情况从原榜重取。
+                if (checksum == _checksum(k, state) or
+                        (checksum is None and k in seed and
+                         all(state[f] == seed[k][f] for f in ("rows", "updated")))):
+                    old[k] = state
+                by_id[k] = (name, row)
     data = refresh(old, intake.now())
     writes = {name: [] for name in TABLES.values()}
     for b in feed.catalog():
@@ -122,7 +162,12 @@ def sync(api, *, setup=False):
             table, row = by_id[k]
             if table != name:
                 raise ValueError("榜单归属不符")
-            if data[k] == old[k] and row["榜单"] == b["name"] and row["比较内容"] == target["比较内容"]:
+            if k not in old and data[k].get("fail"):
+                # 未经验证的手填内容不发布，也不拿旧种子覆盖。
+                continue
+            if (data[k] == old.get(k) and row["榜单"] == b["name"]
+                    and row["比较内容"] == target["比较内容"] and row["调度"] == target["调度"]
+                    and (row.get("原榜") or {}).get("link") == b["url"]):
                 continue
             target["_rid"] = row["_rid"]
         elif (name,b["name"]) in known:
@@ -141,5 +186,16 @@ def sync(api, *, setup=False):
 
 
 if __name__ == "__main__":
-    import sys
-    publish(sys.argv[1])
+    import argparse
+    from .feishu import Feishu
+    parser = argparse.ArgumentParser()
+    parser.add_argument("path")
+    parser.add_argument("--feishu", action="store_true", help="仅从飞书 02、03 生成快照")
+    args = parser.parse_args()
+    if args.feishu:
+        try:
+            publish(args.path, api=Feishu())
+        except Exception as exc:
+            raise SystemExit(f"双榜同步失败，保留原快照（{type(exc).__name__}）") from None
+    else:
+        publish(args.path)
