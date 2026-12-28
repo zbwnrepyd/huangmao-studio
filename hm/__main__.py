@@ -371,18 +371,18 @@ def execute(a):
             from . import translation
             translation.refresh_pending(db)
         fresh = (
-            flash.candidates(db, reading.refresh(db, preview=True))
+            flash.candidates(db, reading.refresh(db, preview=True, comparisons_only=True))
             if cmd == "cycle" and online else []
         )
         if cmd == "cycle":
             # 先发布读报，摘要服务失败或超时不影响新消息可见。
-            print("手机阅读条数", reading.refresh(db))
+            print("手机阅读条数", reading.refresh(db, comparisons_only=online))
             added = len(db.rows("情报库")) - before
             coverage = reading.summary_coverage(db)
         db.save()
         if cmd == "cycle" and (fresh or (manual_cycle and os.getenv("HM_DEEPSEEK_API_KEY"))):
             flash.run(db, fresh)
-            reading.refresh(db)
+            reading.refresh(db, comparisons_only=online)
             coverage = reading.summary_coverage(db)
         if cmd == "cycle" and online:
             new = [r for r in db.rows("情报库") if r["编号"] not in prior and r.get("采集方式") == "自动"]

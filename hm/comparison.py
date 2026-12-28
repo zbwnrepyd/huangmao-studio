@@ -55,6 +55,8 @@ def _objects(text):
 def _compares(text):
     if _NEG.search(text):
         return False
+    # "better ways to use A and B" 比的是方法，不能据此认定 A 与 B 有高下。
+    text = re.sub(r"\b(?:better|faster|cheaper) (?:ways?|methods?|tips?) (?:of|to|for)\b|更好地(?:使用|利用)", " ", text, flags=re.I)
     names = list(_objects(text))
     for i, (a, left) in enumerate(names):
         for b, right in names[i+1:i+4]:

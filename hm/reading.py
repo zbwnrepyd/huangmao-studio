@@ -160,7 +160,7 @@ def _reading_note(row):
         "中文或证据校验未通过，原文已保留", "仅据来源片段整理，完整上下文请查看原文。"))
     if ((empty and status in ("", "待补中文摘要", "详情已采集", "机器摘录，待核实"))
             or failed
-            or (status == "本地编译，待核实" and note.get("旧稿指纹")
+            or (status in ("本地编译，待核实","机器摘录，待核实") and note.get("旧稿指纹")
                 and fingerprint == note["旧稿指纹"])):
         return note
     return None
@@ -256,7 +256,7 @@ def _manual_placeholder(row):
                 and not row.get("原始链接") and (row.get("备注") or row.get("附件")))
 
 
-def refresh(db, *, preview=False):
+def refresh(db, *, preview=False, comparisons_only=False):
     """展示最近滚动 24 小时采集的公开事件，每个事件使用最新来源。"""
     rows = db.rows("情报库")
     now = datetime.now(timezone.utc)
@@ -269,6 +269,8 @@ def refresh(db, *, preview=False):
         if (stamp is None or not timedelta(0) <= now - stamp <= timedelta(hours=24)
                 or row.get("筛选反馈") == "不相关"
                 or row.get("状态") in ("合并", "忽略")):
+            continue
+        if comparisons_only and row.get("采集方式") == "自动" and not comparison.comparable(row):
             continue
         if _manual_placeholder(row):
             manual.append(row)
@@ -373,6 +375,11 @@ def _reusable_fields(row):
     title, summary = content(row)
     if not digest.ready(title, summary):
         return {}
+    if (row.get("摘要状态") == "机器摘录，待核实" and _reading_note(row)
+            and str(row.get("中文摘要") or "").startswith("【背景】")
+            and not digest.meaningful_comparison(row["中文摘要"])):
+        # 校订须同时匹配原始链接、来源与旧稿指纹。只纠正机器空稿，不改原文、笔记或手改内容。
+        return dict(中文标题=title, 中文摘要=summary, 摘要状态="本地编译，待核实")
     values = {}
     if not row.get("中文标题"):
         values["中文标题"] = title

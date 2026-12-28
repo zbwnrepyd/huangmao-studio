@@ -159,3 +159,38 @@ def test_empty_manual_cycle_repairs_ledger_label_without_charging(monkeypatch):
     with_send.assert_not_called()
     ledger=db.require("工作台",flash.LEDGER)
     assert ledger["预算账本"]==before and "/0.70" in ledger["今日安排"]
+
+
+def test_no_empty_comparison_even_if_the_source_title_compares():
+    article = dict(标题="Claude vs Gemini", 片段="Claude vs Gemini")
+    for placeholder in ("原文片段未说明。","未披露。","暂无数据。","未提供具体结果。"):
+        blank = "".join(tag+placeholder for tag in ("【背景】","【过程】","【结果】"))
+        assert not digest.ready("模型评测", blank)
+        with pytest.raises(ValueError):
+            flash.check_comparison(dict(中文摘要=blank,事实摘录=article["标题"]),article)
+
+
+def test_feature_request_and_manual_notes_are_not_lost():
+    from hm import reading
+    db = Store()
+    title = "Feature request: Let ChatGPT suggest better ways to use Dot, Work and Codex"
+    assert not comparison.comparable(dict(标题=title))
+    db.put("情报库","u",**article(标题=title,采集时间=intake.now(),阅读中=True,晚上聊=True,我的想法="个人问题"))
+    db.put("情报库","v",**article(标题="Claude vs Gemini",采集时间=intake.now()))
+    assert reading.refresh(db,comparisons_only=True)==1
+    row = db.require("情报库","u")
+    assert not row["阅读中"] and row["晚上聊"] and row["我的想法"]=="个人问题"
+
+
+def test_repair_matched_empty_machine_summary_only():
+    from hm import reading
+    row = article(信源编号="hn",原始链接="https://news.ycombinator.com/item?id=51068406",
+                  标题="OpenZFS 2.4 vs. Bcachefs 1.40 vs. Linux 7.4",
+                  中文标题="OpenZFS 2.4、Bcachefs 1.40 与 Linux 7.4 文件系统基准对比",
+                  摘要状态="机器摘录，待核实",
+                  中文摘要="【背景】原文片段未说明。 【过程】原文片段未说明。 【结果】原文片段未说明。")
+    patch = reading._reusable_fields(row)
+    assert "SQLite" in patch["中文摘要"] and "PostgreSQL" in patch["中文摘要"]
+    assert not reading._reusable_fields({**row,**patch})
+    for change in (dict(摘要状态="人工编辑"),dict(我的想法="保留"),dict(中文标题="手工改过"),dict(信源编号="other")):
+        assert not reading._reusable_fields({**row,**change})
