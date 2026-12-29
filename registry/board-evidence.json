@@ -1,0 +1,110 @@
+{
+  "swe-verified": [
+    {
+      "date": "2026-08-13",
+      "label": "评测方停用",
+      "text": "Vals AI 认为这项测试已接近饱和，将它移出自家 Vals Index v2 的编程部分。原榜仍保留。",
+      "url": "https://www.vals.ai/benchmarks/vals_index"
+    },
+    {
+      "date": "2026-02-23",
+      "label": "发布方复查",
+      "text": "OpenAI 指出部分正确修复会被判错，部分题解可能已进入训练数据，建议改用其他测试跟踪前沿模型进步。审查集中在高失败率题目。",
+      "url": "https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/"
+    },
+    {
+      "date": "2025-05-22",
+      "label": "厂商采用",
+      "text": "Anthropic 发布 Claude 4 时报告了这项测试的成绩，属于厂商自报。",
+      "url": "https://www.anthropic.com/news/claude-4"
+    }
+  ],
+  "arena-text": [
+    {
+      "date": "2025-05-09",
+      "label": "平台回应",
+      "text": "Arena 表示，在平台容量允许时，各厂商都可在发布前测试多个版本。争议针对当时的 Chatbot Arena。",
+      "url": "https://arena.ai/blog/our-response"
+    },
+    {
+      "date": "2025-04-29",
+      "label": "论文质疑",
+      "text": "Singh 等人认为，先测试多个版本再选择公开哪些结果，可能使 Chatbot Arena 的排名偏向选择性披露者。",
+      "url": "https://arxiv.org/abs/2504.20879"
+    }
+  ],
+  "metr-horizon": [
+    {
+      "date": "2026-09-08",
+      "label": "原页停更",
+      "text": "METR 说明此页已停止主动更新。原页还提醒，现有任务集对超过 16 小时的估计不可靠。",
+      "url": "https://metr.org/time-horizons/"
+    },
+    {
+      "date": "2026-01-29",
+      "label": "口径调整",
+      "text": "METR 在 1.1 版扩充任务并更换评测环境，重新估算了 14 个模型的时间跨度。",
+      "url": "https://metr.org/blog/2026-01-29-time-horizon-1-1/"
+    }
+  ],
+  "aider": [
+    {
+      "date": "2025-08-07",
+      "label": "厂商采用",
+      "text": "OpenAI 发布 GPT-5 时披露了 Aider Polyglot 成绩。厂商设置可能与榜单提交不同。",
+      "url": "https://openai.com/index/introducing-gpt-5/"
+    },
+    {
+      "date": "2025-05-07",
+      "label": "费用更正",
+      "text": "Aider 撤下 Gemini 2.5 Pro Preview 03-25 的 6.32 美元费用记录，原因是少算了推理用量。更正只涉及费用。",
+      "url": "https://aider.chat/2025/05/07/gemini-cost.html"
+    }
+  ],
+  "livecodebench": [
+    {
+      "date": "2026-09-30",
+      "label": "用户报告",
+      "text": "用户 mantuoluozk 报告，重判 v6 的 175 道题时，4 个解答因读写处理差异被判错。影响范围限于这次复现，榜单是否更正尚待核实。",
+      "url": "https://github.com/LiveCodeBench/LiveCodeBench/issues/160"
+    }
+  ],
+  "aa-index": [
+    {
+      "date": "2026-12-18",
+      "label": "口径调整",
+      "text": "Artificial Analysis 在 v5.1 中更换物理测试并升级两项任务，发布时参测模型的分数平均低约 3 分。跨版分差不能直接说明模型退步。",
+      "url": "https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v5-1"
+    }
+  ],
+  "terminal-bench": [
+    {
+      "date": "2026-12-18",
+      "label": "任务采用",
+      "text": "Artificial Analysis 把 Terminal-Bench 4.1 纳入自家智能指数 v5.1。采用同一测试不能证明其运行配置或结果与 Vals 相同。",
+      "url": "https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v5-1"
+    },
+    {
+      "date": "2026-12-10",
+      "label": "重判说明",
+      "text": "Vals AI 用新版验收程序重判从 4.0 迁来的记录，缺少存档时保留旧分。迁移后的新提交另行运行。",
+      "url": "https://www.vals.ai/benchmarks/terminal-bench-4-1"
+    }
+  ],
+  "vals-vals-index": [
+    {
+      "date": "2026-12-09",
+      "label": "口径调整",
+      "text": "Vals AI 将综合指数升级到 v2.3，调整了编程和法律研究两项测试的版本。",
+      "url": "https://www.vals.ai/benchmarks/vals_index"
+    }
+  ],
+  "vals-legal-research": [
+    {
+      "date": "2026-12-09",
+      "label": "机构自用",
+      "text": "Vals AI 把自家综合指数 v2.3 中的法律研究测试升级到 Legal Research Bench v2。",
+      "url": "https://www.vals.ai/benchmarks/vals_index"
+    }
+  ]
+}

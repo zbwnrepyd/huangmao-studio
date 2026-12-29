@@ -190,7 +190,7 @@ def test_push_marker_scoped_to_library(monkeypatch,tmp_path):
     monkeypatch.setattr("sys.argv",["hm.reader_setup","--apply"])
     monkeypatch.setattr(reader_setup, "Feishu", Workspace)
     called = []
-    monkeypatch.setattr(lib, "rollout", lambda api: called.append("library"))
+    monkeypatch.setattr(lib, "rollout", lambda api: called.append("library") or {"通过":True})
     assert reader_setup.main() == 0 and called == ["library"]
 
 

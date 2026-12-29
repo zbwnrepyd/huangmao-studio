@@ -151,6 +151,8 @@ def parse(board, get=fetch):
             items = next(b["results"] for b in data if b["name"] == "Verified")
             rows = _sort((r["name"] + " · " + r["date"], str(r["resolved"]) + "%") for r in items)
         elif key == "metr-horizon":
+            if match := re.search(r'LAST UPDATED</h5>\s*<span class="post-date">([^<]+)</span>', page, re.I):
+                updated = datetime.strptime(match.group(1).strip(), "%B %d, %Y").date().isoformat()
             data = json.JSONDecoder().raw_decode(page.split("const benchmarkDataV1_1 = ")[1])[0]
             rows = _sort((name.replace("_", " "), str(r["metrics"]["p50_horizon_length"]["estimate"]))
                          for name, r in data["results"].items())
