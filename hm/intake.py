@@ -402,6 +402,7 @@ def collect(db, force=False, only=None):
 
     # 仅保存本次公开抓取结果；不把账本行或人工备注放进翻译载荷。
     db._translation_collected = []
+    db._checked_sources = set()
     fail = []
     db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
     limit = int(os.getenv("HM_MAX_INTAKE", "500"))
@@ -500,6 +501,7 @@ def collect(db, force=False, only=None):
             if used + ni + nb > limit:
                 raise OverflowError("单次入库超限")
             used += ni + nb
+            db._checked_sources.add(sid)
             summary = f"新增情报 {ni}，本轮检查间隔 {hours:g} 小时"
             detail = "，".join(f"{name} {value}" for name, value in diagnostics.items())
             db.put(

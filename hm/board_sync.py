@@ -12,6 +12,7 @@ TABLES = {"models": "02 模型榜", "products": "03 产品榜"}
 FIELDS = {"榜单": 1, "比较内容": 1, "排名与成绩": 1, "发起人": 1, "更新时间": 1,
           "原榜": 15, "最近核对": 1, "调度": 1}
 SEED_DAY = "2026-12-28"
+AUTO = "自动收录资料"  # 与旧站会全量校验的固定目录「调度」分开，旧站可继续读原榜。
 
 
 def baseline():
@@ -26,21 +27,27 @@ def due(board, state, stamp):
     return intake.due(row, stamp, hours=intake.interval_hours(row, source, activity, stamp))
 
 
-def refresh(previous, stamp, parser=feed.parse):
+def refreshed(old, stamp, fresh):
+    """固定目录与自动榜共用刷新边界，避免把半页或旧版写成新结果。"""
+    feed.check(fresh)
+    if old and (len(fresh["rows"]) < len(old["rows"]) * .6 or
+                (old["updated"] and fresh["updated"] < old["updated"])):
+        raise ValueError("原榜条数骤减或日期回退")
+    changes = [t for t in old.get("changes", []) if _time(stamp)-_time(t) < timedelta(days=7)]
+    if old and old["rows"] != fresh["rows"]:
+        changes.append(stamp)
+    return dict(fresh, checked=stamp, success=stamp, attempt=stamp, changes=changes)
+
+
+def refresh(previous, stamp, parser=feed.parse, *, disabled=()):
     seed = baseline()
     def one(b):
         k = b["id"]
         old = previous.get(k) or seed[k]
-        if not due(b, old, stamp):
+        if k in disabled or not due(b, old, stamp):
             return k, old
-        changes = [t for t in old.get("changes", []) if _time(stamp)-_time(t) < timedelta(days=7)]
         try:
-            fresh = feed.check(parser(b))
-            if len(fresh["rows"]) < len(old["rows"]) * .6 or (old["updated"] and fresh["updated"] < old["updated"]):
-                raise ValueError("原榜条数骤减或日期回退")
-            if old["rows"] != fresh["rows"]:
-                changes.append(stamp)
-            return k, dict(fresh, checked=stamp, success=stamp, attempt=stamp, changes=changes)
+            return k, refreshed(old, stamp, parser(b))
         except Exception as exc:
             # 不清空旧榜，不向公开日志传入响应正文。
             return k, dict(old, attempt=stamp, fail=old.get("fail",0)+1, error=type(exc).__name__)
@@ -59,22 +66,60 @@ def load(path=None):
         for k,v in json.loads(Path(path).read_text("utf8")).items():
             if k in data:
                 data[k] = feed.check(v)
+            elif k.startswith("auto-"):
+                validate_board(k, v["board"], v["checked"])
+                data[k] = feed.check(v)
     return data
 
 
 def _checksum(key, item):
     # 排查误改或截断，权限仍由飞书只读角色控制。
     content = [key, item["rows"], item["updated"], item["checked"]]
+    if key.startswith("auto-"):
+        content.append(item["board"])
     return hashlib.sha256(json.dumps(content, separators=(",", ":")).encode()).hexdigest()
+
+
+def validate_board(key, board, checked):
+    from .board_discovery import trusted
+    from .directory import validate
+    if key != board.get("id") or not trusted(board) or set(board) != {
+        "id", "name", "kind", "publisher", "url", "category", "summary", "source_id",
+        "method", "meaning", "limits", "added"
+    }:
+        raise ValueError("自动榜资料不符")
+    validate([{**{k:v for k,v in board.items() if k != "source_id"}, "checked": checked[:10],
+               "updated":"", "evidence":"", "ranking":"", "featured":False}])
+
+
+def decode_auto(row, kind):
+    key, item = decode({**row, "调度": row[AUTO]})
+    board = item["board"]
+    validate_board(key, board, item["checked"])
+    if (board["kind"] != kind or board["name"] != row.get("榜单")
+            or board["url"] != (row.get("原榜") or {}).get("link")
+            or json.loads(row[AUTO]).get("checksum") != _checksum(key, item)):
+        raise ValueError("自动榜校验失败")
+    return key, item
 
 
 def from_feishu(api):
     """只读两表。整套校验通过才允许替换旧文件，绝不直接导出飞书记录。"""
     catalog = {b["id"]: b for b in feed.catalog()}
     public = {}
+    automatic = {}
     for kind, table in TABLES.items():
         for row in api.read(table):
             if not row.get("调度"):
+                if row.get(AUTO) and row.get("停用") is not True:
+                    key, item = decode_auto(row, kind)
+                    if key in automatic:
+                        raise ValueError("自动榜重复")
+                    automatic[key] = dict(rows=item["rows"], updated=item["updated"],
+                                          checked=datetime.fromisoformat(item["checked"]).date().isoformat(),
+                                          board=item["board"])
+                    if item.get("fail"):
+                        automatic[key].update(fail=1, error="原榜更新失败")
                 continue
             key, item = decode(row)
             board = catalog.get(key)
@@ -86,11 +131,13 @@ def from_feishu(api):
                 raise ValueError("排名未通过采集校验")
             checked = datetime.fromisoformat(item["checked"]).date().isoformat()
             public[key] = dict(rows=item["rows"], updated=item["updated"], checked=checked)
+            if row.get("停用") is True:
+                public[key]["disabled"] = True
             if item.get("fail"):
                 public[key].update(fail=1, error="原榜更新失败")
     if not public or public.keys() != catalog.keys():
         raise ValueError("双榜不完整，保留旧快照")
-    return public
+    return {**public, **automatic}
 
 
 def publish(path, *, api=None):
@@ -153,10 +200,13 @@ def sync(api, *, setup=False):
                          all(state[f] == seed[k][f] for f in ("rows", "updated")))):
                     old[k] = state
                 by_id[k] = (name, row)
-    data = refresh(old, intake.now())
+    paused = {k for k, (_, row) in by_id.items() if row.get("停用") is True}
+    data = refresh(old, intake.now(), **({"disabled": paused} if paused else {}))
     writes = {name: [] for name in TABLES.values()}
     for b in feed.catalog():
         k, name = b["id"], TABLES[b["kind"]]
+        if k in paused:
+            continue
         target = render(b, data[k])
         if k in by_id:
             table, row = by_id[k]

@@ -56,7 +56,7 @@ def run(api, apply=False, *, probe=False):
     path = api._table_path(table) + "/views"
     remaining = list(api._pages(path))
     count = len(remaining)
-    extra = [v for v in remaining if v.get("view_name") not in ("全部情报", "丢一条灵感", "今日读报", "今晚聊")]
+    extra = [v for v in remaining if v.get("view_name") not in ("全部情报", "丢一条灵感", "今日读报", "今晚聊", "新榜线索")]
     reevaluation = {}
     if probe:
         reevaluation = translation.refresh_pending(db)
@@ -358,14 +358,22 @@ def main():
     mode.add_argument("--source-rollout", action="store_true")
     mode.add_argument("--evening", action="store_true", help="只核对今晚聊视图")
     mode.add_argument("--boards", action="store_true", help="双榜与工作台调整，需 --apply")
+    mode.add_argument("--board-library", action="store_true", help="仅补齐双榜资料和新闻关联，需 --apply")
     args = parser.parse_args()
     event = os.getenv("GITHUB_EVENT_PATH")
     if args.apply and event and os.getenv("GITHUB_EVENT_NAME") == "push":
         head = json.loads(Path(event).read_text("utf8")).get("head_commit") or {}
         args.boards = args.boards or "[board-layout]" in head.get("message","").split("\n")[0]
+        args.board_library = args.board_library or "[board-library]" in head.get("message","").split("\n")[0]
+    if args.board_library and not args.apply:
+        parser.error("--board-library 需指定 --apply")
     if args.boards and not args.apply:
         parser.error("--boards 需指定 --apply")
     try:
+        if args.board_library:
+            from . import board_library
+            print("LIBRARY", json.dumps(board_library.rollout(Feishu()), ensure_ascii=False))
+            return 0
         if args.boards:
             from .board_setup import run as install_boards
             print("BOARD",json.dumps(install_boards(Feishu()), ensure_ascii=False))
@@ -377,7 +385,7 @@ def main():
         report = (source_rollout(Feishu()) if args.source_rollout else
                   mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply))
     except Exception as exc:
-        if args.boards:
+        if args.boards or args.board_library:
             import traceback
             loc = traceback.extract_tb(exc.__traceback__)[-1]
             code = re.search(r"业务码 (\d+)", str(exc))
