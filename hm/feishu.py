@@ -40,6 +40,7 @@ class Feishu:
         self._token = ""
         self._expires = 0.0
         self._table_ids = None
+        self._read_schemas = {}
 
     def _request(self, method, path, body=None, *, query=None, token=None):
         url = self._api + path
@@ -208,25 +209,37 @@ class Feishu:
     def read(self, table: str) -> list[dict]:
         path = self._table_path(table)
         fields = self._fields(path)
-        rows = []
-        for record in self._pages(path + "/records", page_size=500):
-            row = {}
-            for name, value in (record.get("fields") or {}).items():
-                if value is None:
-                    continue
-                if fields.get(name, {}).get("type") == 1 and isinstance(value, list):
-                    value = "".join(part.get("text", "") for part in value)
-                if name in {"H", "K", "R", "总分"} and fields.get(name, {}).get("type") == 2 and isinstance(value, str):
-                    try:
-                        number = float(value)
-                        if -1e12 < number < 1e12:
-                            value = int(number) if number.is_integer() else number
-                    except ValueError:
-                        pass
-                row[name] = value
-            row["_rid"] = record["record_id"]
-            rows.append(row)
-        return rows
+        self._read_schemas[path] = fields
+        return [self._record(record, fields) for record in self._pages(path + "/records", page_size=500)]
+
+    @staticmethod
+    def _record(record, fields):
+        row = {}
+        for name, value in (record.get("fields") or {}).items():
+            if value is None:
+                continue
+            if fields.get(name, {}).get("type") == 1 and isinstance(value, list):
+                value = "".join(part.get("text", "") for part in value)
+            if name in {"H", "K", "R", "总分"} and fields.get(name, {}).get("type") == 2 and isinstance(value, str):
+                try:
+                    number = float(value)
+                    if -1e12 < number < 1e12:
+                        value = int(number) if number.is_integer() else number
+                except ValueError:
+                    pass
+            row[name] = value
+        row["_rid"] = record["record_id"]
+        return row
+
+    def read_one(self, table, rid):
+        path = self._table_path(table)
+        # 同一采集进程复用本表的读取格式。写入仍实时检查表头。
+        fields = self._read_schemas.get(path) or self._fields(path)
+        data = self._call("GET", path + "/records/" + quote(rid, safe=""))
+        record = data.get("record")
+        if not isinstance(record, dict) or record.get("record_id") != rid:
+            raise FeishuError("飞书单条记录回读不符")
+        return self._record(record, fields)
 
     def write(self, table: str, rows: list[dict]) -> None:
         if not rows:

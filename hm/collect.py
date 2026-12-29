@@ -593,10 +593,74 @@ _REPORT = re.compile(r"\b(?:GPT|Claude|Gemini|Codex|Gemma|Opus|Sonnet|DeepMind|A
                      r"technical report|system card|introducing|benchmark\w*|evaluation)\b", re.I)
 
 
+def _repo_pr_text(value):
+    """保留公开 PR 的说明文字，丢弃模板、代码及身份和链接。"""
+    from .editor import PRIVATE
+    if not isinstance(value, str):
+        return ""
+    value = re.sub(r"<!--.*?-->|```.*?```|~~~.*?~~~", "", value, flags=re.S)
+    lines = []
+    for line in value.splitlines():
+        if line.startswith(("    ", "\t")):
+            continue
+        line = line.strip()
+        if (not line or line.startswith(("#", ">", "|"))
+                or re.search(r"https?://|www\.|@|\b[\w.+-]+@[\w.-]+\b|`", line, re.I)
+                or re.search(r"\b(?:co-authored-by|signed-off-by|reviewed-by|author|assignee|reviewer|thanks|cc|checklist|screenshots?|private|confidential)\b", line, re.I)
+                or re.search(r"\[\s*[xX ]\s*\]", line) or PRIVATE.search(line)):
+            continue
+        line = re.sub(r"^[-*+]\s+", "", line)
+        if line:
+            lines.append(line)
+    return _plain_text(" ".join(lines))
+
+
+def _enrich_repo(source, articles):
+    catalog = {s["id"]: s for s in config()}
+    configured = catalog.get(source.get("id"), {})
+    if (not source.get("benchmark") or source.get("kind") != "rss"
+            or any(source.get(k) != configured.get(k) for k in ("id", "kind", "url", "benchmark"))):
+        return
+    match = re.fullmatch(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/commits/[A-Za-z0-9_.-]+\.atom", source.get("url", ""))
+    if not match:
+        return
+    owner, repo = match.groups()
+    prefix = f"https://github.com/{owner}/{repo}"
+    for article in articles:
+        short = article.get("摘要", "")
+        if (not isinstance(short, str) or len(short) >= 300
+                or news_policy._repo_event(article.get("标题", ""), short, source) not in {"B02", "B07"}):
+            continue
+        commit = re.fullmatch(re.escape(prefix) + r"/commit/([0-9a-f]{40})", article.get("原始链接", ""))
+        if not commit:
+            continue
+        # 引用必须来自这条 Atom 原文，且无歧义。
+        refs = set(re.findall(r"\(#([1-9][0-9]*)\)", short))
+        refs.update(re.findall(re.escape(prefix) + r"/pull/([1-9][0-9]*)(?=\s|$)", short))
+        if len(refs) != 1:
+            continue
+        number = refs.pop()
+        try:
+            data = json.loads(_download(f"https://api.github.com/repos/{owner}/{repo}/pulls/{number}"))
+            if (not isinstance(data, dict) or data.get("number") != int(number)
+                    or data.get("html_url") != f"{prefix}/pull/{number}"
+                    or data.get("merge_commit_sha") != commit.group(1)
+                    or not data.get("merged_at")):
+                continue
+            title = _repo_pr_text(data.get("title"))
+            body = _repo_pr_text(data.get("body"))
+            detail = " ".join(x for x in (title, body) if x and x not in short)
+            if detail:
+                article["摘要"] = _bounded(short + "\n" + detail)
+        except (OSError, ValueError, TypeError, HTTPException):
+            continue
+
+
 def enrich_reports(source, articles):
     """列表筛过时间后再补正文。HN 只跟进受信原站，不跟随跳转或任意外链。"""
     from . import translation
     sid = source["id"]
+    _enrich_repo(source, articles)
     if sid not in {"openai", "deepmind-blog", "vals-research", "hn"}:
         return
     catalog = {s["id"]: s for s in config()}

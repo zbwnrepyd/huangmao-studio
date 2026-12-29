@@ -78,7 +78,12 @@ def meaningful_comparison(summary):
 
 def meaningful_news(summary):
     """产品比较和评测事件共用的三段格式校验。"""
-    return meaningful_comparison(summary)
+    if not meaningful_comparison(summary):
+        return False
+    process, outcome = summary.split("【过程】", 1)[1].split("【结果】", 1)
+    # 有背景但过程和结果都只是占位语的旧卡，留在原始情报。
+    return not all(re.match(r"\s*(?:原文(?:片段)?|片段|文中)?未(?:说明|披露|提供|给出)", text)
+                   for text in (process, outcome))
 
 
 def ready(title, summary):

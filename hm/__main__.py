@@ -398,11 +398,10 @@ def execute(a):
             print("手机阅读条数", shown)
         if cmd == "cycle" and online:
             from collections import Counter
-            from . import news_policy
             catalog = {s["id"]: s for s in ingest.config()}
             current = [r for r in db.rows("情报库") if r.get("阅读中") and r.get("采集方式") == "自动"]
             print("今日自动读报", len(current), dict(Counter(
-                news_policy.decide(r, catalog.get(r.get("信源编号")))["scope"] for r in current)))
+                reading.news_decision(r, catalog.get(r.get("信源编号")))["scope"] for r in current)))
             pending = translation.pending_count(db)
             print("今日候选事件", len(featured), "七天待补中文事件", pending)
             new = [r for r in db.rows("情报库") if r["编号"] not in prior and r.get("采集方式") == "自动"]

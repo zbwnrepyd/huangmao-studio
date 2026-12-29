@@ -59,6 +59,8 @@ def _compares(text):
     text = re.sub(r"\b(?:better|faster|cheaper) (?:ways?|methods?|tips?) (?:of|to|for)\b|更好地(?:使用|利用)", " ", text, flags=re.I)
     # VS Code 是产品名，数量、时间及发布预告中的 than/ahead of 不代表两款产品有高下。
     text = re.sub(r"\bVS Code\b", "VSCode", text)
+    # 同一模型按官方和参考判分器算出的两个通过率，不是两个模型的成绩。
+    text = re.sub(r"\b(?:true|reference) Oracle (accuracy|pass rate)\b", r"reference \1", text, flags=re.I)
     text = re.sub(r"\b(?:more|less|higher|lower) than (?=(?:[$\d]|one\b|two\b|three\b|ever\b))"
                   r"|\bahead of (?=[^.]{0,40}\b(?:release|launch|rollout)\b)", " ", text, flags=re.I)
     names = list(_objects(text))
@@ -75,6 +77,10 @@ def _compares(text):
             if re.search(r"(?:合作|携手|联合发布|partner(?:ed|s)? with|team up)", nearby, re.I) and not _STRONG.search(bridge):
                 continue
             if re.search(r"\bcomes (?:in )?first,? followed by\b", bridge, re.I):
+                return True
+            if re.fullmatch(r"\s+and\s+", bridge, re.I) and re.search(
+                    r"\b\d+ and \d+ (?:out )?of \d+ (?:answers?|tasks?|runs?|cases?|tests?|trials?)\b",
+                    text[b.end():b.end()+100], re.I):
                 return True
             if _STRONG.search(bridge):
                 return True

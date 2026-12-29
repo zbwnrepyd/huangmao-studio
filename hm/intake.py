@@ -517,6 +517,14 @@ def collect(db, force=False, only=None):
                 from . import translation
                 # 仅重验本轮实际涉及的记录，避免在全量 RSS 历史上重复执行分类。
                 translation.capture(db, s, a, snapshot["情报库"])
+                if s["kind"] != "curated" and len(all_articles) > len(a):
+                    # 订阅里已取回、但超出增量入库窗口的旧文可用于核对补译。
+                    # 只传本轮原文，不改变首次发布时间、采集时间或老记录。
+                    fresh = {id(x) for x in a}
+                    end = datetime.fromisoformat(stamp)
+                    older = [x for x in all_articles if id(x) not in fresh and (t := article_time(x))
+                             and end - timedelta(days=7) <= t <= end]
+                    translation.capture(db, s, older, snapshot["情报库"], only_old=True)
             except Exception:
                 pass
         except Exception as ex:

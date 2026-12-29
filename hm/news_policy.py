@@ -198,6 +198,12 @@ def _basis(raw, source, code, text):
 def _scoring_defect(text):
     # 模型答错或软件缺陷不是评测器缺陷，须有判分、指标或裁判的上下文。
     for sentence in re.split(r"(?<=[。！？!?])|(?<=\.)\s+|\n", text):
+        if re.search(r"\b(?:give[sn]? incorrect answers? (?:no|zero) credit|"
+                     r"incorrect answers? (?:receive|get|earn) (?:no|zero) credit)\b", sentence, re.I):
+            continue
+        if re.search(r"\b(?:grad(?:ing|er)|verifier)\w* (?:rejects? .{0,20}valid (?:answers?|solutions?)|"
+                     r"accepts? .{0,20}invalid (?:answers?|solutions?))\b", sentence, re.I):
+            return True
         if (_DEFECT.search(sentence) and re.search(
                 r"评分|判分|打分|指标|裁判|高分|评判|\b(?:scor(?:e|es|ed|ing)|"
                 r"grad(?:e|er|ing)|judge|judging|metric|evaluator|reward(?:s|ed)?)\b", sentence, re.I)):
@@ -264,6 +270,8 @@ def _assess_b(raw, source, title, text):
         return "B09", "archive" if _HANDWAVE.search(text) or re.search(r"争议|尚未.{0,8}确认|未.{0,8}确认|具体版本仍有争议", text) else "ready"
     if _RECORD.search(title):
         return "B04", "ready" if _RESULT.search(text) else "archive"
+    if re.search(r"\b(?:progress|scores?|gains?|results?)\b.{0,45}\b(?:certifiable|generalize(?:s)? (?:to|beyond))\b", title, re.I) and _RESULT.search(text):
+        return "B10", "ready"
     if new_task and _TASK.search(text) and not re.search(r"测试功能|test(?:ing)? feature", title, re.I):
         return "B01", "ready"
     if _LIMIT.search(title) or (_LIMIT.search(text) and re.search(r"说明什么|局限|边界|\blimitations?\b", title, re.I)):

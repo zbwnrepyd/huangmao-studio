@@ -150,6 +150,17 @@ class Remote:
             if (row.get("记录类型") or TYPES[table]) == TYPES[name]
         ]
 
+    def read_one(self, name, rid):
+        if name not in ("情报库", "工作台"):
+            raise ValueError("该表不支持单条回读")
+        row = self.api.read_one(NAMES[name], rid)
+        if name == "情报库":
+            if row.get("原文摘要"):
+                row["摘要"] = row.pop("原文摘要")
+            if row.get("编号"):
+                self.sources[row["编号"]] = row.copy()
+        return row
+
     def _project(self, patch):
         if "手机速读" in patch:
             row = {**self.sources.get(patch.get("编号"), {}), **patch}
