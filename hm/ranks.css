@@ -87,3 +87,7 @@ nav a, .actions a, .back { min-height:44px; display:inline-flex; align-items:cen
   .standings th:first-child { width:3.6em }
   .board-facts .takeaway dd { font-size:13px; line-height:1.9 }
 }
+.board-guide { margin:20px 0 28px; padding:16px 20px; background:#fff; border:1px solid #d9e3da; border-radius:12px}
+.board-guide p { margin:0; color:#38574a; font-size:15px}
+.board-guide p+p { margin-top:10px}
+.board-guide strong { color:#183c32; white-space:nowrap}

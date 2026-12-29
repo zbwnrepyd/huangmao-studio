@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import directory, board_sync
+from .board_profiles import profile
 
 CSS = Path(__file__).with_name("ranks.css").read_text(encoding="utf-8")
 JS = Path(__file__).with_name("ranks.js").read_text(encoding="utf-8")
@@ -37,6 +38,9 @@ def rank_html(kind, *, static=False, snapshot=None):
         current = board_sync.load(snapshot)
     except (ValueError, OSError, KeyError, TypeError):
         current = board_sync.baseline()
+    boards = [b for b in boards if not current.get(b["id"], {}).get("disabled")]
+    boards.extend(s["board"] for k,s in current.items()
+                  if k.startswith("auto-") and s["board"]["kind"] == kind)
     nav = ("https://read.aistartups.cn/", "models.html", "products.html") if static else ("/", "/models", "/products")
     categories = sorted({str(b.get("category") or "未分类") for b in boards})
     options = ''.join(f'<option value="{_esc(c)}">{_esc(c)}</option>' for c in categories)
@@ -72,6 +76,11 @@ def rank_html(kind, *, static=False, snapshot=None):
         <div class="takeaway"><dt>排名</dt><dd>{ranking}</dd></div>
         <div><dt>更新时间</dt><dd>{update}  {evidence}</dd></div></dl>'''
         original = _link(b.get('url',''), '官方榜单')
+        guide = ""
+        if b.get("method") and b.get("limits"):
+            paragraphs = "".join(f'<p><strong>{_esc(label)}</strong>　{_esc(text)}</p>'
+                                 for label, text in profile(b).items())
+            guide = f'<section class="board-guide" aria-label="如何使用这份榜单">{paragraphs}</section>'
         rows.append(f'''<article class="board" data-category="{category}" data-search="{get('name')} {get('summary')} {get('publisher')} {ranking} {category} {names}" data-updated="{_esc(item['updated']) if item else get('updated')}" data-added="{get('added')}" data-featured="{'true' if b.get('featured') else 'false'}">
           <div class="board-main">
           <div class="board-title"><h2><a href="#{ident}">{get('name')}</a></h2></div>{facts}</div>
@@ -80,7 +89,7 @@ def rank_html(kind, *, static=False, snapshot=None):
         </article>''')
         details.append(f'''<article class="detail" id="{ident}">
           <a class="back" href="#">← 返回榜单目录</a>
-          <div class="detail-head"><h2>{get('name')}</h2>{facts}{original}</div>{full}
+          <div class="detail-head"><h2>{get('name')}</h2>{facts}{original}</div>{guide}{full}
         </article>''')
     archive = '<p><a href="archive.html">查看历史成绩快照</a></p>' if static else ''
     return f'''<!doctype html>

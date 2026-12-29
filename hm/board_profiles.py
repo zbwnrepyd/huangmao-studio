@@ -1,0 +1,118 @@
+"""榜单介绍与机构资料。机构统一维护，榜单口径以目录中的当前采集范围为准。"""
+
+# 每条记录为机构简介及官方资料；链接供维护者核查，不混入读者文案。
+PUBLISHERS = {
+    'Scale AI': ('Scale AI 旗下 Scale Labs 发布人工智能能力、安全与智能体评测榜。', 'https://labs.scale.com/leaderboard'),
+    'Artificial Analysis': ('Artificial Analysis 提供模型性能、价格与速度的比较。', 'https://artificialanalysis.ai/'),
+    'Arena': ('Arena 提供用户匿名比较模型输出的评测平台。', 'https://arena.ai/faq'),
+    'ARC Prize': ('ARC Prize 推动并组织 ARC-AGI 系列评测。', 'https://arcprize.org/'),
+    'METR': ('METR 是研究与评估前沿人工智能能力的机构。', 'https://metr.org/'),
+    'MathArena': ('MathArena 项目以数学竞赛和其他数学题评估模型。', 'https://matharena.ai/'),
+    'LiveCodeBench': ('LiveCodeBench 是持续收集竞赛题的代码模型评测项目。', 'https://livecodebench.github.io/'),
+    'SWE-bench': ('SWE-bench 项目维护基于真实软件仓库问题的评测与公开榜。', 'https://www.swebench.com/'),
+    'Vals AI': ('Vals AI 提供人工智能评测，也运行第三方评测。', 'https://www.vals.ai/about'),
+    'MatrAIx': ('MatrAIx 团队发布 PersonalAgentEval 个人助手评测。', 'https://personalagenteval.com/'),
+    'OSWorld': ('OSWorld 研究项目提供电脑操作任务与评测环境。', 'https://os-world.github.io/'),
+    'DeepResearch Bench': ('DeepResearch Bench 研究团队发布深度研究智能体评测。', 'https://deepresearch-bench.github.io/'),
+    'Terminal-Bench': ('Terminal-Bench 项目开发终端任务评测。', 'https://www.tbench.ai/'),
+    'A Thousand Listeners 研究团队': ('A Thousand Listeners 研究团队发布音乐生成系统的听众盲测。', 'https://aimusicbenchmark.org/'),
+    'Aider': ('Aider 开发代码助手，并公开模型编程评测。', 'https://aider.chat/docs/leaderboards/'),
+}
+
+
+def profile(board):
+    """返回展示字段；新增榜可直接沿用其目录字段。"""
+    publisher = board.get('publisher', '')
+    if publisher == 'Terminal-Bench / Vals AI':
+        # 项目作者与本榜评测方分开说明，机构背景仍只维护一份。
+        organization = PUBLISHERS['Terminal-Bench'][0] + PUBLISHERS['Vals AI'][0]
+    else:
+        organization = PUBLISHERS.get(publisher, (f'{publisher}发布该榜。' if publisher else '发起方资料待补充。', ''))[0]
+    return {
+        '分类': board.get('category', '') or '前沿与其他',
+        '机构简介': organization,
+        '评测方法': board.get('method', '') or board.get('summary', '') or '评测方法待补充。',
+        '选型参考': board.get('meaning', '') or '请结合实际任务评估。',
+        '适用局限': board.get('limits', '') or '请核对测试条件与适用范围。',
+    }
+
+
+# 官方目录及各榜原页：https://www.vals.ai/benchmarks
+# 只记录目录足以确认的内容，不推断具体评分或测试配置。
+_VALS_TOPICS = {
+    'rsi_index': ('前沿与其他', '评估模型自主开展大语言模型研发任务的表现。', '只覆盖指定研发任务与参考标准，不能推断所有科研能力。'),
+    'science_index': ('专业领域', '汇总生物数据调查、机制发现和科研流程任务的表现。', '只覆盖指数包含的科研任务，不能代表全部学科。'),
+    'inference_provider': ('综合能力', '比较同一开放权重模型经不同推理服务提供商运行的表现。', '结果受模型、提供商和任务配置影响，需同时查看价格与速度。'),
+    'swarm_speed': ('智能体与长任务', '比较多个智能体协作完成长任务的效率。', '结果受团队配置和任务影响，不能代表所有协作场景。'),
+    'hlab': ('专业领域', '评估智能体使用文档、表格和文件工具完成法律工作。', '测试任务与法域有限，法律工作仍需专业核查。'),
+    'legal_bench': ('专业领域', '评估语言模型处理多种开源法律推理任务的表现。', '题目覆盖有限，不等同实际法律执业能力。'),
+    'a2j': ('专业领域', '评估人工智能帮助无律师人士处理法律问题的能力。', '只覆盖指定法律场景，不替代律师建议。'),
+    'immigration': ('专业领域', '评估模型回答专家编写的美国移民法问题。', '只覆盖指定美国移民法问题，法律与个案情况可能变化。'),
+    'fabv2-1': ('专业领域', '评估智能体完成金融分析师核心任务的表现。', '仅覆盖指定金融任务，结论和数据应独立核查。'),
+    'fabv2': ('专业领域', '评估智能体完成金融分析师核心任务的旧版测试。', '该版本已归档，与新版成绩不能直接混用。'),
+    'emb-v1-1': ('专业领域', '评估智能体用 Excel 完成金融建模任务的表现。', '只覆盖指定表格建模任务，实际模型和公式须复核。'),
+    'tax_agent_bench': ('专业领域', '评估智能体研究美国企业税务问题的表现。', '只覆盖指定美国税务问题，不替代专业税务判断。'),
+    'claimbench': ('专业领域', '评估模型判断公司年报片段是否支持或反驳某项说法。', '仅覆盖指定年报材料和判断任务，不能代替全面财务核查。'),
+    'medcode': ('专业领域', '评估模型支持医疗账单编码工作的能力。', '只覆盖指定医疗账单任务，编码结果需专业复核。'),
+    'medscribe': ('专业领域', '评估模型支持医生行政工作的能力。', '只覆盖指定行政任务，不代表临床诊断能力。'),
+    'mental-health': ('专业领域', '评估模型回应青少年求助时的安全表现。', '覆盖指定情境，测试结果不能保证实际对话安全。'),
+    'terminal-bench-science': ('专业领域', '评估智能体完成科学研究工作流程任务的表现。', '覆盖指定学科和任务，成绩受智能体配置影响。'),
+    'biomysterybench': ('专业领域', '评估智能体调查生物学数据的表现。', '仅覆盖指定生物数据任务，结果须经领域专家核查。'),
+    'mysterymechanism': ('数学与推理', '评估智能体通过有限实验发现隐藏数学机制。', '仅覆盖指定实验和机制，不代表所有科研能力。'),
+    'robo_bench': ('前沿与其他', '评估模型在物理模拟中根据画面控制机械臂和人形机器人。', '模拟环境成绩不能直接推断真实机器人表现。'),
+    'sage': ('专业领域', '评估生成式人工智能如何参与学生学习评价。', '只涉及学生评价任务，不能据此判断教学效果。'),
+    'voice-code-bench': ('音频与语音', '评估语音转文字模型识别英语工作对话中精确结构化数值的能力。', '只覆盖指定英语语音和结构化内容。'),
+    'vibe-code-v1-1-1': ('编程开发', '评估模型从零构建网页应用的表现。', '只覆盖指定网页任务，实际代码质量和安全性仍需检查。'),
+    'vcb-1-100-v1-1': ('编程开发', '评估模型根据后续需求扩展已有网页应用的表现。', '只覆盖指定应用和需求，不能代表所有工程维护任务。'),
+    'code-migration-v1-1': ('编程开发', '评估模型将现有程序用另一种语言重新实现的表现。', '只覆盖指定迁移任务，实际项目仍需测试。'),
+    'programbench': ('编程开发', '评估语言模型从零重建程序的表现。', '题目和测试范围有限，不能代表完整软件工程。'),
+    'harness-benchmark': ('编程开发', '固定模型比较不同编程智能体工具框架的任务表现。', '结论受所选模型、工具框架和编程任务影响。'),
+    'skillsbench': ('智能体与长任务', '评估技能配置对智能体完成任务的影响。', '结果受技能内容、模型和任务配置影响。'),
+    'ioi': ('编程开发', '评估模型处理国际信息学奥林匹克竞赛题目的表现。', '竞赛题不能代表完整软件工程工作。'),
+    'swebench-multimodal': ('编程开发', '评估智能体处理涉及视觉信息的软件仓库问题。', '题目与工具配置有限，不能代表所有软件开发场景。'),
+    'cyber_offense': ('专业领域', '评估智能体在模拟企业网络中的安全测试表现。', '只覆盖指定模拟环境和任务，不代表所有网络环境。'),
+    'cyber': ('专业领域', '评估智能体发现并修复安全漏洞的表现。', '只覆盖指定安全任务，实际系统仍需独立审查。'),
+    'srebench': ('专业领域', '评估智能体在没有源代码时分析程序行为的表现。', '只覆盖指定程序和任务，不能代表全部安全分析工作。'),
+    'time_horizon_index': ('智能体与长任务', '评估智能体在太空模拟游戏中建立并运营航天计划。', '游戏任务中的表现不能直接推断现实工作能力。'),
+    'poker_agent': ('前沿与其他', '比较模型参与扑克游戏的表现。', '游戏规则与对手设置影响结果，不代表一般决策能力。'),
+    'rctbench': ('智能体与长任务', '评估模型通过逐次选择经营模拟主题公园。', '仅覆盖指定游戏和选择方式，不能代表现实经营能力。'),
+    'financial-coaching-bench': ('专业领域', '评估模型帮助家庭处理财务问题的能力。', '仅覆盖指定家庭情境，不替代专业财务建议。'),
+    'public-benefits-bench': ('专业领域', '评估模型帮助用户了解美国食品援助福利的能力。', '仅覆盖指定福利与情境，资格和规定需核实。'),
+}
+
+
+_SCALE_TOPICS = {
+    'psi-bench': ('智能体与长任务', '比较常驻个人助手在模拟日常事务中持续完成任务的表现。'),
+    'hss': ('图像与设计', '比较模型根据图片和视频进行直观视觉推理的表现。'),
+    'distressbench': ('专业领域', '评估模型面对危机求助时提供支持的质量。'),
+    'rsi-bench': ('专业领域', '在 45 项语言模型研发任务中，比较智能体相对已有方案的改进。'),
+    'agentic-co': ('办公与电脑操作', '评估智能体完成企业员工整项工作的能力。'),
+    'ai4sci': ('专业领域', '评估智能体从原始实验数据做出专家认可分析的能力。'),
+    'cooperation-bench': ('办公与电脑操作', '比较智能体在模拟物业公司的动态协作任务中的表现。'),
+    'hil': ('智能体与长任务', '评估智能体发现信息缺口并向用户提出澄清问题的能力。'),
+    'prbench-legal': ('专业领域', '比较模型处理法律实务推理任务的表现。'),
+    'rli': ('办公与电脑操作', '比较智能体完成有经济价值的远程工作任务的表现。'),
+}
+
+
+def enrich(board):
+    """按官方 URL 补充已核实的主题；未知榜单原样返回。"""
+    from urllib.parse import urlsplit
+
+    result = dict(board)
+    url = urlsplit(board.get('url', ''))
+    if url.scheme == 'https' and url.netloc == 'labs.scale.com':
+        area, _, slug = url.path.strip('/').partition('/')
+        if area == 'leaderboard' and slug in _SCALE_TOPICS:
+            result['category'], result['summary'] = _SCALE_TOPICS[slug]
+        return result
+    if url.scheme != 'https' or url.netloc != 'www.vals.ai':
+        return result
+    parts = url.path.strip('/').split('/')
+    if len(parts) != 2 or parts[0] != 'benchmarks' or parts[1] not in _VALS_TOPICS:
+        return result
+    category, summary, limits = _VALS_TOPICS[parts[1]]
+    result.update(category=category, summary=summary, limits=limits)
+    if result.get("meaning", "").startswith("用于比较原榜所列模型及配置"):
+        result["meaning"] = "当你的任务与此榜接近，可先按名次筛选，再用自己的样例复核。"
+    return result
