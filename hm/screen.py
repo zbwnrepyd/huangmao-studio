@@ -26,7 +26,7 @@ def assessment_type(row):
     return found[0] if len(found) == 1 else ""
 
 NAMED = re.compile(
-    r"(?<![a-z0-9])(?:SWE[- ]bench(?: Verified| Pro| Lite)?|ARC-AGI(?:-\d+)?|OSWorld|GPQA(?: Diamond)?|LiveBench|HLE|MMLU(?:-Pro)?|GDPval|Terminal-Bench|[a-z][a-z0-9]+Bench|time horizons?|MLPerf|LMArena|OpenCompass|SuperCLUE|HumanEval)(?![a-z0-9])",
+    r"(?<![a-z0-9])(?:SWE[- ]bench(?: Verified| Pro| Lite)?|ARC-AGI(?:-\d+)?|OSWorld(?:-V2)?|GPQA(?: Diamond)?|LiveBench|HLE|MMLU(?:-Pro)?|GDPval|Terminal-Bench|[a-z][a-z0-9]+[-_]?Bench|time horizons?|MLPerf|LMArena|OpenCompass|SuperCLUE|HumanEval|MathArena|PersonalAgentEval|DeepRSI|CADFlow)(?![a-z0-9])",
     re.I,
 )
 METHODS = [
@@ -79,6 +79,9 @@ def identify(row):
         hit = NAMED.search(text)
         if hit:
             return hit[0]
+        named = re.search(r"\b([A-Z][A-Za-z0-9_-]{2,40})\s*[:,]\s*(?:(?:a|an|new|the)\s+)*(?:benchmark|evaluation)\b", text)
+        if named:
+            return named[1]
         for pattern, label in METHODS[:-1] if key == "摘要" else METHODS:
             if re.search(pattern, text, re.I):
                 if label == "评测方法":

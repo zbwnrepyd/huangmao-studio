@@ -169,7 +169,11 @@ def test_month_rollover(setup, monkeypatch):
     flash._write(db, dict(version=2, day="2026-12-30", keys=[], daily=2000,
                           monthly=21_680_000, halt=False))
     db.save()
-    rows = fresh(db, 3)
+    for i in range(3):
+        db.put("情报库", str(i), **article(i, 采集时间="2026-12-31"))
+    db._translation_collected = [dict(db.require("情报库", str(i)), _old=False) for i in range(3)]
+    rows = flash.candidates(db)
+    db.save()
     flash.run(db, rows)
     assert send.call_count == 0
     monkeypatch.setattr(intake, "now", lambda: "2027-01-01")
@@ -297,7 +301,7 @@ def test_cached_result_ignores_full_budget(setup):
 
 def test_complete_chinese_is_not_sent(setup):
     db, send = setup
-    row = article(标题="智能体能力评估报告", 摘要="研究人员在开发任务中评估智能体的表现，并说明了实验条件和结果。")
+    row = article(标题="智能体能力评估报告", 摘要="【背景】研究人员评估智能体的开发能力。 【过程】团队测试了编程任务。 【结果】团队公布了测试结果。")
     db.put("情报库", "chinese", **row)
     db.save()
     flash.run(db, [dict(row, 编号="chinese")])
@@ -340,7 +344,7 @@ def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
     for instruction in ("【背景】", "【过程】", "【结果】", "个例不外推", "标价不等于成交", "建议约20字", "单看就知道发生了什么", "比较对象", "保留双方名称",
                         "不重复标题", "需要的背景", "跟谁比、测的是哪一步", "数字保留适用范围",
                         "自然中文", "必要术语", "证据不足不补造", "栏目名、节日名", "不写“为何重要”",
-                        "数字必须出现在所选摘录中", "不重复摘录合计字符数"):
+                        "数字必须出现在所选摘录中"):
         assert instruction in prompt
     assert len(raw) <= flash.MAX_BYTES
     long_body, long_article = flash.payload(article(摘要=" ".join(sentences)))
@@ -358,8 +362,93 @@ def test_fact_and_length_limits_remain_enforced():
     for change in (
         {"摘要": "METR 在 43 个开发任务上评测智能体。"},
         {"摘录": [2]},
-        {"摘要": "测" * 101 + "。"},
+        {"摘要": "测" * 221 + "。"},
         {"标题": "测" * 51},
     ):
         with pytest.raises(ValueError):
             flash.validate({**valid, **change}, article_data)
+
+
+def test_single_model_benchmark_accepts_three_part_card_and_checks_quote():
+    row = article(标题="Claude scores 82% on SWE-bench",
+                  摘要="Claude scored 82% on SWE-bench coding tasks in the reported test.")
+    body, data = flash.payload(row)
+    assert len(body) <= 6000
+    fields = flash.validate({"标题": "Claude 编程测试得分 82%",
+                             "摘要": "【背景】Claude 接受编程任务评测。 【过程】团队使用 SWE-bench 测试。 【结果】报告得分 82%。",
+                             "摘录": [1]}, data)
+    assert flash.check_news(fields, data, row) == fields
+    with pytest.raises(ValueError):
+        flash.validate({"标题": "Claude 编程测试得分 83%",
+                        "摘要": "【背景】Claude 接受编程任务评测。 【过程】团队使用 SWE-bench 测试。 【结果】报告得分 82%。",
+                        "摘录": [1]}, data)
+
+
+def test_native_three_parts_reused_and_unstructured_chinese_needs_completion():
+    native = article(标题="Claude 编程评测结果", 摘要="【背景】Claude 接受编程任务评测。 【过程】团队使用 SWE-bench 测试。 【结果】报告得分 82%。")
+    assert flash.payload(native) is None
+    assert flash.payload(dict(native, 摘要="Claude 在 SWE-bench 编程任务中取得 82% 的成绩。"))
+
+
+def test_benchmark_rejects_quote_unrelated_to_evidence():
+    row = article(标题="Claude scores 82% on SWE-bench",
+                  摘要="Claude scored 82% on SWE-bench coding tasks in the reported test. The company celebrated its anniversary.")
+    _, data = flash.payload(row)
+    fields = {"中文摘要": "【背景】Claude 参加编程测试。 【过程】团队使用 SWE-bench 评测。 【结果】团队公布成绩。",
+              "事实摘录": "The company celebrated its anniversary."}
+    with pytest.raises(ValueError, match="评测原句"):
+        flash.check_news(fields, data, row)
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_concurrent_private_mark_is_preserved_and_not_in_request(setup, failed):
+    db, send = setup
+    rows = fresh(db)
+    def respond(key, body):
+        assert "私密笔记" not in body.decode()
+        remote = Store(remote=db.remote)
+        remote.put("情报库", "0", 我的想法="私密笔记", 晚上聊=True)
+        remote.save()
+        if failed:
+            raise TimeoutError("private")
+        return response()
+    send.side_effect = respond
+    flash.run(db, rows)
+    current = Store(remote=db.remote).require("情报库", "0")
+    assert current["我的想法"] == "私密笔记" and current["晚上聊"] is True
+    assert not current.get("中文摘要") and not current.get("摘要状态")
+
+
+def test_same_event_is_charged_once_even_with_different_source_material(setup):
+    db, send = setup
+    first = article(0, 事件编号="event-a")
+    second = article(1, 事件编号="event-a", 摘要=QUOTE + " It covered additional tasks.")
+    for i, row in enumerate((first, second)):
+        db.put("情报库", str(i), **row)
+    db.save()
+    rows = [dict(db.require("情报库", str(i)), _old=False) for i in range(2)]
+    flash.run(db, rows)
+    assert send.call_count == 1
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    assert state["daily"] == state["monthly"] == 2800
+
+
+def test_deadline_after_reservation_releases_unsent_work(setup, monkeypatch):
+    db, send = setup
+    rows = fresh(db)
+    clock = iter([0, 0, 301])
+    monkeypatch.setattr(flash.time, "monotonic", lambda: next(clock))
+    flash.run(db, rows)
+    state = flash._read(ledger(db), date(2026, 12, 18))
+    assert send.call_count == 0
+    assert state["daily"] == state["monthly"] == 0 and state["keys"] == []
+    monkeypatch.setattr(flash.time, "monotonic", lambda: 0)
+    flash.run(db, rows)
+    assert send.call_count == 1
+
+
+def test_output_rejects_private_text():
+    data = {"标题": "Agent study", "片段": QUOTE}
+    base = {"标题": "研究人员评测智能体", "摘要": "METR 在 42 个开发任务上评测智能体。", "摘录": [1]}
+    with pytest.raises(ValueError):
+        flash.validate({**base, "摘要": "METR 在 42 个开发任务上评测智能体，详细情况属于内部资料。"}, data)

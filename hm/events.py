@@ -13,9 +13,9 @@ _REPOST = re.compile(
     re.I,
 )
 _FOLLOWUP = (
-    ("复测", re.compile(r"复测|重测|复现|\b(?:retest|replication)\b", re.I)),
-    ("质疑", re.compile(r"质疑|争议|反驳|\b(?:critique|criticism|rebuttal)\b", re.I)),
-    ("后续", re.compile(r"后续|更正|回应|\b(?:follow[- ]?up|correction)\b", re.I)),
+    ("后续", re.compile(r"后续|更正|回应|撤回|撤销|撤榜|勘误|\b(?:follow[- ]?up|correction|corrected|retract\w*|withdr\w+|response to|responds? to|erratum)\b", re.I)),
+    ("复测", re.compile(r"复测|重测|复现|\b(?:re-?test\w*|replicat\w*|reproducing|reproduced|re-evaluat\w*)\b", re.I)),
+    ("质疑", re.compile(r"质疑|争议|反驳|泄题|刷榜|测试集泄漏|\b(?:critique|criticis[em]\w*|questions?|alleg\w*|rebuttal|leakage|contamination|gaming the|disputes?)\b", re.I)),
 )
 _FACT_FIELDS = (
     "版本",
@@ -28,6 +28,17 @@ _FACT_FIELDS = (
     "得分",
     "单位",
 )
+
+
+_CORRECTION = re.compile(
+    r"(?:勘误|更正|撤回|修订|纠错|\b(?:correction|erratum|retraction|revision|corrected)\b)"
+    r"[\s:：（(\[—-]*(?:on\s+)?(20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2}日?|v\d+(?:\.\d+)*|\d+(?:\.\d+)+|#\s*\d+)", re.I)
+
+
+def revision(row):
+    """仅接受有明确标识的更正，忽略普通改版和抓取时间变化。"""
+    match = _CORRECTION.search(_value(row, "标题") + "\n" + _value(row, "摘要"))
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", match[1]).casefold()) if match else ""
 
 
 def _value(row, field):
@@ -108,9 +119,20 @@ def _facts(row):
     return tuple(_normal(_value(row, field)) for field in _FACT_FIELDS)
 
 
+def _title_conditions(row):
+    title = _normal(_value(row, "标题"))
+    versions = set(re.findall(r"(?<![a-z0-9])v\d+(?:\.\d+)*(?![a-z0-9])", title))
+    tools = set(re.findall(r"(?:工具|脚手架|配置|harness|scaffold|tool|configuration)\s*[:：=]?\s*(v?\d+(?:\.\d+)*|[a-z][a-z0-9._-]*)", title))
+    return versions, tools
+
+
 def _same_event(left, right):
     a, a_role = left
     b, b_role = right
+    if revision(a) != revision(b):
+        return False
+    if any(x and y and x != y for x, y in zip(_title_conditions(a), _title_conditions(b))):
+        return False
     a_bench, b_bench = (_normal(_value(r, "评测")) for r in (a, b))
     if (a_bench and b_bench and a_bench != b_bench) or _facts(a) != _facts(b):
         return False
@@ -125,23 +147,22 @@ def _same_event(left, right):
         return False
     followup = {label for label, _ in _FOLLOWUP}
     if a_role in followup or b_role in followup:
-        return same_url and a_role == b_role
+        return same_url and a_role == b_role and _normal(_value(a, "标题")) == _normal(_value(b, "标题"))
 
     a_title, b_title = (_normal(_REPOST.sub("", _value(r, "标题"))) for r in (a, b))
     if same_url:
         return a_title == b_title
-    if not a_bench or a_bench != b_bench or "转载" not in (a_role, b_role):
-        return False
-    if "独立解读" in (a_role, b_role):
-        return False
-
     linked = any(
         target and target == _url(_value(row, key))
         for row, target in ((a, b_url), (b, a_url))
         for key in ("转载自", "引用链接", "一手链接")
     )
-    if linked:
+    if linked and ("转载" in (a_role, b_role) or a_title == b_title):
         return True
+    if not a_bench or a_bench != b_bench or "转载" not in (a_role, b_role):
+        return False
+    if "独立解读" in (a_role, b_role):
+        return False
     a_summary, b_summary = (_normal(_value(r, "摘要")) for r in (a, b))
     return bool(a_title and a_title == b_title and a_summary and a_summary == b_summary)
 
@@ -149,12 +170,7 @@ def _same_event(left, right):
 def _related(entry, event, groups):
     row, role = entry
     bench, day = _normal(_value(row, "评测")), _day(row)
-    if (
-        role not in {label for label, _ in _FOLLOWUP}
-        or not bench
-        or bench == "评测方法"
-        or not day
-    ):
+    if role not in {label for label, _ in _FOLLOWUP}:
         return ""
     candidates, linked = set(), set()
     references = {
@@ -165,16 +181,14 @@ def _related(entry, event, groups):
             continue
         for other, other_role in members:
             prior = _day(other)
-            if (
-                other_role in {"转载", "复测", "质疑", "后续"}
-                or _normal(_value(other, "评测")) != bench
-                or not prior
-                or not 0 <= (day - prior).days <= 14
-            ):
+            if other_role in {"转载", "复测", "质疑", "后续"}:
                 continue
-            candidates.add(identifier)
             if _url(_value(other, "原始链接")) in references:
                 linked.add(identifier)
+            if (bench and bench != "评测方法" and day and prior
+                    and _normal(_value(other, "评测")) == bench
+                    and 0 <= (day - prior).days <= 14):
+                candidates.add(identifier)
     previous = _value(row, "关联事件")
     if previous in (linked or candidates):
         return previous
@@ -187,6 +201,7 @@ def group(rows):
     entries = [(row, _role(row)) for row in rows]
     groups = {}
     by_key = {}
+    by_url = {}
     event_ids = {}
     order = sorted(
         range(len(entries)),
@@ -207,15 +222,13 @@ def group(rows):
             _value(row, "跑分编号"),
         )
         bucket = by_key.setdefault(key, {})
-        compatible = (
-            []
-            if existing and existing not in groups
-            else [
-                event
-                for event, members in bucket.items()
-                if all(_same_event(entry, member) for member in members)
-            ]
-        )
+        candidates = set(bucket)
+        for field in ("原始链接", "转载自", "引用链接", "一手链接"):
+            candidates.update(by_url.get(_url(_value(row, field)), ()))
+        compatible = ([] if existing and existing not in groups else [
+            event for event in candidates
+            if all(_same_event(entry, member) for member in groups[event])
+        ])
         if existing and (existing not in groups or existing in compatible):
             event = existing
         elif len(compatible) == 1:
@@ -228,6 +241,10 @@ def group(rows):
         event_ids[i] = event
         groups.setdefault(event, []).append(entry)
         bucket[event] = groups[event]
+        for field in ("原始链接", "转载自", "引用链接", "一手链接"):
+            link = _url(_value(row, field))
+            if link:
+                by_url.setdefault(link, set()).add(event)
 
     return [
         {

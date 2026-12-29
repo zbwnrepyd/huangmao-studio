@@ -4,11 +4,23 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import unquote, urlsplit
 
-from . import digest, intake, intel, mobile, reader, reading, site
+from . import digest, intake, intel, mobile, reader, reading, site, news_policy
 
 _INTERNAL = re.compile(r'(?-i:(?:rec|tbl|vew|fld)(?=[A-Za-z0-9]*[A-Z0-9])[A-Za-z0-9]{5,})|飞书|larksuite|feishu|内部资料|私人|私密|保密|confidential', re.I)
 _CHINESE = re.compile(r'[\u4e00-\u9fff]')
 _SUMMARIZED = ('已整理的来源摘要', '机器摘录，待核实', '榜单字段整理，待核实', '本地编译，待核实')
+_META = {'scope', 'label', 'basis'}
+
+
+def valid_metadata(source):
+    """不把私有快照中未知、残缺或未经允许的值透传给公开站。"""
+    if not _META.issubset(source):
+        return False
+    scope, label, basis = (source[k] for k in ('scope', 'label', 'basis'))
+    labels = set(news_policy.LABELS.values())
+    return (scope in ('compare', 'benchmark', 'both') and basis in news_policy.BASES
+            and ((scope == 'compare' and label == '')
+                 or (scope in ('benchmark', 'both') and label in labels)))
 
 
 def _text(value, limit):
@@ -20,6 +32,7 @@ def _text(value, limit):
 
 # 部分源通过 API 或订阅服务发现内容，正文与采集接口分属不同域名。
 _DESTINATIONS = {
+    "arxiv-evals": "arxiv.org",
     "arena-image": "arena.ai", "papers": "arxiv.org", "hn": "news.ycombinator.com",
     "codex-cli": "github.com", "issues-anthropics-claude-code": "github.com",
     "issues-cline-cline": "github.com", "latent-main": "latent.space",
@@ -114,10 +127,14 @@ def public_feed(snapshot, now=None):
             published = _text(source.get('published'), 80)
             if not reading._time(published):
                 published = '发布时间未披露'
-            sources.append({'title': title, 'summary': summary, 'source': name,
-                            'published': published, 'collected': collected.isoformat(), 'url': url})
+            public = {'title': title, 'summary': summary, 'source': name,
+                      'published': published, 'collected': collected.isoformat(), 'url': url}
+            if _META.intersection(source):
+                if not valid_metadata(source):
+                    continue
+                public.update({k: source[k] for k in _META})
+            sources.append(public)
         if sources:
-            sources.sort(key=lambda s: reading._time(s['collected']), reverse=True)
             category = event.get('category')
             if not isinstance(category, str) or category not in categories:
                 category = '其他'

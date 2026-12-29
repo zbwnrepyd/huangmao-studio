@@ -4,7 +4,7 @@ import json
 import math
 import os
 import re
-from . import events, screen, intel
+from . import events, screen, intel, news_policy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -125,6 +125,13 @@ def canonical(link):
     return urlunsplit((u.scheme, u.netloc.lower(), u.path or "/", urlencode(args), ""))
 
 
+def article_id(article):
+    """公告的明确修订号单独留存。原有文章沿用规范链接编号。"""
+    link = canonical(article["原始链接"])
+    revision = events.revision(article)
+    return uid("I", link, revision) if revision else uid("I", link)
+
+
 def manual(db):
     count = 0
     direct = getattr(db.remote, "compact", False)
@@ -172,7 +179,7 @@ def manual(db):
 
 
 # 纯榜单及文件修订不属于新闻，保留旧配置和历史档案供查证。
-BOARD_ONLY = frozenset({"swe-verified", "metr-horizon", "arena-image", "drb-unified", "matharena"})
+BOARD_ONLY = news_policy.BOARD_ONLY
 
 
 def board_only(source):
@@ -182,21 +189,26 @@ def board_only(source):
 def batch(db, source, articles, scores, stamp, diagnostics=None):
     sid = source["id"]
     total = 0
-    stats = {"输入文章": len(articles), "无比较跳过": 0}
+    stats = {"输入文章": len(articles), "略过": 0, "留线索": 0, "评测事件": 0}
     if diagnostics is not None:
         diagnostics.update(stats)
         stats = diagnostics
     if board_only(source):
         return 0, 0
     for a in articles:
-        if not comparable(a):
-            stats["无比较跳过"] += 1
+        policy = news_policy.decide(a, source)
+        if policy["decision"] == "drop":
+            stats["略过"] += 1
             continue
         try:
             link = canonical(a["原始链接"])
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
-        key = uid("I", link)
+        key = article_id(a)
+        if policy["decision"] == "archive":
+            stats["留线索"] += 1
+        elif policy["code"]:
+            stats["评测事件"] += 1
         a = screen.enrich(a, source)
         old = db.get("情报库", key)
         # 这两个订阅会把同一篇文章分别写成带和不带尾斜线的链接。
@@ -205,10 +217,12 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
         if sid in {"latent-main", "latent-blog"} and parts.hostname == "latent.space" and re.fullmatch(r"/p/[^/]+/?", parts.path):
             alternate_path = parts.path[:-1] if parts.path.endswith("/") else parts.path + "/"
             alternate = urlunsplit(parts._replace(path=alternate_path))
-            alt_key = uid("I", alternate)
+            alt_key = article_id({**a, "原始链接": alternate})
             alt_old = db.get("情报库", alt_key)
             if alt_old and (alt_old.get("信源编号") in {"latent-main", "latent-blog"} or alt_old.get("采集方式") == "人工"):
                 continue  # 保留已有记录，包括人工内容及历史重复记录。
+        # 目录抓取的临时字段不属于飞书表头。
+        a = {k: v for k, v in a.items() if not k.startswith("_")}
         if not old:
             db.put(
                 "情报库",
@@ -235,6 +249,12 @@ def batch(db, source, articles, scores, stamp, diagnostics=None):
                 采集方式="自动+人工",
                 信源编号=sid,
             )
+        elif (old.get("采集方式") == "自动" and old.get("信源编号") == sid
+              and not old.get("中文摘要") and not old.get("事实摘录")
+              and policy["decision"] == "ready"
+              and news_policy.decide(old, source)["decision"] == "archive"):
+            db.put("情报库", key, 标题=a["标题"], 摘要=a.get("摘要", ""),
+                   摘要状态="待补中文摘要")
         elif (
             old.get("状态") == "待处理"
             and old.get("信源编号") == sid
@@ -356,7 +376,7 @@ def directory_delta(articles, previous, stamp, hours=24):
         start = start.replace(tzinfo=timezone.utc)
     floor = start - timedelta(hours=hours)
     for item in articles:
-        key = uid("D", canonical(item["原始链接"]), item.get("_revision", ""))
+        key = uid("D", canonical(item["原始链接"]), item.get("_revision") or events.revision(item))
         published = item.get("发布时间")
         if published:
             dt = datetime.fromisoformat(published)
@@ -378,13 +398,14 @@ def directory_delta(articles, previous, stamp, hours=24):
 
 
 def collect(db, force=False, only=None):
-    from .collect import fetch
+    from .collect import fetch, enrich_reports
 
     # 仅保存本次公开抓取结果；不把账本行或人工备注放进翻译载荷。
     db._translation_collected = []
     fail = []
     db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
     limit = int(os.getenv("HM_MAX_INTAKE", "500"))
+    # 首轮新增目录项均检查，过往待译详情单独轮转，避免老文章耗尽本轮次数。
     db._detail_budget = [12]
     used = manual(db)
     if used > limit:
@@ -449,18 +470,19 @@ def collect(db, force=False, only=None):
 
             directory = None
             all_articles = a
+            overlap = 24 if r.get("最近成功") else s.get("first_hours", 24)
             if s["kind"] == "curated":
-                a, directory = directory_delta(a, r, stamp, s.get("first_hours", 24))
+                a, directory = directory_delta(a, r, stamp, overlap)
                 from . import curated
-                a = curated.enrich_new(s, a, all_articles, db, db._detail_budget)
+                a = curated.enrich_new(s, a, all_articles, db, [len(a) + 3])
             elif a and (s.get("first_hours") or s["kind"] in {"rss", "hn", "papers"}):
-                # 首次只拿最近一天。后续保留相同的时间重叠，避免第二轮倒灌旧文。
+                # 新入口首轮回看一周，后续仅重叠一天。
                 start = datetime.fromisoformat(r.get("最近成功") or stamp)
                 if start.tzinfo is None:
                     start = start.replace(tzinfo=timezone.utc)
                 # 显式单源试采旧订阅时可回看一周。日常轮询保持一天的重叠。
                 manual_probe = only and not s.get("first_hours")
-                floor = start - timedelta(hours=s.get("first_hours", 168 if manual_probe else 24))
+                floor = start - timedelta(hours=168 if manual_probe else overlap)
                 end = datetime.fromisoformat(stamp)
                 a = [x for i, x in enumerate(a)
                      if (floor <= t <= end if (t := article_time(x)) else manual_probe and i < 10)]
@@ -471,6 +493,8 @@ def collect(db, force=False, only=None):
                 since = datetime.fromisoformat(r["最近成功"])
                 since = (since.replace(tzinfo=timezone.utc) if since.tzinfo is None else since.astimezone(timezone.utc)) - timedelta(days=2)
                 a = [x for i, x in enumerate(a) if (article_time(x) >= since if article_time(x) else i < 10)]
+            if s["kind"] != "curated":
+                enrich_reports(s, a)
             diagnostics = {}
             ni, nb = batch(db, s, a, b, stamp, diagnostics)
             if used + ni + nb > limit:
@@ -491,7 +515,8 @@ def collect(db, force=False, only=None):
             # 此记录仅存在于进程内，异常不能影响采集或泄露旧行内容。
             try:
                 from . import translation
-                translation.capture(db, s, all_articles, snapshot["情报库"])
+                # 仅重验本轮实际涉及的记录，避免在全量 RSS 历史上重复执行分类。
+                translation.capture(db, s, a, snapshot["情报库"])
             except Exception:
                 pass
         except Exception as ex:

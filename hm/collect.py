@@ -17,7 +17,7 @@ import yaml
 
 from .comparison import comparable
 from .intake import config
-from . import screen
+from . import screen, news_policy
 
 MAX_RESPONSE_BYTES = 24 * 1024 * 1024
 NETWORK_TIMEOUT = 15
@@ -327,9 +327,12 @@ def _article_text(link: str) -> str:
                 chunk = response.read1(min(65536, MAX_ARTICLE_BYTES + 1 - len(raw)))
                 if not chunk:
                     charset = response.headers.get_content_charset() or "utf-8"
-                    return _plain_text(
-                        raw.decode(charset, errors="replace"), article_only=True
-                    )
+                    html = raw.decode(charset, errors="replace")
+                    if urlsplit(link).hostname == "arena.ai":
+                        # 正文在 main 之前，页尾还有其他文章推荐，不能串作本次证据。
+                        html = re.split(r"<article\b", html, 1, flags=re.I)[0]
+                        return _plain_text(html)
+                    return _plain_text(html, article_only=True)
                 raw.extend(chunk)
                 if len(raw) > MAX_ARTICLE_BYTES:
                     return ""
@@ -394,7 +397,7 @@ def _bounded(text):
     if len(text) <= MAX_SUMMARY_CHARS:
         return text
     marker = " …（采集片段，完整内容见原始链接）"
-    if comparable({"摘要": text}):
+    if EVALUATION_TERMS.search(text) or screen.NAMED.search(text) or comparable({"摘要": text}):
         from .curated import _excerpt
         # _excerpt 的无完整句回退使用 _bounded，因此先确认存在可用原句。
         from .digest import sentences
@@ -439,14 +442,14 @@ def _news(payload: bytes, source: dict, *, read_articles=False) -> list[dict]:
         ):
             article_requests += 1
             summary = _article_text(link)
-        comparison = comparable({"标题": title, "摘要": summary})
-        if opinion and not comparison and not (EVALUATION_TERMS.search(f"{title} {summary}") or screen.topic(f"{title} {summary}")):
+        relevant = (opinion or source.get("ai_only")) and news_policy.suspect({"标题": title, "摘要": summary})
+        if opinion and not relevant and not (EVALUATION_TERMS.search(f"{title} {summary}") or screen.topic(f"{title} {summary}")):
             continue
-        if source.get("ai_only") and not comparison and not AI_TERMS.search(f"{title} {summary}"):
+        if source.get("ai_only") and not relevant and not AI_TERMS.search(f"{title} {summary}"):
             continue
         if source.get("feedback_only"):
             feedback = _feedback_type(title)
-            if (not feedback and not comparable({"标题": title})) or ISSUE_SPAM.search(title):
+            if (not feedback and not news_policy.suspect({"标题": title})) or ISSUE_SPAM.search(title):
                 continue
             feedback = feedback or "比较"
             summary = f"社区{feedback}，内容未经核实。"
@@ -489,7 +492,7 @@ def _issues(payload: bytes, source: dict) -> list[dict]:
             continue
         labels = [_plain_text(x.get("name", "")) for x in item.get("labels", []) if isinstance(x, dict) and isinstance(x.get("name"), str)]
         feedback = _feedback_type(title, " ".join(labels), issue=True)
-        if not feedback and not comparable({"标题": title}):
+        if not feedback and not news_policy.suspect({"标题": title}):
             continue
         feedback = feedback or "比较"
         state = item.get("state")
@@ -516,19 +519,22 @@ def _index_news(payload, source):
             raise ValueError("模型信源应指定一个有效作者")
         owner = authors[0]
     rows = []
+    seen = set()
     for x in entries:
         reference = ""
         if kind == "hn":
             if (
                 not str(x.get("objectID", "")).isdigit()
                 or not x.get("title")
-                or (x.get("points", 0) < 20 and not comparable({"标题": x.get("title")}))
+                or x["objectID"] in seen
             ):
                 continue
             title = x["title"]
+            seen.add(x["objectID"])
             url = "https://news.ycombinator.com/item?id=" + str(x["objectID"])
             stamp = x["created_at"]
-            summary = f"采集时 {x.get('points') or 0} 分，{x.get('num_comments') or 0} 条评论。热度仅供定位。"
+            # 讨论热度不是模型的分数。补抓时只追溯已登记的公开站点。
+            summary = title
             if (x.get("url") or "").startswith("https://"):
                 reference = x["url"]
         elif kind == "papers":
@@ -536,7 +542,7 @@ def _index_news(payload, source):
             title = x.get("title") or paper["title"]
             summary = x.get("summary") or paper.get("summary") or ""
             if not (
-                comparable({"标题": title, "摘要": summary})
+                news_policy.suspect({"标题": title, "摘要": summary})
                 or EVALUATION_TERMS.search(title)
                 or screen.topic(f"{title} {summary}")
                 or re.search(
@@ -583,6 +589,46 @@ def _index_news(payload, source):
     return rows
 
 
+_REPORT = re.compile(r"\b(?:GPT|Claude|Gemini|Codex|Gemma|Opus|Sonnet|DeepMind|Alpha\w*|"
+                     r"technical report|system card|introducing|benchmark\w*|evaluation)\b", re.I)
+
+
+def enrich_reports(source, articles):
+    """列表筛过时间后再补正文。HN 只跟进受信原站，不跟随跳转或任意外链。"""
+    from . import translation
+    sid = source["id"]
+    if sid not in {"openai", "deepmind-blog", "vals-research", "hn"}:
+        return
+    catalog = {s["id"]: s for s in config()}
+    if catalog.get(sid, {}).get("url") != source.get("url"):
+        return
+    for article in articles:
+        short = article.get("摘要", "")
+        if sid == "hn":
+            link = article.get("引用链接", "")
+            if not link or not news_policy.suspect(article):
+                continue
+            try:
+                target = urlsplit(link)
+                if (target.query or target.fragment or target.port or target.username is not None
+                        or not any(translation._trusted({"信源编号": name, "原始链接": link}, catalog)
+                                   for name in ("openai", "deepmind-blog", "anthropic", "metr-blog",
+                                                "arcp", "arena-blog", "aa-articles", "vals-research",
+                                                "papers", "simon-willison", "matraix-research"))):
+                    continue
+            except ValueError:
+                continue
+        else:
+            link = article.get("原始链接", "")
+            if (len(short) >= 800 or not _same_https_origin(link, source["url"])
+                    or not (sid == "vals-research" or _REPORT.search(article["标题"])
+                            or news_policy.suspect(article))):
+                continue
+        text = _article_text(link)
+        if text:
+            article["摘要"] = _bounded(text if not short or short in text else short + "\n" + text)
+
+
 def fetch(source: dict) -> tuple[list[dict], list[dict]]:
     """接收版本库内可信配置的信源，返回（新闻条目，跑分条目）。"""
     kind = source["kind"]
@@ -626,6 +672,12 @@ def fetch(source: dict) -> tuple[list[dict], list[dict]]:
         source,
         read_articles=read_articles and source.get("read_articles", True),
     )
+    if source.get("id") == "arxiv-evals":
+        for row in entries:
+            # v1 与 HF 日报指向同一份论文。后续公开修订保留版本标识。
+            match = re.fullmatch(r"https?://arxiv\.org/abs/(\d{4}\.\d{4,5})(v\d+)?", row["原始链接"])
+            if match:
+                row["原始链接"] = "https://arxiv.org/abs/" + match[1] + (match[2] if match[2] not in (None, "v1") else "")
     if not entries and kind == "rss" and not (source.get("ai_only") or source.get("feedback_only")) and not (
         source.get("exclude_prereleases")
         and _news(payload, {**source, "exclude_prereleases": False})

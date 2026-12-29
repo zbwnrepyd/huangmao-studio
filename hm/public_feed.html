@@ -23,6 +23,9 @@
     input, select, button { font: inherit; }
     input, select { min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #dce2d9; border-radius: 9px; color: #34483b; background: #fff; font-size: 16px; }
     input { flex: 1; } select { width: 125px; }
+    .filters { display: flex; gap: 8px; margin: 0 0 16px; }
+    .filters button { min-height: 40px; padding: 0 15px; border: 1px solid #dce2d9; border-radius: 22px; background: #fff; color: #47604e; cursor: pointer; }
+    .filters button[aria-pressed="true"] { color: #fff; background: #315c41; border-color: #315c41; }
     #state { margin: 20px 0 12px; color: #52665a; font-size: 12px; line-height: 1.6; }
     #state small { display:block; font-size:12px; color:#65766a; }
     #refresh { display:block; margin-top:5px; padding:7px 12px; border:1px solid #c9dbcc; border-radius:8px; background:#eff6ee; color:#245636; cursor:pointer; }
@@ -49,7 +52,8 @@
   </div></header>
   <main class="shell">
     <h1>读报</h1>
-    <p class="intro">只看产品、模型或厂商之间的比较。按收录时间倒序，部分摘要由 AI 整理。</p>
+    <p class="intro">产品比较与 Benchmark 新闻，按收录时间倒序。部分摘要由 AI 整理。</p>
+    <div class="filters" role="group" aria-label="新闻范围"><button type="button" data-scope="all" aria-pressed="true">全部</button><button type="button" data-scope="compare" aria-pressed="false">产品比较</button><button type="button" data-scope="benchmark" aria-pressed="false">Benchmark</button></div>
     <div class="controls"><input id="search" type="search" placeholder="搜索标题、来源或摘要" aria-label="搜索标题、来源或摘要"><select id="category" aria-label="分类"><option value="">全部分类</option></select></div>
     <div id="state" role="status"><span id="latest">正在加载…</span><small id="sync"></small><button id="refresh" type="button" hidden>内容有更新，点击刷新</button></div>
     <div id="list"></div><div id="more" role="status" class="notice"></div>
@@ -59,10 +63,13 @@
     const sync = document.querySelector('#sync'), refresh = document.querySelector('#refresh');
     const search = document.querySelector('#search'), category = document.querySelector('#category');
     const more = document.querySelector('#more');
-    let cursor = '', loading = false, version = 0, timer;
+    const filters = Array.from(document.querySelectorAll('[data-scope]'));
+    let scope = 'all', cursor = '', loading = false, version = 0, timer;
+    function setScope(value) { scope = ['all', 'compare', 'benchmark'].includes(value) ? value : 'all'; filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.scope === scope))); }
     function restore() {
       const params = new URLSearchParams(location.search);
       search.value = params.get('q') || '';
+      setScope(params.get('scope'));
       const value = params.get('category') || '';
       if (value && !Array.from(category.options).some(option => option.value === value)) category.add(new Option(value, value));
       category.value = value;
@@ -70,6 +77,7 @@
     function save(replace = false) {
       const params = new URLSearchParams();
       if (search.value.trim()) params.set('q', search.value.trim());
+      if (scope !== 'all') params.set('scope', scope);
       if (category.value) params.set('category', category.value);
       const url = location.pathname + (params.toString() ? '?' + params : '');
       if (url !== location.pathname + location.search) history[replace ? 'replaceState' : 'pushState'](null, '', url);
@@ -87,10 +95,10 @@
       for (const event of events) {
         const sources = event.sources;
         const card = el('article');
-        card.append(el('span', [event.category || '未分类', '收录 ' + date(event.collected)].join(' · '), 'meta'), el('h2', event.title || '未命名事件'));
+        card.append(el('span', [sources[0].label || (sources[0].scope === 'compare' ? '产品比较' : ''), sources[0].basis, event.category || '未分类', '收录 ' + date(event.collected)].filter(Boolean).join(' · '), 'meta'), el('h2', event.title || '未命名事件'));
         sources.forEach((source, index) => {
           const details = el('details', null, 'source'); details.open = index === 0;
-          details.append(el('summary', (source.source || '来源未披露') + ' · 发布 ' + date(source.published)));
+          details.append(el('summary', [source.source || '来源未披露', source.basis, '发布 ' + date(source.published)].filter(Boolean).join(' · ')));
           if (source.title && source.title !== event.title) details.append(el('h3', source.title));
           details.append(el('p', source.summary));
           const actions = el('div', null, 'actions');
@@ -114,7 +122,7 @@
       sync.textContent = '数据刷新 ' + date(data.generated) + '（北京时间）';
     }
     async function page(before) {
-      const params = new URLSearchParams({ q: search.value.trim(), category: category.value, before });
+      const params = new URLSearchParams({ q: search.value.trim(), category: category.value, scope, before });
       const response = await fetch('/api/data?' + params, {cache: 'no-store'});
       if (!response.ok) throw new Error();
       return response.json();
@@ -195,6 +203,7 @@
     }
     let searchHistoryTimer;
     search.addEventListener('input', () => { reset(200); clearTimeout(searchHistoryTimer); searchHistoryTimer = setTimeout(() => save(true), 300); });
+    filters.forEach(button => button.addEventListener('click', () => { clearTimeout(searchHistoryTimer); setScope(button.dataset.scope); save(); reset(0); }));
     category.addEventListener('change', () => { clearTimeout(searchHistoryTimer); save(); reset(0); });
     addEventListener('popstate', () => { clearTimeout(searchHistoryTimer); restore(); reset(0); });
     refresh.onclick = () => reset(0);

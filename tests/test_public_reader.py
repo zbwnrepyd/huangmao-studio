@@ -49,3 +49,31 @@ def test_public_only(tmp_path):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_scope_filters_before_pagination_and_preserves_representative(tmp_path):
+    now = datetime.now(timezone.utc).isoformat()
+    def source(n, scope=None):
+        row = dict(title=f'新闻 {n}', summary='研究人员报告了测试结果。', source='来源',
+                   published=now, collected=now, url=f'https://example.com/{n}')
+        if scope:
+            row.update(scope=scope, label='评测研究' if scope != 'compare' else '', basis='作者报告')
+        return row
+    events = [dict(title=f'新闻 {n}', category='研究', collected=now, sources=[source(n, 'both')]) for n in range(22)]
+    events.append(dict(title='旧新闻', category='研究', collected=now, sources=[source('old')]))
+    events.append(dict(title='代表', category='研究', collected=now,
+                       sources=[source('representative', 'compare'), source('other', 'benchmark')]))
+    path = tmp_path / 'feed.json'
+    path.write_text(json.dumps(dict(generated=now, events=events)))
+    index = public_reader._index(path)
+    assert public_reader._page(index, 'scope=compare')['total'] == 24
+    first = public_reader._page(index, 'scope=benchmark')
+    assert first['total'] == 23 and len(first['events']) == 20
+    second = public_reader._page(index, 'scope=benchmark&before=' + first['next'])
+    assert len(second['events']) == 3
+    assert len({e['title'] for e in first['events'] + second['events']}) == 23
+    grouped = next(e for e in first['events'] + second['events'] if len(e['sources']) == 2)
+    assert grouped['sources'][0]['title'] == grouped['title'] == '新闻 representative'
+    assert public_reader._page(index, 'scope=compare&q=old')['total'] == 1
+    with pytest.raises(ValueError):
+        public_reader._page(index, 'scope=unknown')

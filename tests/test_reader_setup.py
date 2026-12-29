@@ -24,7 +24,7 @@ def test_upgrade_idempotent_and_private(monkeypatch):
     assert not reader_setup.run(api)["通过"] and api.writes == writes
     result = reader_setup.run(api, True)
     assert result["通过"] and result["新增信源"] > 20
-    assert result["近24小时"] == 1 and "private note" not in str(result)
+    assert result["近24小时"] == 0 and result["情报"] == 1 and "private note" not in str(result)
     writes = api.writes
     assert reader_setup.run(api, True)["新增信源"] == 0 and api.writes == writes
     check = Store(remote=layout.Remote(api))

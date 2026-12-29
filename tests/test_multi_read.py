@@ -25,7 +25,7 @@ def test_multisource_and_evening_refreshes_public_peers(monkeypatch):
     db = Store()
     base = {'采集方式': '自动', '事件编号': 'same', '采集时间': intake.now(), '发布时间': intake.now(), '摘要': '公开报道。'}
     db.put('情报库', 'a', **base, 标题='发布新的模型', 信源编号='a', 原始链接='https://example.org/a', 晚上聊=True)
-    db.put('情报库', 'b', **base, 标题='评测人员提出质疑', 信源编号='b', 原始链接='https://example.org/b')
+    db.put('情报库', 'b', **base, 标题='新模型发布报道', 信源编号='b', 原始链接='https://example.org/b')
     reading.refresh(db)
     card = db.get('情报库', 'b')['手机速读']
     assert '涉及 2 个来源' in card and '甲媒体：发布新的模型' in card

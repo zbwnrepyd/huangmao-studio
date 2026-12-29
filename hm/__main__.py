@@ -207,7 +207,7 @@ def execute(a):
             dump(digest.pending(db)[:a.limit])
             return
         n = digest.apply(db, json.loads(a.file.read_text("utf-8-sig")))
-        reading.refresh(db)
+        reading.refresh(db, comparisons_only=online)
         db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
         db.save()
         print("已写入中文摘要", n)
@@ -313,7 +313,7 @@ def execute(a):
             db.put("信源库", "manual", 信源角色="人工线索", 独立性="待核实")
         ingest.annotate(db)
         desk.upgrade(db)
-        reading.refresh(db)
+        reading.refresh(db, comparisons_only=online)
         flash.provision(db)
         print("升级已有表，情报行数", len(db.rows("情报库")))
     elif cmd == "init":
@@ -358,6 +358,16 @@ def execute(a):
     elif cmd == "manual":
         print("处理人工记录", ingest.manual(db))
     elif cmd in ("cycle", "collect"):
+        if cmd == "cycle" and online:
+            sources_before = {r["编号"] for r in db.rows("信源库")}
+            ingest.seed_sources(db, additions_only=True)
+            added_sources = [s["id"] for s in ingest.config() if s["id"] not in sources_before
+                             and db.get("信源库", s["id"])]
+            print("本轮登记来源", len(added_sources), ",".join(added_sources))
+            hn = db.get("信源库", "hn")
+            if hn and "numericFilters=points%3E20" in str(hn.get("地址") or ""):
+                source = next(s for s in ingest.config() if s["id"] == "hn")
+                db.put("信源库", "hn", 地址=source["url"], 主要价值=source["purpose"], 信源简介=source["intro"])
         prior = {r["编号"] for r in db.rows("情报库")} if cmd == "cycle" else set()
         before = len(prior)
         # 手动点 cycle 即刻检查已启用的新闻源。定时触发仍按各自的检查间隔执行。
@@ -387,9 +397,14 @@ def execute(a):
         if cmd == "cycle":
             print("手机阅读条数", shown)
         if cmd == "cycle" and online:
-            print("候选事件", len(featured), "待补中文", len(featured - {
-                r["编号"] for r in db.rows("情报库") if r.get("阅读中")
-            }))
+            from collections import Counter
+            from . import news_policy
+            catalog = {s["id"]: s for s in ingest.config()}
+            current = [r for r in db.rows("情报库") if r.get("阅读中") and r.get("采集方式") == "自动"]
+            print("今日自动读报", len(current), dict(Counter(
+                news_policy.decide(r, catalog.get(r.get("信源编号")))["scope"] for r in current)))
+            pending = translation.pending_count(db)
+            print("今日候选事件", len(featured), "七天待补中文事件", pending)
             new = [r for r in db.rows("情报库") if r["编号"] not in prior and r.get("采集方式") == "自动"]
             summaries = [str(r.get("中文摘要") or "") for r in new]
             ready = sum(all(tag in text for tag in ("【背景】", "【过程】", "【结果】")) for text in summaries)
@@ -450,6 +465,13 @@ def execute(a):
     db.save()
     if cmd == "cycle" and online and os.getenv("GITHUB_ACTIONS") == "true":
         from . import board_sync
+        if manual_cycle and db.remote:
+            audit = Store(remote=layout.Remote(api))
+            registered = {r["编号"] for r in audit.rows("信源库") if r.get("启用") is True}
+            visible = [r for r in audit.rows("情报库") if r.get("采集方式") == "自动" and r.get("阅读中")]
+            print("飞书回读 90 已启用", len(registered), "01 自动读报", len(visible),
+                  "合格中文", sum(reading.comparison_ready(r) for r in visible))
+            print("新增源回读", ",".join(s for s in added_sources if s in registered))
         try:
             if set(board_sync.TABLES.values()) <= api.tables().keys():
                 print("双榜", json.dumps(board_sync.sync(api), ensure_ascii=False))
