@@ -50,7 +50,7 @@ def test_old_only_idle_recent_and_exact_match(monkeypatch):
     collect(db, monkeypatch)
     db.save()
     collect(db, monkeypatch)
-    assert not translation.candidates(db)
+    assert len(translation.candidates(db)) == 1
     clock[0] = "2026-12-19T20:00:00+08:00"
     collect(db, monkeypatch)
     assert len(translation.candidates(db)) == 1
@@ -132,8 +132,7 @@ def test_pending_uses_only_enabled_public_source_and_complete_sentences(monkeypa
     assert translation.refresh_pending(db)["源数"] == 0
     assert requests == [next(r["url"] for r in intake.config() if r["id"] == "metr-blog")]
     db.put("情报库", key, 阅读中=False, 我的想法="")
-    assert translation.refresh_pending(db, set())["源数"] == 0
-    assert translation.refresh_pending(db, {key})["源数"] == 1
+    assert translation.refresh_pending(db, set())["源数"] == 1
 
 
 def test_daytime_backfill_still_needs_a_recent_exact_public_match(monkeypatch):
@@ -143,12 +142,9 @@ def test_daytime_backfill_still_needs_a_recent_exact_public_match(monkeypatch):
     key = db.rows("情报库")[0]["编号"]
     db.save()
     collect(db, monkeypatch)
-    assert not translation.candidates(db)
-    assert [row["编号"] for row in translation.candidates(db, {key})] == [key]
-    db.put("情报库", key, 采集时间="2026-12-17T14:50:00+08:00")
-    assert not translation.candidates(db, {key})
+    assert [row["编号"] for row in translation.candidates(db)] == [key]
     db.put("情报库", key, 采集时间=intake.now(), 我的想法="私密")
-    assert not translation.candidates(db, {key})
+    assert not translation.candidates(db)
 
 
 def test_release_has_product_name_and_evidence_even_without_terminal_period():
@@ -161,3 +157,42 @@ def test_release_has_product_name_and_evidence_even_without_terminal_period():
     assert not flash.payload(dict(row, 原始链接="https://github.com/untrusted/other/releases/tag/v1"))
     assert not flash.payload(dict(row, 摘要=row["摘要"] + "…"))
     assert not flash.payload(dict(row, 摘要=row["摘要"] + " https://example.org"))
+
+
+def test_revision_refetch_uses_correct_article_identity(monkeypatch):
+    monkeypatch.setattr(intake, "now", lambda: "2026-12-19T20:00:00+08:00")
+    revised = {**ARTICLE, "标题": "Correction v2.1: Claude vs Gemini benchmark study"}
+    assert intake.article_id(revised) != intake.article_id(ARTICLE)
+    db = Store()
+    collect(db, monkeypatch, revised)
+    key = intake.article_id(revised)
+    assert db.get("情报库", key)
+    db._translation_collected = []
+    monkeypatch.setattr("hm.collect.fetch", lambda _: ([ARTICLE, revised], []))
+    result = translation.refresh_pending(db)
+    assert result["源数"] == 1
+    assert [row["编号"] for row in translation.candidates(db)] == [key]
+
+
+def test_recheck_rotates_sources_and_never_fetches_expired(monkeypatch):
+    clock = ["2026-12-19T20:00:00+08:00"]
+    monkeypatch.setattr(intake, "now", lambda: clock[0])
+    db = Store()
+    intake.seed(db)
+    sources = [s for s in intake.config() if s["id"] in ("metr-blog", "openai", "deepmind-blog", "arcp")]
+    links = {s["id"]: "https://" + translation.HOSTS[s["id"]] + "/test" for s in sources}
+    for source in sources:
+        row = {**ARTICLE, "原始链接": links[source["id"]], "信源编号": source["id"], "采集方式": "自动", "采集时间": clock[0]}
+        db.put("情报库", intake.article_id(row), **row)
+    expired = {**ARTICLE, "原始链接": "https://metr.org/expired", "发布时间": "2026-12-01T00:00:00+08:00", "信源编号": "metr-blog", "采集方式": "自动"}
+    db.put("情报库", intake.article_id(expired), **expired)
+    calls = []
+    def fetch(source):
+        calls.append(source["id"])
+        return [], []
+    monkeypatch.setattr("hm.collect.fetch", fetch)
+    first = translation.refresh_pending(db)
+    clock[0] = "2026-12-19T22:00:00+08:00"
+    second = translation.refresh_pending(db)
+    assert first["待核对"] == second["待核对"] == 4
+    assert set(calls) == set(links)

@@ -30,7 +30,7 @@ def run(api, apply=False, *, probe=False):
         intake.seed_sources(db, additions_only=True)
         added = len(db.changes.get("信源库", {}))
         intake.label_missing(db, limit=200)
-        reading.refresh(db)
+        reading.refresh(db, comparisons_only=True)
         db.save()
     # 所有计数均来自重新读取的表，不在日志中输出记录、私人字段和视图标识。
     db = Store(remote=layout.Remote(api))
@@ -217,7 +217,10 @@ def source_rollout(api):
                 raise ValueError("新增源不支持榜单回灌")
             directory = None
             if source["kind"] == "curated":
-                articles, directory = intake.directory_delta(articles, {}, stamp)
+                from . import curated
+                directory_rows = articles
+                articles, directory = intake.directory_delta(articles, {}, stamp, 168)
+                articles = curated.enrich_new(source, articles, directory_rows, db, [len(articles)])
             accepted = []
             for article in articles:
                 try:
@@ -226,8 +229,13 @@ def source_rollout(api):
                     link = intake.canonical(article["原始链接"])
                 except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
                     continue
-                if now - timedelta(days=7) <= dt <= now and intake.comparable(article) and not db.get("情报库", uid("I", link)):
+                if (now - timedelta(days=7) <= dt <= now
+                        and not db.get("情报库", intake.article_id(article))):
                     accepted.append(article)
+            from . import news_policy
+            from .collect import enrich_reports
+            enrich_reports(source, accepted)
+            accepted = [r for r in accepted if news_policy.decide(r, source)["decision"] != "drop"]
             if len({r["编号"] for r in db.rows("情报库")} - before) + len(accepted) > 500:
                 raise OverflowError("单次入库超限")
             count, _ = intake.batch(db, source, accepted, [], stamp)

@@ -76,6 +76,11 @@ def meaningful_comparison(summary):
     return any(not missing(part) for part in parts.groups())
 
 
+def meaningful_news(summary):
+    """产品比较和评测事件共用的三段格式校验。"""
+    return meaningful_comparison(summary)
+
+
 def ready(title, summary):
     """公开卡片需有独立的中文标题和内容，未完成的条目保留在情报库。"""
     title, summary = (str(x or "").strip() for x in (title, summary))

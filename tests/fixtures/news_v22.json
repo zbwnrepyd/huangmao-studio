@@ -1,0 +1,1019 @@
+{
+  "policy_version": "news-v22.1",
+  "repo": "zbwnrepyd/huangmao-studio",
+  "baseline_main": "cfe399572d2d3c3da4605eb137eb0dfddc5c5ef0",
+  "readme": [
+    "仅供离线准入测试。禁止将记录写入飞书、抓取链接或调用付费模型。",
+    "H 为仓库已公开人工校订语料，原题和摘要在此以中文复述作为输入，不能用于估算英文原文召回率。S 全为虚构的测试句，来源编号仅模拟配置，不表示所列机构作出过对应表述。",
+    "baseline_a 为现有 comparison.comparable 对 input.raw 的实测布尔值。expected 是新设计人工期望，不是新系统已通过的测试结果。",
+    "测试先核对旧 A 行为，再按 decide(**case[\"input\"]) 比较 expected 明列的键。未列的 basis 单独抽查。对非 drop 样例同时断言证据序号非空、范围合法。",
+    "此文件仅测公开文本语义。外发权限、真实地址、重复、预算、显示和部署另按 T01 至 T11 测试。不得为通过合成案例放宽域名和路径白名单。"
+  ],
+  "labels": {
+    "B01": "新榜与更新",
+    "B02": "新榜与更新",
+    "B03": "模型跑分",
+    "B04": "模型跑分",
+    "B05": "评测争议",
+    "B06": "评测争议",
+    "B07": "复测纠错",
+    "B08": "评测研究",
+    "B09": "评测研究",
+    "B10": "评测研究"
+  },
+  "cases": [
+    {
+      "id": "H01",
+      "origin": "registry_zh",
+      "input": {
+        "raw": {
+          "标题": "DeepRSI 给智能体 48 小时改进机器学习代码",
+          "摘要": "Artificial Analysis 与 Hillclimb 合作发布 DeepRSI v1.1。智能体在 13 个真实研究任务中改进现有代码，最终用未向智能体公开的测试评分。发布时 Claude Opus 5.6 在 13 题中有 7 题得分最高。该结果只反映这组保留任务和测试条件，文中成本也不包括 GPU 时间。",
+          "原始链接": "https://artificialanalysis.ai/articles/deeprsi-v1-1",
+          "信源编号": "aa-articles"
+        },
+        "source": {
+          "id": "aa-articles",
+          "kind": "curated",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B01",
+        "label": "新榜与更新",
+        "tier": "P1"
+      },
+      "rationale": "首次介绍限时任务与保留测试。未说明旧版口径变动。"
+    },
+    {
+      "id": "H02",
+      "origin": "registry_zh",
+      "input": {
+        "raw": {
+          "标题": "130 项设计工单测试 AI 能否完成专业制图",
+          "摘要": "论文作者提出 CADFlow，用 130 项任务测试智能体在专业设计软件中的完整工作流程。作者报告，在测试的 12 个模型中，最强方案得分为 71.93 分（满分 100 分）。多数方案低于 50 分。",
+          "原始链接": "https://arxiv.org/abs/2612.41332",
+          "信源编号": "papers"
+        },
+        "source": {
+          "id": "papers",
+          "kind": "papers",
+          "role": "论文索引",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B01",
+        "label": "新榜与更新",
+        "tier": "P1"
+      },
+      "rationale": "新评测定义设计工单任务，主贡献为评测。"
+    },
+    {
+      "id": "H03",
+      "origin": "registry_zh",
+      "input": {
+        "raw": {
+          "标题": "视频生成评测发现，镜头走错路线也可能拿高分",
+          "摘要": "论文作者提出 RetakeBench，测试视频模型改变观察角度时能否遵循镜头轨迹、保留运动物体。作者报告，在 83 个案例和 7 个模型的测试中，一些常用指标会给轨迹错误或物体变形的视频较高评价。",
+          "原始链接": "https://arxiv.org/abs/2612.41441",
+          "信源编号": "papers"
+        },
+        "source": {
+          "id": "papers",
+          "kind": "papers",
+          "role": "论文索引",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B06",
+        "label": "评测争议",
+        "tier": "P0"
+      },
+      "rationale": "具体反例优先于新评测发布。"
+    },
+    {
+      "id": "H04",
+      "origin": "registry_zh",
+      "input": {
+        "raw": {
+          "标题": "Mistral 5 跑分上涨，开发者关注 Vibe 工具改了什么",
+          "摘要": "Hacker News 上的讨论把分数提升与 Vibe 的工具更新联系起来。发帖者引用的是 Mistral 自己的消息，具体版本仍有争议。要判断模型本身是否进步，还需要固定工具版本和测试条件再比较。",
+          "原始链接": "https://news.ycombinator.com/item?id=51050546",
+          "信源编号": "hn"
+        },
+        "source": {
+          "id": "hn",
+          "kind": "hn",
+          "role": "社区讨论",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "archive",
+        "scope": "benchmark",
+        "code": "B09",
+        "label": "评测研究",
+        "tier": ""
+      },
+      "rationale": "版本与因果待查，保留可追溯讨论，暂不翻译。"
+    },
+    {
+      "id": "H05",
+      "origin": "registry_zh",
+      "input": {
+        "raw": {
+          "标题": "亚马逊 Ergo 一项编程测试超过 Opus，另一项排倒数第二",
+          "摘要": "亚马逊公布的 DeepSWE 测试中，Ergo 1.0 得分 74.2%，Claude Opus 5.5 得分 71.3%。Surge AI 的 sudo L7 编程行为测试中，Ergo 在 27 个模型里排第 26。两项测试任务不同，不能据此判断整体编程能力。",
+          "原始链接": "https://news.ycombinator.com/item?id=51063915",
+          "信源编号": "hn"
+        },
+        "source": {
+          "id": "hn",
+          "kind": "hn",
+          "role": "社区讨论",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": true,
+      "expected": {
+        "decision": "ready",
+        "scope": "both",
+        "code": "B03",
+        "label": "模型跑分",
+        "tier": "P1"
+      },
+      "rationale": "对比不同模型兼有单项排名。未宣称刷新纪录。"
+    },
+    {
+      "id": "S01",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "同一套文档处理，产品甲比产品乙更便宜",
+          "摘要": "同样处理一批发票，产品甲按页计费，产品乙按次计费。",
+          "原始链接": "https://case.invalid/S01",
+          "信源编号": "simon-evals"
+        },
+        "source": {
+          "id": "simon-evals",
+          "kind": "rss",
+          "role": "独立分析",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": true,
+      "expected": {
+        "decision": "ready",
+        "scope": "compare",
+        "code": "",
+        "label": "",
+        "tier": "P1"
+      },
+      "rationale": "有产品与费用比较，无具体评测事件。"
+    },
+    {
+      "id": "S02",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "We introduce InvoiceTraceBench",
+          "摘要": "Our new benchmark tests AI agents on invoice matching. A task passes only when every line total matches the receipt.",
+          "原始链接": "https://case.invalid/S02",
+          "信源编号": "aa-articles"
+        },
+        "source": {
+          "id": "aa-articles",
+          "kind": "curated",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B01",
+        "label": "新榜与更新",
+        "tier": "P1",
+        "basis": "主办方公告"
+      },
+      "rationale": "榜名首次出现，无分数也可收。"
+    },
+    {
+      "id": "S03",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "主办方更新 OrderBench 计分规则",
+          "摘要": "新版将原来的单次成功改为连续三次成功，旧版排名不能和新版直接比较。",
+          "原始链接": "https://case.invalid/S03",
+          "信源编号": "vals-benchmarks"
+        },
+        "source": {
+          "id": "vals-benchmarks",
+          "kind": "curated",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B02",
+        "label": "新榜与更新",
+        "tier": "P1",
+        "basis": "主办方公告"
+      },
+      "rationale": "明确旧规则和影响。"
+    },
+    {
+      "id": "S04",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "GPT-5 scores 80% on SWE-bench",
+          "摘要": "We ran our GPT-5 model on SWE-bench and report a solve rate of 80%.",
+          "原始链接": "https://case.invalid/S04",
+          "信源编号": "openai"
+        },
+        "source": {
+          "id": "openai",
+          "kind": "rss",
+          "role": "厂商",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B03",
+        "label": "模型跑分",
+        "tier": "P2",
+        "basis": "厂商自报"
+      },
+      "rationale": "单模型成绩独立成文，A 应继续为假。"
+    },
+    {
+      "id": "S05",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "首次越过工具调用测试门槛",
+          "摘要": "本次记录中，模型甲在 ToolTraceBench 固定工具预算下首次完成全部任务，刷新该版本最高纪录。",
+          "原始链接": "https://case.invalid/S05",
+          "信源编号": "aa-articles"
+        },
+        "source": {
+          "id": "aa-articles",
+          "kind": "curated",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B04",
+        "label": "模型跑分",
+        "tier": "P1"
+      },
+      "rationale": "有具体门槛和任务。"
+    },
+    {
+      "id": "S06",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "研究者质疑 TicketBench 出现测试集污染",
+          "摘要": "研究者公开了训练样例与测试题的对应段落，指称部分任务可能泄漏。主办方尚未确认。",
+          "原始链接": "https://case.invalid/S06",
+          "信源编号": "metr-blog"
+        },
+        "source": {
+          "id": "metr-blog",
+          "kind": "rss",
+          "role": "研究机构",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B05",
+        "label": "评测争议",
+        "tier": "P0",
+        "basis": "质疑待核"
+      },
+      "rationale": "指控有可检查证据，不得写成定论。"
+    },
+    {
+      "id": "S07",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "When an AI judge rewards broken charts",
+          "摘要": "In ChartLoopBench, the scoring script accepted a chart with reversed axes. We provide a failing example and the score trace.",
+          "原始链接": "https://case.invalid/S07",
+          "信源编号": "papers"
+        },
+        "source": {
+          "id": "papers",
+          "kind": "papers",
+          "role": "论文索引",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B06",
+        "label": "评测争议",
+        "tier": "P0",
+        "basis": "作者报告"
+      },
+      "rationale": "出现可检查的判分缺陷。"
+    },
+    {
+      "id": "S08",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "主办方撤回 LogicBench 的本轮排名",
+          "摘要": "主办方确认本轮混入重复题，撤回榜单。新成绩尚未发布。",
+          "原始链接": "https://case.invalid/S08",
+          "信源编号": "arcp"
+        },
+        "source": {
+          "id": "arcp",
+          "kind": "rss",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B07",
+        "label": "复测纠错",
+        "tier": "P0",
+        "basis": "主办方公告"
+      },
+      "rationale": "撤回先于重复题争议，无新分数也可读。"
+    },
+    {
+      "id": "S09",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "Testing whether an LLM judge prefers longer answers",
+          "摘要": "On ReviewBench we controlled answer accuracy and randomized length. The measured preference disappeared under length matching.",
+          "原始链接": "https://case.invalid/S09",
+          "信源编号": "papers"
+        },
+        "source": {
+          "id": "papers",
+          "kind": "papers",
+          "role": "论文索引",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B08",
+        "label": "评测研究",
+        "tier": "P2"
+      },
+      "rationale": "用具体对照验证方法边界。"
+    },
+    {
+      "id": "S10",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "Runner change affects agent success on ShellBench",
+          "摘要": "Holding the same AI agent and tools fixed, we raised the timeout from 30 to 90 seconds. The success rate rose from 41% to 54%.",
+          "原始链接": "https://case.invalid/S10",
+          "信源编号": "terminal-bench"
+        },
+        "source": {
+          "id": "terminal-bench",
+          "kind": "rss",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B09",
+        "label": "评测研究",
+        "tier": "P1"
+      },
+      "rationale": "环境影响分数，不代表模型本身进步。"
+    },
+    {
+      "id": "S11",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "DeskBench 的办公成绩能说明什么",
+          "摘要": "作者核对原题后指出，DeskBench 的票据任务仅含打印件，不能据此推断手写报销单的识别效果。",
+          "原始链接": "https://case.invalid/S11",
+          "信源编号": "simon-evals"
+        },
+        "source": {
+          "id": "simon-evals",
+          "kind": "rss",
+          "role": "独立分析",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B10",
+        "label": "评测研究",
+        "tier": "P2"
+      },
+      "rationale": "提出新的具体适用边界。"
+    },
+    {
+      "id": "S12",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "GPT-5 beats Gemini on TaskLoopBench",
+          "摘要": "We measured GPT-5 and Gemini on the same coding tasks in TaskLoopBench. GPT-5 scored 72% and Gemini scored 66%.",
+          "原始链接": "https://case.invalid/S12",
+          "信源编号": "openai"
+        },
+        "source": {
+          "id": "openai",
+          "kind": "rss",
+          "role": "厂商",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": true,
+      "expected": {
+        "decision": "ready",
+        "scope": "both",
+        "code": "B03",
+        "label": "模型跑分",
+        "tier": "P1",
+        "basis": "厂商自报"
+      },
+      "rationale": "同时命中但只形成一个事件。"
+    },
+    {
+      "id": "S13",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "有人说某家模型作弊",
+          "摘要": "大家都说排行榜不可信，具体是哪一项并不清楚。",
+          "原始链接": "https://case.invalid/S13",
+          "信源编号": "hn"
+        },
+        "source": {
+          "id": "hn",
+          "kind": "hn",
+          "role": "社区讨论",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "无具体事件且无依据，不入库。"
+    },
+    {
+      "id": "S14",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "一位开发者质疑 TicketBench 的入榜资格",
+          "摘要": "发帖人指向某次模型甲提交，未提供题目、记录或复现实验。",
+          "原始链接": "https://case.invalid/S14",
+          "信源编号": "hn"
+        },
+        "source": {
+          "id": "hn",
+          "kind": "hn",
+          "role": "社区讨论",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "archive",
+        "scope": "benchmark",
+        "code": "B05",
+        "label": "评测争议",
+        "tier": "",
+        "basis": "质疑待核"
+      },
+      "rationale": "指向具体提交但缺少证据，只留线索。"
+    },
+    {
+      "id": "S15",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "New attention architecture for AI models",
+          "摘要": "We introduce an attention layer. Our model scores 71% on TestBench as part of routine evaluation.",
+          "原始链接": "https://case.invalid/S15",
+          "信源编号": "papers"
+        },
+        "source": {
+          "id": "papers",
+          "kind": "papers",
+          "role": "论文索引",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "论文附带跑分，主贡献是模型结构。"
+    },
+    {
+      "id": "S16",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "chore: update README and fix benchmark links",
+          "摘要": "Documentation change only. No change to tasks or scoring.",
+          "原始链接": "https://case.invalid/S16",
+          "信源编号": "osworld"
+        },
+        "source": {
+          "id": "osworld",
+          "kind": "rss",
+          "role": "评测工具",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "指定仓库的无关更新。"
+    },
+    {
+      "id": "S17",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "OpenAI and Google announce a joint workshop",
+          "摘要": "Two vendors will host a workshop about future AI benchmarks.",
+          "原始链接": "https://case.invalid/S17",
+          "信源编号": "deepmind-blog"
+        },
+        "source": {
+          "id": "deepmind-blog",
+          "kind": "rss",
+          "role": "厂商",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "同现、合作和未来计划都不是比较或已发生的评测事件。"
+    },
+    {
+      "id": "S18",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "Vendor promises a new benchmark next year",
+          "摘要": "A future release may include a reasoning leaderboard. No tasks have been defined.",
+          "原始链接": "https://case.invalid/S18",
+          "信源编号": "hn"
+        },
+        "source": {
+          "id": "hn",
+          "kind": "hn",
+          "role": "社区讨论",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "空泛预告。"
+    },
+    {
+      "id": "S19",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "Mortgage benchmark rates were unchanged",
+          "摘要": "The monthly report covers commercial property yields.",
+          "原始链接": "https://case.invalid/S19",
+          "信源编号": "hn"
+        },
+        "source": {
+          "id": "hn",
+          "kind": "hn",
+          "role": "社区讨论",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "金融基准且与 AI 无关。"
+    },
+    {
+      "id": "S20",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "模型甲在图像榜排第 1 名",
+          "摘要": "榜单快照行，模型甲为 88 分。",
+          "原始链接": "https://case.invalid/S20",
+          "信源编号": "arena-image"
+        },
+        "source": {
+          "id": "arena-image",
+          "kind": "curated",
+          "role": "评测组织方",
+          "board_only": true
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "纯榜源隔离，不派生新闻。"
+    },
+    {
+      "id": "S21",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "研究团队首次发布医院分诊文本任务集",
+          "摘要": "本次 AI 评测要求模型提取原文中的分诊去向，只在去向和出处都正确时得分。",
+          "原始链接": "https://case.invalid/S21",
+          "信源编号": "papers"
+        },
+        "source": {
+          "id": "papers",
+          "kind": "papers",
+          "role": "论文索引",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B01",
+        "label": "新榜与更新",
+        "tier": "P1",
+        "basis": "作者报告"
+      },
+      "rationale": "无通用榜名、无英文关键词，但任务和测量规则清楚。"
+    },
+    {
+      "id": "S22",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "How we retested a result on AgentRouteBench",
+          "摘要": "We repeated the original AI agent test with the published settings. The reported pass rate was not reproduced.",
+          "原始链接": "https://case.invalid/S22",
+          "信源编号": "aa-articles"
+        },
+        "source": {
+          "id": "aa-articles",
+          "kind": "curated",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B07",
+        "label": "复测纠错",
+        "tier": "P0"
+      },
+      "rationale": "无法复现同样是结果。"
+    },
+    {
+      "id": "S23",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "我们的产品全面领先",
+          "摘要": "在多种 AI benchmark 上都有令人兴奋的表现。",
+          "原始链接": "https://case.invalid/S23",
+          "信源编号": "openai"
+        },
+        "source": {
+          "id": "openai",
+          "kind": "rss",
+          "role": "厂商",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "缺少可定位对象、结果和对照。"
+    },
+    {
+      "id": "S24",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "转述厂商在 SheetTaskBench 上的自测报告",
+          "摘要": "帖子转述厂商在 SheetTaskBench 的官方自测。该厂商报告本代模型通过率为 65%，没有进行独立复测。",
+          "原始链接": "https://case.invalid/S24",
+          "信源编号": "hn"
+        },
+        "source": {
+          "id": "hn",
+          "kind": "hn",
+          "role": "社区讨论",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B03",
+        "label": "模型跑分",
+        "tier": "P2",
+        "basis": "转述"
+      },
+      "rationale": "单篇来源按转述处理，后续去重时原报告优先。"
+    },
+    {
+      "id": "S25",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "同一模型的两种拼写",
+          "摘要": "GPT-5 vs GPT-5，本文没有直接比较其他产品。",
+          "原始链接": "https://case.invalid/S25",
+          "信源编号": "openai"
+        },
+        "source": {
+          "id": "openai",
+          "kind": "rss",
+          "role": "厂商",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "同一个对象不构成 A。"
+    },
+    {
+      "id": "S26",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "回应对 LogicBench 测试集泄漏的质疑",
+          "摘要": "主办方公开核对过程，表示先前质疑所引的文件不在正式题集中，维持原结果。",
+          "原始链接": "https://case.invalid/S26",
+          "信源编号": "arcp"
+        },
+        "source": {
+          "id": "arcp",
+          "kind": "rss",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B07",
+        "label": "复测纠错",
+        "tier": "P0",
+        "basis": "主办方公告"
+      },
+      "rationale": "正式回应独立保留，不替主办方断言质疑已证伪。"
+    },
+    {
+      "id": "S27",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "公开测试 TicketBench 的包裹识别任务",
+          "摘要": "独立于被测厂商的研究团队自行对模型甲做了包裹条码识别实测，公开采样流程和逐例结果，在 TicketBench 上识别准确率为 83%。",
+          "原始链接": "https://case.invalid/S27",
+          "信源编号": "metr-blog"
+        },
+        "source": {
+          "id": "metr-blog",
+          "kind": "rss",
+          "role": "研究机构",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B03",
+        "label": "模型跑分",
+        "tier": "P1",
+        "basis": "独立实测"
+      },
+      "rationale": "披露独立性与测试方法，且能定位真实任务。"
+    },
+    {
+      "id": "S28",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "Benchmark limitations remain an open question",
+          "摘要": "We review recent papers about AI measurement. Future work should develop stronger tests.",
+          "原始链接": "https://case.invalid/S28",
+          "信源编号": "papers"
+        },
+        "source": {
+          "id": "papers",
+          "kind": "papers",
+          "role": "论文索引",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "无具体方法、增量或事件。"
+    },
+    {
+      "id": "S29",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "DeskBench 发布新榜单界面",
+          "摘要": "只更新网站字体和配色，原有任务与计分规则不变。",
+          "原始链接": "https://case.invalid/S29",
+          "信源编号": "vals-benchmarks"
+        },
+        "source": {
+          "id": "vals-benchmarks",
+          "kind": "curated",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "drop",
+        "scope": "none",
+        "code": "",
+        "label": "",
+        "tier": ""
+      },
+      "rationale": "榜单界面调整。"
+    },
+    {
+      "id": "S30",
+      "origin": "synthetic",
+      "input": {
+        "raw": {
+          "标题": "Fix scoring in AgentDeskBench and withdraw previous scores",
+          "摘要": "The organizer identified a scoring bug for AI agent tasks, regraded all submissions and withdrew the earlier scores.",
+          "原始链接": "https://case.invalid/S30",
+          "信源编号": "livebench"
+        },
+        "source": {
+          "id": "livebench",
+          "kind": "rss",
+          "role": "评测组织方",
+          "board_only": false
+        },
+        "mode": "all"
+      },
+      "baseline_a": false,
+      "expected": {
+        "decision": "ready",
+        "scope": "benchmark",
+        "code": "B07",
+        "label": "复测纠错",
+        "tier": "P0",
+        "basis": "主办方公告"
+      },
+      "rationale": "指定仓库中改变结论的正式纠错。"
+    }
+  ]
+}

@@ -3,11 +3,14 @@
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-from . import digest, editor, intake, intel
+from . import digest, editor, intake, intel, news_policy
 from .store import uid
 
 # 明确列出输出站点；索引源和 GitHub 发布页还须限制路径。
 HOSTS = {
+    "aimo": "aimoprize.com", "superclue": "superclueai.com",
+    "arena-blog": "arena.ai", "arxiv-evals": "arxiv.org", "vals-research": "vals.ai",
+    "matraix-research": "matraix.ai", "anthropic": "anthropic.com", "aider-blog": "aider.chat",
     "aa-articles": "artificialanalysis.ai", "andon-publications": "andonlabs.com",
     "vals-benchmarks": "vals.ai", "epoch-reviews": "epoch.ai", "scale-leaderboards": "labs.scale.com",
     "latent-main": "latent.space", "latent-blog": "latent.space",
@@ -24,6 +27,9 @@ HOSTS = {
     "opencompass": "github.com", "lm-eval": "github.com",
 }
 PATHS = {
+    "aimo": "/updates/", "superclue": "/reports/",
+    "arena-blog": "/blog/", "arxiv-evals": "/abs/", "matraix-research": "/research/",
+    "anthropic": "/research/", "aider-blog": "/20",
     "aa-articles": "/articles/", "epoch-reviews": "/benchmarks/",
     "vals-benchmarks": "/benchmarks/", "scale-leaderboards": "/leaderboard/",
     "osworld": "/xlang-ai/OSWorld/releases/",
@@ -35,6 +41,11 @@ PATHS = {
 }
 # 精确限定新配置的仓库和模型作者，避免索引或重定向放行任意外链。
 _REPOS = {
+    "livecodebench-code": ("LiveCodeBench/LiveCodeBench", "commit"),
+    "matharena-code": ("eth-sri/matharena", "commit"),
+    "terminal-bench-code": ("harbor-framework/terminal-bench", "commit"),
+    "osworld-code": ("xlang-ai/OSWorld", "commit"),
+    "osworld-v2-code": ("xlang-ai/OSWorld-V2", "commit"),
     "claude-code": ("anthropics/claude-code", "releases"),
     "codex-cli": ("openai/codex", "releases"),
     "gemini-cli": ("google-gemini/gemini-cli", "releases"),
@@ -114,7 +125,8 @@ def _trusted(row, catalog=None):
     try:
         u = urlsplit(row.get("原始链接", ""))
         return bool(domains and u.scheme == "https" and not u.username and not u.password
-                    and u.hostname in domains
+                    and u.hostname in domains and u.port in (None, 443)
+                    and (sid != "vals-research" or u.path.startswith(("/research/", "/news/", "/policy/")))
                     and (sid not in PATHS or u.path.startswith(PATHS[sid])))
     except (TypeError, ValueError):
         return False
@@ -122,7 +134,8 @@ def _trusted(row, catalog=None):
 
 def matches(current, row, catalog=None):
     """重新检查当前账本状态；只用新抓的 row 构造外发数据。"""
-    if not current or not intake.comparable(row) or any(current.get(k) != row.get(k) for k in FIELDS):
+    if (not current or news_policy.decide(row)["decision"] != "ready"
+            or any(current.get(k) != row.get(k) for k in FIELDS)):
         return False
     if (current.get("采集方式") != "自动" or any(current.get(k) for k in BLOCKED)
             or any(current.get(k) for k in TRANSLATED if k != "摘要状态")
@@ -138,8 +151,8 @@ def capture(db, source, articles, before, *, only_old=False):
     for article in articles:
         try:
             link = intake.canonical(article["原始链接"])
-            key = uid("I", link)
-            if not intake.comparable(article) or any(article.get(k) for k in BLOCKED):
+            key = intake.article_id(article)
+            if news_policy.decide(article, source)["decision"] != "ready" or any(article.get(k) for k in BLOCKED):
                 continue
             row = {k: article.get(k, "") for k in ("标题", "摘要", "原始链接", "发布时间")}
             if not all(isinstance(row[k], str) for k in row):
@@ -152,17 +165,35 @@ def capture(db, source, articles, before, *, only_old=False):
             continue
 
 
-def refresh_pending(db, featured=None):
-    """只从固定源重取本轮未检查过的读报材料，最多三个源，不读取用户给的地址。"""
-    from .collect import fetch
+def pending_count(db):
+    """七天内仍缺合格中文的公开事件数量，含本轮未轮到重取的来源。"""
     from . import reading
-    seen = {r["信源编号"] for r in getattr(db, "_translation_collected", ())}
+    now = _time(intake.now())
+    eligible = []
+    for r in db.rows("情报库"):
+        stamp = _time(r.get("发布时间") or r.get("采集时间"))
+        if (r.get("采集方式") == "自动" and stamp and now
+                and timedelta(0) <= now - stamp <= timedelta(days=7)
+                and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"
+                and reading._public(r) and reading.comparison_ready(r, preview=True)):
+            eligible.append(r)
+    return sum(not any(reading.comparison_ready(r) for r in group)
+               for group in intel.clusters(eligible))
+
+
+def refresh_pending(db, featured=None):
+    """从固定信源重取七天内未译材料，不读取用户给的地址。"""
+    from .collect import fetch, enrich_reports
+    from . import reading
+    seen = {r["编号"] for r in getattr(db, "_translation_collected", ())}
     catalog = {s["id"]: s for s in intake.config()}
     pending = {}
     for r in db.rows("情报库"):
         sid = r.get("信源编号")
-        pending_card = r.get("阅读中") if featured is None else r["编号"] in featured
-        if (sid in seen or sid not in catalog or intake.board_only(catalog[sid]) or not pending_card
+        stamp = _time(r.get("发布时间") or r.get("采集时间"))
+        now = _time(intake.now())
+        if (r["编号"] in seen or sid not in catalog or intake.board_only(catalog[sid])
+                or not stamp or not now or not timedelta(0) <= now - stamp <= timedelta(days=7)
                 or reading._reading_note(r)
                 or not matches(r, r, catalog) or len((r.get("摘要") or "").strip()) < 32
                 or (db.get("信源库", sid) or {}).get("启用") is not True):
@@ -173,7 +204,6 @@ def refresh_pending(db, featured=None):
     from . import curated
     budget = getattr(db, "_detail_budget", [12])
     failed = 0
-    # 同一批未能取到正文时轮换来源，避免每轮都卡在前三个订阅。
     ordered = sorted(pending, key=lambda sid: (-len(pending[sid]), sid))
     now = _time(intake.now())
     if ordered and now:
@@ -182,7 +212,9 @@ def refresh_pending(db, featured=None):
     for sid in ordered[:3]:
         try:
             news, _ = fetch(catalog[sid])
+            news = [r for r in news if intake.article_id(r) in pending[sid]]
             curated.enrich_new(catalog[sid], [], news, db, budget, recheck_only=True)
+            enrich_reports(catalog[sid], news)
             # 抓到的其他记录不能误认为本轮新增。
             capture(db, catalog[sid], news, pending[sid], only_old=True)
         except Exception:
@@ -191,36 +223,41 @@ def refresh_pending(db, featured=None):
 
 
 def candidates(db, featured=()):
-    """优先新增和当日读报。空闲时兼顾七天内的旧行，均须与重新采集的原文一致。"""
+    """当日优先，同日按评测价值排序；积压重取后在七天内补译。"""
     from . import reading
     now = _time(intake.now())
     if not now:
         return []
     result = []
-    off_hours = idle(now.isoformat())
-    window = timedelta(days=7) if off_hours else timedelta(hours=24)
+    window = timedelta(days=7)
     catalog = {s["id"]: s for s in intake.config()}
     for row in getattr(db, "_translation_collected", ()):
         current = db.get("情报库", row["编号"])
-        if not matches(current, row, catalog):
+        if not matches(current, row, catalog) or reading._reading_note(current):
             continue
-        if digest.ready(*reading.content(current)) and reading._public(current):
+        title, summary = reading.content(current)
+        if (digest.ready(title, summary) and digest.meaningful_news(summary)
+                and reading._public(current)):
             continue
-        if row["_old"]:
-            stamp = _time(current.get("采集时间") or current.get("发布时间"))
-            if (not stamp or not timedelta(0) <= now - stamp <= window
-                    or (not off_hours and row["编号"] not in featured)):
-                continue
+        stamp = _time(row.get("发布时间") or current.get("采集时间"))
+        if not stamp or not timedelta(0) <= now - stamp <= window:
+            continue
         # 原始载荷中有链接或隐私标记时，交由 payload 的同等保护规则排除。
         if editor.PRIVATE.search(row["标题"] + " " + row["摘要"]):
             continue
         result.append(row)
-    result.sort(key=lambda r: (not r["_old"], r["编号"] in featured,
-                               _time(r.get("发布时间")) or datetime.min.replace(tzinfo=intake.CN)), reverse=True)
+    def order(row):
+        current = db.get("情报库", row["编号"]) or {}
+        stamp = (_time(row.get("发布时间")) or _time(current.get("采集时间"))
+                 or datetime.min.replace(tzinfo=intake.CN))
+        tier = news_policy.decide(row).get("tier")
+        return (stamp.date() == now.date(), {"P0": 3, "P1": 2, "P2": 1}.get(tier, 0), stamp)
+
+    result.sort(key=order, reverse=True)
     # 先按完整账本聚类，再选最近采集的代表；避免旧版本随后重复翻译。
     public = [r for r in db.rows("情报库") if r.get("标题") and reading._public(r)
               and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"]
-    representatives = {max(group, key=lambda r: (reading._collected(r) or datetime.min.replace(tzinfo=intake.CN), r["编号"]))["编号"]
+    representatives = {intel.representative(group)["编号"]
                        for group in intel.clusters(public)}
     return [r for r in result if r["编号"] in representatives]
 

@@ -14,12 +14,13 @@ from pathlib import Path
 from .digest import ready
 from .mobile import write_snapshot
 from .reading import _time
-from .public_feed import public_feed
+from .public_feed import public_feed, valid_metadata
 from .public_ranks import rank_html
 
 PAGE = Path(__file__).with_name("public_feed.html")
 EVENT = {"title", "category", "collected", "sources"}
 SOURCE = {"title", "summary", "source", "published", "collected", "url"}
+SOURCE_NEWS = SOURCE | {"scope", "label", "basis"}
 
 
 def validate(feed):
@@ -33,9 +34,11 @@ def validate(feed):
                 or not isinstance(event["sources"], list) or not event["sources"]):
             raise ValueError("invalid event")
         for source in event["sources"]:
-            if (not isinstance(source, dict) or set(source) != SOURCE
+            if (not isinstance(source, dict) or set(source) not in (SOURCE, SOURCE_NEWS)
                     or any(not isinstance(item, str) for item in source.values())):
                 raise ValueError("invalid source")
+            if set(source) == SOURCE_NEWS and not valid_metadata(source):
+                raise ValueError("invalid source classification")
     return feed
 
 
@@ -83,11 +86,14 @@ def _page(index, query):
         raise ValueError("invalid encoding")
     unquote_to_bytes(query).decode("utf-8", errors="strict")
     args = parse_qs(query, keep_blank_values=True, max_num_fields=5, strict_parsing=True, errors="strict")
-    if any(k not in {"q", "category", "before"} or len(v) != 1 for k, v in args.items()):
+    if any(k not in {"q", "category", "before", "scope"} or len(v) != 1 for k, v in args.items()):
         raise ValueError("invalid query")
     search = args.get("q", [""])[0].strip().casefold()
     category = args.get("category", [""])[0]
     token = args.get("before", [""])[0]
+    scope = args.get("scope", ["all"])[0]
+    if scope not in ("all", "compare", "benchmark"):
+        raise ValueError("invalid scope")
     if len(search) > 1000 or len(category) > 1000 or len(token) > 512:
         raise ValueError("invalid query")
     before = None
@@ -104,8 +110,17 @@ def _page(index, query):
             before = tuple(before)
         except (ValueError, TypeError, UnicodeError, binascii.Error, OverflowError) as exc:
             raise ValueError("invalid cursor") from exc
-    items = [(key, event) for key, text, event in rows
-             if (not category or category == event["category"]) and search in text]
+    def matches(source):
+        # 旧版快照只有比较新闻，保留原有读取方式。
+        value = source.get("scope", "compare")
+        return scope == "all" or value in (scope, "both")
+
+    items = []
+    for key, text, event in rows:
+        if ((category and category != event["category"]) or search not in text
+                or not any(matches(s) for s in event["sources"])):
+            continue
+        items.append((key, event))
     remaining = [(key, event) for key, event in items if before is None or key < before]
     page = remaining[:PAGE_SIZE]
     cursor = ""

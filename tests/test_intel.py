@@ -51,7 +51,7 @@ def test_distinct_versions_and_roles_remain_traceable():
     db.put("情报库", "b", 我的想法="作者私人笔记", 晚上聊=True)
     intake.annotate(db)
     assert reading.refresh(db) == 2
-    assert db.require("情报库", "d")["阅读中"]
+    assert db.require("情报库", "a")["阅读中"]
     parallel = db.require("情报库", "a")["同题来源"]
     assert "Simon" in parallel and "Hacker News" in parallel
     assert "5.3" not in parallel and "私人笔记" not in parallel

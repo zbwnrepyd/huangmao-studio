@@ -47,6 +47,12 @@ with tempfile.TemporaryDirectory() as tmp:
             page.go_back()
             assert page.locator('#sort').input_value() == 'added'
             page.goto(base + '/')
+            assert page.locator('[data-scope]').all_text_contents() == ['全部', '产品比较', 'Benchmark']
+            page.locator('[data-scope=benchmark]').click()
+            assert 'scope=benchmark' in page.url
+            assert page.locator('[data-scope=benchmark]').get_attribute('aria-pressed') == 'true'
+            page.go_back()
+            assert page.locator('[data-scope=all]').get_attribute('aria-pressed') == 'true'
             page.locator('#search').fill('first')
             page.wait_for_timeout(400)
             length = page.evaluate('history.length')

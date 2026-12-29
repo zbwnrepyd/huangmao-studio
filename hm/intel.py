@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 from urllib.parse import urlsplit
 from collections import defaultdict
 
-from . import events, screen
+from . import events, screen, digest
 
 KINDS = ("跑分数据", "评测研究", "厂商发布", "观点解读", "实测与争议", "商业信号")
 TRIAL = re.compile(
@@ -357,9 +357,45 @@ def _candidate_keys(row):
             yield ("benchmark", version, bench)
 
 
+def representative(group):
+    """同题先复用已整理的中文，再优先原始报告和完整证据。"""
+    def rank(row):
+        return (
+            digest.ready(row.get("中文标题"), row.get("中文摘要"))
+            and digest.meaningful_news(row.get("中文摘要", "")),
+            row.get("证据角色") in {"一手", "复测"},
+            not row.get("引用链接"),
+            bool(row.get("摘要")),
+            row.get("采集时间") or "",
+            row.get("编号") or "",
+        )
+
+    return max(group, key=rank)
+
+
+def _compatible(left, right):
+    """防止已有编号、引用或地址将后续事实和不同测试条件折叠。"""
+    a, b = events._role(left), events._role(right)
+    followups = {label for label, _ in events._FOLLOWUP}
+    if a in followups or b in followups:
+        if a != b or not events._same_event((left, a), (right, b)):
+            return False
+    if events.revision(left) != events.revision(right):
+        return False
+    for field in (*events._FACT_FIELDS, "评测", "跑分编号"):
+        x, y = (events._normal(str(row.get(field) or "")) for row in (left, right))
+        if x and y and x != y:
+            return False
+    av, bv = _versions(left), _versions(right)
+    if av and bv and av != bv:
+        return False
+    return not any(x and y and x != y for x, y in zip(
+        events._title_conditions(left), events._title_conditions(right)))
+
+
 def clusters(rows):
     """阅读层并排展示原记录；明确引用可关联，自动匹配须两两一致。"""
-    by_id = {r.get("事件编号") or r["编号"]: r for r in rows}
+    by_id = dict(enumerate(rows))
     by_url = defaultdict(set)
     for key, row in by_id.items():
         link = events._url(row.get("原始链接", ""))
@@ -381,6 +417,19 @@ def clusters(rows):
             members[b].update(members.pop(a))
 
     order = sorted(by_id, key=lambda k: (events._day(by_id[k]) or date.max, k))
+    def safe_merge(a, b):
+        a, b = root(a), root(b)
+        if a != b and all(_compatible(by_id[x], by_id[y])
+                          for x in members[a] for y in members[b]):
+            merge(a, b)
+
+    existing = defaultdict(list)
+    for key in order:
+        event = by_id[key].get("事件编号")
+        if event:
+            for other in existing[event]:
+                safe_merge(key, other)
+            existing[event].append(key)
     index = defaultdict(list)
     for key in order:
         row = by_id[key]
@@ -397,7 +446,7 @@ def clusters(rows):
         for other in sorted(candidates, key=lambda k: (events._day(by_id[k]) or date.max, k)):
             if root(key) == root(other):
                 continue
-            if all(_automatic_match(by_id[x], by_id[y],
+            if all(_compatible(by_id[x], by_id[y]) and _automatic_match(by_id[x], by_id[y],
                     launch=launches.get(x) == y or launches.get(y) == x)
                    for x in members[root(key)] for y in members[root(other)]):
                 merge(key, other)
@@ -412,17 +461,25 @@ def clusters(rows):
                 or origin(row) != "latent-main"):
             continue
         if link in articles:
-            merge(key, articles[link])
+            safe_merge(key, articles[link])
         else:
             articles[link] = key
-    # 引用是明确关系，可包含独立评价或跑分；上游推断的关联不等同引用。
+    # 即使首发暂未采到，指向同一原文的转述仍只算一件。
+    citations = defaultdict(list)
     for key in order:
         row = by_id[key]
-        urls = by_url.get(events._url(row.get("引用链接", "")), set()) - {key}
+        ref = events._url(row.get("引用链接", ""))
+        if not ref:
+            continue
+        urls = by_url.get(ref, set()) - {key}
         if len(urls) == 1:
-            merge(key, next(iter(urls)))
+            safe_merge(key, next(iter(urls)))
+        if events._role(row) in ("转载", "二手报道", "待核实"):
+            for peer in citations[ref]:
+                safe_merge(key, peer)
+            citations[ref].append(key)
 
     result = defaultdict(list)
-    for row in rows:
-        result[root(row.get("事件编号") or row["编号"])].append(row)
+    for key, row in by_id.items():
+        result[root(key)].append(row)
     return list(result.values())

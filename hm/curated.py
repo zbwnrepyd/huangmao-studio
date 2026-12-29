@@ -10,6 +10,9 @@ from .collect import _date_time
 
 
 _URLS = {
+    "arena-blog": ("arena.ai", r"/blog/[\w-]+/?"),
+    "matraix-research": ("matraix.ai", r"/research/[\w-]+\.html"),
+    "anthropic": ("www.anthropic.com", r"/research/[\w-]+/?"),
     "aa-articles": ("artificialanalysis.ai", r"/articles/[^/]+/?"),
     "vals-benchmarks": ("www.vals.ai", r"/benchmarks/[^/]+/?"),
     "epoch-reviews": ("epoch.ai", r"/benchmarks/[^/]+/review/?"),
@@ -25,7 +28,7 @@ def _date(value):
     date = _date_time(value)
     if date:
         return date
-    for fmt in ("%B %d, %Y", "%b %d, %Y", "%b %d, %y", "%B %d %Y", "%b %d %Y", "%b %d %y"):
+    for fmt in ("%B %d, %Y", "%b %d, %Y", "%b %d, %y", "%B %d %Y", "%b %d %Y", "%b %d %y", "%d %b %Y"):
         try:
             return _date_time(datetime.strptime(value, fmt).isoformat())
         except ValueError:
@@ -107,6 +110,31 @@ def _entry(source, title, link, date="", summary=""):
             "摘要": summary[:4000], "类型": "机构动态", "评测": source.get("benchmark", "")}
 
 
+def _dated_cards(source, payload):
+    """Arena、Anthropic 的日期和摘要在链接之外，按单张文章卡取，避免串文。"""
+    from .collect import _plain_text
+    host, pattern = _URLS[source["id"]]
+    cards = {}
+    for block in re.findall(r"<article\b[^>]*>.*?</article>", payload.decode("utf8", "replace"), re.I | re.S):
+        parser = _Links()
+        parser.feed(block)
+        text = _plain_text(block)
+        match = _DATE.search(text) or re.search(r"\b\d{1,2} [A-Z][a-z]{2} \d{4}\b", text)
+        if not match:
+            continue
+        for link in parser.links:
+            target = urlsplit(urljoin(source["url"], link["href"]))
+            title = _clean(" ".join(link["heading"] or link["text"]))
+            if (title and title.lower() != "read article" and target.scheme == "https"
+                    and target.netloc == host and re.fullmatch(pattern, target.path)):
+                url = "https://" + host + target.path.rstrip("/")
+                summary = " ".join(_plain_text(p) for p in re.findall(r"<p\b[^>]*>.*?</p>", block, re.I | re.S)
+                                   if len(_plain_text(p)) > 32)
+                cards[url] = _entry(source, title, url, _date(match[0]), summary)
+                break
+    return cards
+
+
 def research_entries(source, payload):
     """三类目录只登记官方可定位的页面。无时间戳的条目首次用于建立基线。"""
     parser = _Links()
@@ -142,6 +170,10 @@ def research_entries(source, payload):
 
 def parse(source, payload: bytes) -> list[dict]:
     source_id = source.get("id")
+    if source_id in {"arena-blog", "anthropic"}:
+        cards = _dated_cards(source, payload)
+        if cards:
+            return list(cards.values())
     if source_id in {"matharena", "aimo", "anthropic"}:
         rows = research_entries(source, payload)
         if not rows:
@@ -185,6 +217,11 @@ def parse(source, payload: bytes) -> list[dict]:
         text = _clean(" ".join(link["text"]))
         title = _clean(" ".join(link["heading"])) or _clean(" ".join(parser.labels.get(link["labelledby"], [])))
         date_match = _DATE.search(text)
+        if source_id == "matraix-research":
+            if not date_match or len(link["text"]) < 4:
+                continue
+            title = _clean(link["text"][2])
+            link["paragraph"] = [link["text"][3]]
         if not title:
             title = _clean(link["text"][0]) if link["text"] else ""
             if date_match and date_match.group() in title:
@@ -204,6 +241,9 @@ def parse(source, payload: bytes) -> list[dict]:
 
 # Only these repository-controlled public directories may trigger detail requests.
 _DETAIL_SOURCES = {
+    "arena-blog": "https://arena.ai/blog",
+    "matraix-research": "https://matraix.ai/research/",
+    "anthropic": "https://www.anthropic.com/research",
     "aa-articles": "https://artificialanalysis.ai/articles",
     "vals-benchmarks": "https://www.vals.ai/benchmarks",
     "andon-publications": "https://andonlabs.com/publications",
@@ -213,8 +253,8 @@ _DETAIL_SOURCES = {
 
 def _excerpt(text):
     """长页按原文顺序保留导语、量化结果和局限，避免导航、长表格挤掉正文。"""
-    from . import digest, comparison
-    from .collect import MAX_SUMMARY_CHARS, _bounded
+    from . import digest, comparison, screen
+    from .collect import MAX_SUMMARY_CHARS, EVALUATION_TERMS
 
     if len(text) <= MAX_SUMMARY_CHARS:
         return text
@@ -224,20 +264,29 @@ def _excerpt(text):
     evidence = re.compile(r"\d(?:\.\d+)?%|\d[\d,]* (?:tasks?|models?|trials?|participants?|cases?)\b|"
                           r"\b(?:limitations?|caveats?|failed|however|whereas|compared|baseline)\b|局限|样本|失败", re.I)
     selected = set()
-    for i in sorted(range(len(lines)), key=lambda i: (not comparison.comparable({"摘要":lines[i]}), i >= 3, not evidence.search(lines[i]))):
+    facts = {i for i, line in enumerate(lines) if screen.NAMED.search(line)
+             or EVALUATION_TERMS.search(line) or comparison.comparable({"摘要": line})}
+    def priority(i):
+        if i in facts and evidence.search(lines[i]):
+            return 0
+        if i in facts or (i < 2 or evidence.search(lines[i])) and (i - 1 in facts or i + 1 in facts):
+            return 1
+        if i < 3 or evidence.search(lines[i]):
+            return 2
+        return 3
+    for i in sorted(range(len(lines)), key=priority):
         if len(lines[i]) + 1 <= space:
             selected.add(i)
             space -= len(lines[i]) + 1
     if not selected:
-        return _bounded(text)
+        return text[:MAX_SUMMARY_CHARS - len(marker)].rstrip() + marker
     return "\n".join(lines[i] for i in sorted(selected)) + marker
 
 
 def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
     """只读仓库登记的同站详情。先抓新增，再处理排队、重试及读报缺摘要时的正文核对。"""
     from .collect import _article_text, _same_https_origin
-    from .intake import canonical
-    from .store import uid
+    from .intake import canonical, article_id
     from . import translation
 
     sid = source.get("id")
@@ -246,26 +295,22 @@ def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
     queue = {}
     for item in accepted:
         link = canonical(item["原始链接"])
-        if not db.get("情报库", uid("I", link)):
+        if not db.get("情报库", article_id(item)):
             queue.setdefault(link, (0, item))
     priorities = {"详情待采集": 1, "详情采集失败": 2, "详情已采集": 3}
     for item in directory:
         link = canonical(item["原始链接"])
-        old = db.get("情报库", uid("I", link))
+        old = db.get("情报库", article_id(item))
         if not old or old.get("采集方式") != "自动" or old.get("信源编号") != sid:
             continue
         priority = priorities.get(old.get("摘要状态"))
         if priority is None or any(old.get(k) for k in (*translation.BLOCKED, "中文摘要", "中文标题", "事实摘录")):
             continue
-        if priority == 3:
-            if not old.get("阅读中"):
-                continue
-        elif recheck_only:
+        if (priority == 3) != recheck_only:
             continue
         queue.setdefault(link, (priority, item))
     candidates = []
     host, pattern = _URLS[sid]
-    count = 0
     for link, (priority, item) in sorted(queue.items(), key=lambda pair: pair[1][0]):
         if priority != 3:
             candidates.append(item)
@@ -274,15 +319,15 @@ def enrich_new(source, accepted, directory, db, budget, *, recheck_only=False):
                 and re.fullmatch(pattern, target.path, re.I) and not target.query):
             item["摘要状态"] = "详情地址不可信"
             continue
-        if count >= 3 or budget[0] <= 0:
+        if budget[0] <= 0:
             if priority == 0:
                 item["摘要状态"] = "详情待采集"
             continue
-        count += 1
         budget[0] -= 1
         text = _article_text(link)
         if text:
-            item["摘要"] = _excerpt(text)
+            teaser = item.get("摘要", "")
+            item["摘要"] = _excerpt(text if not teaser or teaser in text else teaser + "\n" + text)
             item["摘要状态"] = "详情已采集"
         else:
             item["摘要状态"] = "详情重试失败" if priority == 2 else "详情采集失败"

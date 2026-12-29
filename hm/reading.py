@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from . import editor, intake, intel, digest, comparison
+from . import editor, intake, intel, digest, comparison, news_policy, events
 from .store import uid
 
 
@@ -62,7 +62,9 @@ def content(row):
             title = structured.get("中文标题") or str(row.get("标题") or "").strip()
         if not summary:
             raw = str(row.get("摘要") or "").strip()
-            if (not structured and row.get("采集方式") == "自动" and
+            if digest.chinese(title) and digest.meaningful_news(raw or "") and len(raw) <= 220:
+                summary = raw
+            elif (not structured and row.get("采集方式") == "自动" and
                     digest.ready(row.get("标题"), raw) and comparison.comparable(row)):
                 summary = comparison.native(title, raw)
             else:
@@ -113,7 +115,6 @@ def _card(row, names, catalog=None):
         role = "独立观点"
     if role and source.endswith(" " + role):
         source = source[:-(len(role) + 1)]
-    origin = " · ".join(dict.fromkeys(s for s in (source, role) if s))
     title, _ = content(row)
     summary = _summary(row)
     note = _reading_note(row)
@@ -127,8 +128,19 @@ def _card(row, names, catalog=None):
         summary = "社区反馈，未经核实。\n" + summary
     if source_config.get("video") and not note and not digest.ready(*content(row)):
         summary = "视频内容未译，请查看原视频。"
-    return "\n\n".join(filter(None, (_spacing(title), _spacing(summary),
-                                    "\n".join(filter(None, (_spacing(origin), _card_time(row)))))))
+    decision = news_policy.decide(row, source_config)
+    role = (decision.get("basis") or role) if decision.get("decision") == "ready" else role
+    origin = " · ".join(dict.fromkeys(s for s in (source, role) if s))
+    scope = decision.get("scope")
+    tags = ("【产品比较】" if scope in ("compare", "both") else "") + (
+        "【Benchmark】" if scope in ("benchmark", "both") else "")
+    heading = " · ".join(filter(None, (tags + decision.get("label", ""),
+                                        decision.get("basis", "") if tags else "")))
+    url = (_public(row) or {}).get("原始链接", "") if tags else ""
+    if tags and re.fullmatch(r"https://news\.ycombinator\.com/item\?id=\d+", row.get("原始链接") or ""):
+        url = row["原始链接"]
+    return "\n\n".join(filter(None, (_spacing(heading), _spacing(title), _spacing(summary),
+                                    "\n".join(filter(None, (_spacing(origin), _card_time(row), url))))))
 
 
 @lru_cache(maxsize=8)
@@ -144,7 +156,7 @@ def _reading_note(row):
     # 只处理未编译或明确标为机器摘录的内容，保留人工编译结果。
     status = row.get("摘要状态") or ""
     empty = not digest.chinese(row.get("中文标题")) and not digest.chinese(row.get("中文摘要"))
-    if row.get("采集方式") != "自动":
+    if row.get("采集方式") != "自动" or events.revision(row):
         return None
     path = Path(__file__).resolve().parents[1] / "registry" / "reading-notes.json"
     note = _reading_notes(path).get(row.get("原始链接"))
@@ -153,6 +165,8 @@ def _reading_note(row):
             or not digest.ready(note.get("标题"), note.get("正文"))
             or editor.PRIVATE.search(note["标题"] + " " + note["正文"])):
         return None
+    if status == "本地编译，待核实" and (row.get("中文标题"), row.get("中文摘要")) == (note["标题"], note["正文"]):
+        return note
     normalized = (re.sub(r"\s+", "", str(row.get(k) or "")).replace("、", "，")
                   for k in ("中文标题", "中文摘要"))
     fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
@@ -211,7 +225,8 @@ def _parallel(rows, names):
     parts = []
     for row in rows:
         source = names.get(row.get("信源编号"), "")
-        role = "厂商自述" if row.get("信源角色") == "厂商" else row.get("证据角色", "")
+        policy = news_policy.decide(row, next((s for s in intake.config() if s["id"] == row.get("信源编号")), {}))
+        role = (policy.get("basis") if policy.get("decision") == "ready" else "") or row.get("证据角色", "")
         title = row.get("中文标题") if digest.chinese(row.get("中文标题")) else row["标题"]
         excerpt = digest.display(row)
         link = _public(row)["原始链接"]
@@ -256,18 +271,21 @@ def _manual_placeholder(row):
                 and not row.get("原始链接") and (row.get("备注") or row.get("附件")))
 
 
-def comparison_ready(row, *, preview=False):
-    """两端共用同一条入选规则，先看原文，再检查中文比较摘要。"""
-    if not comparison.comparable(row):
+def comparison_ready(row, *, preview=False, catalog=None):
+    """两端共用新闻规则，先看原文，再检查中文内容。"""
+    source = (catalog if catalog is not None else news_policy._SOURCES).get(row.get("信源编号"), {})
+    if news_policy.decide(row, source).get("decision") != "ready":
         return False
     if preview:
         return True
     title, summary = content(row)
-    return digest.ready(title, summary) and digest.meaningful_comparison(summary)
+    if _reading_note(row):
+        return digest.ready(title, summary)
+    return digest.ready(title, summary) and digest.meaningful_news(summary)
 
 
 def refresh(db, *, preview=False, comparisons_only=False):
-    """展示最近滚动 24 小时采集的公开事件，每个事件使用最新来源。"""
+    """展示最近滚动 24 小时采集的公开事件，未译转载仅作为同题来源。"""
     rows = db.rows("情报库")
     now = datetime.now(timezone.utc)
     catalog = {s["id"]: s for s in intake.config()}
@@ -280,7 +298,7 @@ def refresh(db, *, preview=False, comparisons_only=False):
                 or row.get("筛选反馈") == "不相关"
                 or row.get("状态") in ("合并", "忽略")):
             continue
-        if comparisons_only and row.get("采集方式") == "自动" and not comparison_ready(row, preview=preview):
+        if comparisons_only and row.get("采集方式") == "自动" and not comparison_ready(row, preview=True, catalog=catalog):
             continue
         if _manual_placeholder(row):
             manual.append(row)
@@ -289,7 +307,11 @@ def refresh(db, *, preview=False, comparisons_only=False):
     groups = intel.clusters(public)
     for group in groups:
         group.sort(key=lambda r: (_collected(r), r["编号"]), reverse=True)
-    selected = {group[0]["编号"] for group in groups}
+    def visible(row):
+        return (preview or not comparisons_only or row.get("采集方式") != "自动"
+                or comparison_ready(row, catalog=catalog))
+    selected = {intel.representative(ready)["编号"] for group in groups
+                if (ready := [r for r in group if visible(r)])}
     if preview:
         return selected
     selected.update(row["编号"] for row in manual)
@@ -299,6 +321,8 @@ def refresh(db, *, preview=False, comparisons_only=False):
     for group in groups:
         for row in group:
             key = row["编号"]
+            if not visible(row):
+                continue
             values = {}
             values.update(_reusable_fields(row))
             display_row = {**row, **values}
@@ -333,7 +357,7 @@ def refresh(db, *, preview=False, comparisons_only=False):
             values["阅读中"] = key in selected
             values["笔记待聊"] = note_updated(row)
             db.put("情报库", key, **values)
-    current = {r["编号"] for r in public + manual}
+    current = {r["编号"] for r in public + manual if visible(r)}
     for row in rows:
         values = {}
         if row["编号"] not in current and row.get("阅读中"):

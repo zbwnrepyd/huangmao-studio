@@ -149,3 +149,32 @@ def test_live_public_reader_requires_original_comparison_and_finished_digest():
         result = public_feed(mobile.export([original], NOW, comparisons_only=True), NOW)
         assert bool(result["events"]) is keep
         assert "editor-only" not in str(result)
+
+
+def test_corrected_benchmark_reaches_public_feed():
+    from hm import mobile, reading
+    row = dict(编号='retake', 标题='RetakeBench evaluates video models: metrics give high scores to wrong camera trajectory and distorted objects',
+               摘要='RetakeBench study tests 7 video models on 83 examples and finds metrics give high scores to incorrect camera trajectories.',
+               信源编号='papers', 采集方式='自动', 原始链接='https://arxiv.org/abs/2612.41441', 采集时间=NOW.isoformat())
+    assert reading.comparison_ready(row)
+    item, = public_feed(mobile.export([row], NOW, comparisons_only=True), NOW)['events']
+    source, = item['sources']
+    assert source['scope'] in ('benchmark', 'both')
+    assert source['label'] == '评测争议'
+    assert '轨迹错误' in source['summary']
+    assert set(source) == {'title', 'summary', 'source', 'published', 'collected', 'url', 'scope', 'label', 'basis'}
+
+
+def test_single_model_result_is_readable_as_benchmark():
+    from hm import comparison, mobile, reading
+    row = dict(编号='single', 标题='Claude scores 75% on SWE-bench Verified',
+               摘要='Anthropic reports Claude solved 75% of SWE-bench Verified coding tasks.',
+               信源编号='metr-blog', 采集方式='自动', 原始链接='https://metr.org/blog/single',
+               采集时间=NOW.isoformat(), 中文标题='Claude 在编程测试中解决四分之三任务',
+               中文摘要='【背景】Claude 参加 SWE-bench Verified 编程测试。【过程】Anthropic 报告任务解决率。【结果】解决率达到 75%。',
+               摘要状态='本地编译，待核实')
+    assert not comparison.comparable(row)
+    assert reading.comparison_ready(row)
+    item, = public_feed(mobile.export([row], NOW, comparisons_only=True), NOW)['events']
+    assert item['sources'][0]['scope'] == 'benchmark'
+    assert item['sources'][0]['label'] == '模型跑分'

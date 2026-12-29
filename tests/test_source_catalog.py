@@ -45,11 +45,11 @@ def test_new_catalog_sources_have_safe_destinations_and_collection_settings():
 def test_default_selection_and_legacy_addresses_are_preserved():
     rows = sources()
     legacy = {row["id"]: row["url"] for row in rows[:100]}
-    assert len(legacy) == 100 and len(rows) == 124
+    assert len(legacy) == 100 and len(rows) == 134
     snapshot = json.dumps(legacy, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    assert hashlib.sha256(snapshot.encode()).hexdigest() == "c9b82de5facde97c120ae7f1bf561ebc151712ea8f4ab6342f87a239a5223559"
+    assert hashlib.sha256(snapshot.encode()).hexdigest() == "18853438d6f5c7e426437e6c6bdfc48526138884fbb842e3bcf4941db31db21b"
     enabled = {row["id"] for row in rows if row["enabled"]}
-    assert len(enabled) == 80
+    assert len(enabled) == 90
     assert {"hn", "papers", "aimo", "matharena", "anthropic", "openai", "deepmind-blog"} <= enabled
     assert not {"yt-deepmind", "qbitai"} & enabled
     assert {"the-decoder", "tech-ai", "openrouter-news", "semianalysis", "zapier-blog",
