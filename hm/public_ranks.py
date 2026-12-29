@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import directory, board_sync
-from .board_profiles import profile
+from .board_profiles import profile, references
 
 CSS = Path(__file__).with_name("ranks.css").read_text(encoding="utf-8")
 JS = Path(__file__).with_name("ranks.js").read_text(encoding="utf-8")
@@ -81,6 +81,12 @@ def rank_html(kind, *, static=False, snapshot=None):
             paragraphs = "".join(f'<p><strong>{_esc(label)}</strong>　{_esc(text)}</p>'
                                  for label, text in profile(b).items())
             guide = f'<section class="board-guide" aria-label="如何使用这份榜单">{paragraphs}</section>'
+        # 详情只补仓库已核实的公开出处，不从私有视图或抓取字段复制点评。
+        if notes := references().get(b["id"]):
+            citations = "".join(
+                f'<p>{_esc(r["date"])}　<strong>{_esc(r["label"])}</strong>　{_esc(r["text"])} '
+                f'{_link(r["url"], "原文")}</p>' for r in notes)
+            guide += f'<details class="board-guide"><summary>采用与争议 · {len(notes)} 条原文</summary>{citations}</details>'
         rows.append(f'''<article class="board" data-category="{category}" data-search="{get('name')} {get('summary')} {get('publisher')} {ranking} {category} {names}" data-updated="{_esc(item['updated']) if item else get('updated')}" data-added="{get('added')}" data-featured="{'true' if b.get('featured') else 'false'}">
           <div class="board-main">
           <div class="board-title"><h2><a href="#{ident}">{get('name')}</a></h2></div>{facts}</div>

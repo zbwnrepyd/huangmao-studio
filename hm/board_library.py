@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import board_discovery as discovery, board_evidence, board_feed, board_sync as syncer
 from . import intake, layout, views
-from .board_profiles import enrich, profile
+from .board_profiles import enrich, profile, references, with_references
 
 NEWS = layout.NAMES["情报库"]
 SOURCES = layout.NAMES["信源库"]
@@ -119,6 +119,9 @@ def _verify(api, writes, news, previous):
             "自动收录分布":dict(Counter(s["board"]["kind"] for s in states.values())),
             "榜数":dict(kinds),
             "有据可查":sum(bool(r.get("采用与争议")) for r in actual.values()),
+            "已核实出处":len({r["url"] for key,items in references().items()
+                              for r in items if key in actual and r["url"] in actual[key].get("采用与争议","")}),
+            "停更提示":sum(r.get("收录状态") == "原页已停更" for r in actual.values()),
             "有相关新闻":sum(bool(r.get("相关新闻")) for r in actual.values()),
             "各方回应":sum(bool(r.get("各方回应")) for r in reread.values()),
             "分类数":len({r.get("分类") for r in actual.values() if r.get("分类")}),
@@ -147,6 +150,7 @@ def sync(api, *, checked=None, verify=False):
             target = {"收录状态":"已停用"}
         else:
             target = {**profile(board), **by_board[k]}
+            target["采用与争议"] = with_references(k, target["采用与争议"])
             if k in states:
                 state = states[k]
                 data = syncer.render(board, state)
@@ -155,7 +159,9 @@ def sync(api, *, checked=None, verify=False):
                 status = "自动收录" if board["source_id"] in enabled else "信源已停用"
             else:
                 state = json.loads(row["调度"])
-                status = "已收录"
+                retired = any(r["label"] == "原页停更" and r["date"] == row.get("更新时间")
+                              for r in references().get(k, ()))
+                status = "原页已停更" if retired else "已收录"
             target["收录状态"] = "沿用上次" if state.get("fail") else status
         desired[k] = target
         delta = _delta(row, target)

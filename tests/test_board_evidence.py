@@ -117,3 +117,45 @@ def test_untranslated_lead_is_internal_only():
     assert not boards["os"]["相关新闻"]
     for change in ({"收件编号":"private"}, {"筛选反馈":"不相关"}, {"附件":"not-public"}):
         assert not board_evidence.build([board()], [dict(pending, **change)])[1]
+
+
+def named_row(name, key='a', **kw):
+    return row(key, 标题=f'{name} benchmark results show 20% success for AI agents',
+               摘要=f'{name} benchmark tests AI agents and reports 20% success.',
+               中文标题=f'{name} 评测显示智能体任务成功率为两成',
+               中文摘要=f'【背景】研究人员评估智能体。 【过程】{name} 测试电脑操作任务。 【结果】任务成功率为 20%。', **kw)
+
+
+def test_explicit_aliases_and_ambiguous_short_names():
+    boards = [board(id='claim', name='Vals AI · Claim Bench', publisher='Vals AI'),
+              board(id='sense', name="Scale AI · Humanity's Sixth Sense", publisher='Scale AI'),
+              board(id='text', name='Arena · 文本对话', publisher='Arena'),
+              board(id='vision', name='Arena · 看图问答', publisher='Arena')]
+    rows = [named_row('ClaimBench', 'claim'), named_row('Humanity’s Sixth Sense', 'sense'),
+            named_row('Chatbot Arena', 'text'), named_row('HSS', 'hss'),
+            named_row('Scale AI', 'scale'), named_row('Chatbot Arena image', 'image'),
+            named_row('ClaimBench 2.0', 'version')]
+    _, n = board_evidence.build(boards, rows)
+    assert n['claim']['关联榜单'] == 'Vals AI · Claim Bench'
+    assert n['sense']['关联榜单'] == "Scale AI · Humanity's Sixth Sense"
+    assert n['text']['关联榜单'] == 'Arena · 文本对话'
+    assert all(not n[k]['关联榜单'] for k in ('hss', 'scale', 'image', 'version'))
+
+
+def test_separator_variants_and_version_boundaries():
+    boards = [board(id='work', name='CUA-bench Work'), board(id='base', name='CUA-bench'),
+              board(id='os', name='OSWorld 2.0')]
+    _, n = board_evidence.build(boards, [named_row('CUA bench Work', 'work'),
+                                          named_row('OSWorld 2.0.1', 'version')])
+    assert n['work']['关联榜单'] == 'CUA-bench Work'
+    assert not n['version']['关联榜单']
+
+
+def test_official_url_tracking_parameters_and_subboard_query():
+    boards = [board(id='one', name='AlphaBench', url='https://metr.org/leaderboard?category=text'),
+              board(id='two', name='BetaBench', url='https://metr.org/leaderboard?category=image')]
+    records = [named_row('Model evaluation', 'text', 原始链接='https://metr.org/leaderboard?utm_source=news&category=text'),
+               named_row('Model evaluation', 'unknown', 原始链接='https://metr.org/leaderboard?category=video')]
+    _, n = board_evidence.build(boards, records)
+    assert n['text']['关联榜单'] == 'AlphaBench'
+    assert not n['unknown']['关联榜单']

@@ -372,8 +372,9 @@ def main():
     try:
         if args.board_library:
             from . import board_library
-            print("LIBRARY", json.dumps(board_library.rollout(Feishu()), ensure_ascii=False))
-            return 0
+            result = board_library.rollout(Feishu())
+            print("LIBRARY", json.dumps(result, ensure_ascii=False))
+            return int(not result["通过"])
         if args.boards:
             from .board_setup import run as install_boards
             print("BOARD",json.dumps(install_boards(Feishu()), ensure_ascii=False))

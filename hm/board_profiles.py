@@ -1,5 +1,12 @@
 """榜单介绍与机构资料。机构统一维护，榜单口径以目录中的当前采集范围为准。"""
 
+import json
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+
+from . import directory
+
 # 每条记录为机构简介及官方资料；链接供维护者核查，不混入读者文案。
 PUBLISHERS = {
     'Scale AI': ('Scale AI 旗下 Scale Labs 发布人工智能能力、安全与智能体评测榜。', 'https://labs.scale.com/leaderboard'),
@@ -116,3 +123,29 @@ def enrich(board):
     if result.get("meaning", "").startswith("用于比较原榜所列模型及配置"):
         result["meaning"] = "当你的任务与此榜接近，可先按名次筛选，再用自己的样例复核。"
     return result
+
+
+@lru_cache(maxsize=1)
+def references():
+    """经原文核对的历史事件按具体榜号保存，与当天新闻、私人备注分开。"""
+    path = Path(__file__).resolve().parents[1] / "registry" / "board-evidence.json"
+    evidence = json.loads(path.read_text("utf8"))
+    for records in evidence.values():
+        for r in records:
+            if (set(r) != {"date", "label", "text", "url"}
+                    or not all(isinstance(v, str) and v.isprintable() and v.strip() for v in r.values())
+                    or date.fromisoformat(r["date"]).isoformat() != r["date"]):
+                raise ValueError("榜单依据的日期、身份或原文不完整")
+            directory._link(r["url"])
+    return evidence
+
+
+def with_references(key, recent):
+    """保留实时证据并按原文去重，不把历史材料填进今天的各方回应。"""
+    lines = {}
+    for r in references().get(key, ()):
+        url = r["url"]
+        lines[url.rstrip("/")] = f'{r["date"]} 【{r["label"]}】{r["text"]} {url}'
+    for line in recent.splitlines():
+        lines.setdefault(line.rsplit(" ", 1)[-1].rstrip("/"), line)
+    return "\n".join(sorted(lines.values(), key=lambda line:line[:10], reverse=True))

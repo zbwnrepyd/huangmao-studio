@@ -1,7 +1,7 @@
 """公开榜单和自动新闻之间的可追溯关联，不生成编辑观点。"""
 import re
 from collections import Counter
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from . import digest, intel, mobile, news_policy, public_feed, reading
 
@@ -22,7 +22,9 @@ def _contains(text, name):
     if not name or len(name) < 4:
         return False
     # 不让 Bench 匹配 BenchPro，也不从厂商名推导榜单。
-    return bool(re.search(r'(?<![a-z0-9])' + re.escape(name) + r'(?![a-z0-9])', text, re.I))
+    pattern = re.sub(r'(?:\\ |\\-)+', lambda _: r'[\s-]+', re.escape(name))
+    # 版本号不能匹配其更长的小版本。
+    return bool(re.search(r'(?<![a-z0-9])' + pattern + r'(?![a-z0-9]|\.\d)', text, re.I))
 
 
 def _url_key(url):
@@ -31,6 +33,47 @@ def _url_key(url):
         return (p.hostname or '').lower(), p.path.rstrip('/'), p.query
     except (ValueError, TypeError):
         return '', '', ''
+
+
+def _board_url_key(url):
+    """仅忽略常见推广参数；保留可能决定榜单或分榜的查询参数。"""
+    host, path, query = _url_key(url)
+    params = [(k, v) for k, v in parse_qsl(query, keep_blank_values=True)
+              if not k.casefold().startswith('utm_') and k.casefold() not in {'gclid', 'fbclid'}]
+    return host, path, urlencode(sorted(params))
+
+
+def _explicit_aliases(board):
+    # 只映射明确对应的榜单，不以机构名或可能有歧义的缩写推断。
+    name = _normal(board['name'])
+    aliases = {
+        'vals ai · claim bench': ('claimbench',),
+        'vals ai · claimbench': ('claim bench',),
+        "scale ai · humanity's sixth sense": ('humanity’s sixth sense',),
+        'scale ai · humanity’s sixth sense': ("humanity's sixth sense",),
+        'arena · 文本对话': ('chatbot arena',),
+    }
+    return aliases.get(name, ())
+
+
+def _unversioned_match(text, name):
+    if not _contains(text, name):
+        return False
+    pattern = re.sub(r'(?:\\ |\\-)+', lambda _: r'[\s-]+', re.escape(name))
+    return not re.search(r'(?<![a-z0-9])' + pattern + r'[\s-]+v?\d+(?:\.\d+)*(?![a-z0-9])', text, re.I)
+
+
+def _explicit_match(text, board):
+    for alias in _explicit_aliases(board):
+        if not _unversioned_match(text, alias):
+            continue
+        if alias == 'chatbot arena':
+            # Chatbot Arena 也被用作多个模态和任务榜的统称。
+            qualifiers = r'(?<![a-z])(?:image|vision|video|search|document|webdev|web development)(?![a-z])|图片|图像|视觉|视频|搜索|文档|网页'
+            if re.search(r'(?:' + qualifiers + r').{0,20}chatbot[\s-]+arena|chatbot[\s-]+arena.{0,20}(?:' + qualifiers + r')', text, re.I):
+                continue
+        return True
+    return False
 
 
 def _public_row(row):
@@ -62,7 +105,7 @@ def _pending_clue(row, aliases, known):
     # 待译线索只在情报表原记录打标，不写入榜单证据或公开读报。
     if (row.get("采集方式") != "自动" or row.get("收件编号") or not row.get("编号")
             or row.get("筛选反馈") == "不相关" or row.get("状态") in ("合并", "忽略")
-            or _url_key(row.get("原始链接")) in known):
+            or _board_url_key(row.get("原始链接")) in known):
         return False
     event = " ".join(str(row.get(k) or "") for k in ("标题","摘要"))
     if not _NAMED_NEW.search(event) or _ROUTINE.search(event):
@@ -86,7 +129,7 @@ def build(boards, rows):
     aliases = [_alias(board) for board in boards]
     counts = Counter(base for _, base in aliases)
     url_counts = Counter(url for board in boards for url in {
-        _url_key(board.get('url', '')), _url_key(board.get('evidence', ''))}
+        _board_url_key(board.get('url', '')), _board_url_key(board.get('evidence', ''))}
         if url[0])
     accepted = []
     for row in rows:
@@ -101,10 +144,15 @@ def build(boards, rows):
         text = _normal(' '.join((title, summary, str(row.get('标题') or ''), str(row.get('摘要') or '')[:2000])))
         matches = []
         found_versions = set(_VERSION.findall(text))
-        link_key = _url_key(item['url'])
+        # 公开链接可能已去掉查询参数；匹配时保留原始链接中的分榜参数。
+        link_key = _board_url_key(row.get('原始链接') or item['url'])
         for board, (name, base) in zip(boards, aliases):
             versions = set(_VERSION.findall(name))
-            exact = _contains(text, name)
+            exact = (_contains(text, name) if versions else _unversioned_match(text, name)) or (
+                _explicit_match(text, board)
+                and not any(other is not board and any(
+                    _contains(_normal(other['name']), alias) or alias in _explicit_aliases(other)
+                    for alias in _explicit_aliases(board)) for other in boards))
             # 较短名称是另一榜名称的前缀时，长名称不能自动代表短榜。
             extended = any(other != name and other.startswith(name + ' ')
                            and _contains(text, other) for other, _ in aliases)
@@ -113,9 +161,10 @@ def build(boards, rows):
             # 完整名称以外，只有无歧义、无缺失版本的名称可匹配。
             short = (not extended and counts[base] == 1 and base != _normal(board.get('publisher'))
                      and base not in {'metr', 'arena', 'artificial analysis', 'vals', 'matharena'}
-                     and _contains(text, base) and (not versions or versions <= found_versions))
+                     and (_contains(text, base) if versions else _unversioned_match(text, base))
+                     and (not versions or versions <= found_versions))
             linked = (url_counts[link_key] == 1 and link_key in
-                      {_url_key(board.get('url', '')), _url_key(board.get('evidence', ''))})
+                      {_board_url_key(board.get('url', '')), _board_url_key(board.get('evidence', ''))})
             if exact or short or (linked and (not versions or not found_versions or versions <= found_versions)):
                 matches.append(board)
         names = '、'.join(b['name'] for b in matches)

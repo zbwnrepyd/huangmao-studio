@@ -20,6 +20,9 @@ def baseline():
 
 
 def due(board, state, stamp):
+    # 旧快照尚未读取 METR 原页日期，成功补齐一次后恢复原调度。
+    if board["id"] == "metr-horizon" and not state.get("updated") and not state.get("fail"):
+        return True
     source = {"id": board["id"], "interval": 6, "source_class": "专业评测机构"}
     row = {"间隔小时": 6, "连续失败": state.get("fail", 0), "最近检查": state.get("attempt"),
            "最近成功": state.get("success")}
