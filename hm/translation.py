@@ -150,8 +150,9 @@ def capture(db, source, articles, before, *, only_old=False):
         return
     for article in articles:
         try:
-            link = intake.canonical(article["原始链接"])
             key = intake.article_id(article)
+            if only_old and key not in before:
+                continue
             if news_policy.decide(article, source)["decision"] != "ready" or any(article.get(k) for k in BLOCKED):
                 continue
             row = {k: article.get(k, "") for k in ("标题", "摘要", "原始链接", "发布时间")}
@@ -159,8 +160,9 @@ def capture(db, source, articles, before, *, only_old=False):
                 continue
             row.update(编号=key, 信源编号=source["id"], 采集方式="自动")
             row["_old"] = key in before
-            if not only_old or row["_old"]:
-                db._translation_collected.append(row)
+            if only_old and not matches(db.get("情报库", key), row):
+                continue
+            db._translation_collected.append(row)
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
 
@@ -188,14 +190,14 @@ def refresh_pending(db, featured=None):
     seen = {r["编号"] for r in getattr(db, "_translation_collected", ())}
     catalog = {s["id"]: s for s in intake.config()}
     pending = {}
+    now = _time(intake.now())
     for r in db.rows("情报库"):
         sid = r.get("信源编号")
         stamp = _time(r.get("发布时间") or r.get("采集时间"))
-        now = _time(intake.now())
         if (r["编号"] in seen or sid not in catalog or intake.board_only(catalog[sid])
                 or not stamp or not now or not timedelta(0) <= now - stamp <= timedelta(days=7)
                 or reading._reading_note(r)
-                or not matches(r, r, catalog) or len((r.get("摘要") or "").strip()) < 32
+                or not matches(r, r, catalog)
                 or (db.get("信源库", sid) or {}).get("启用") is not True):
             continue
         pending.setdefault(sid, set()).add(r["编号"])
@@ -205,7 +207,6 @@ def refresh_pending(db, featured=None):
     budget = getattr(db, "_detail_budget", [12])
     failed = 0
     ordered = sorted(pending, key=lambda sid: (-len(pending[sid]), sid))
-    now = _time(intake.now())
     if ordered and now:
         start = (int(now.timestamp()) // 7200 * 3) % len(ordered)
         ordered = ordered[start:] + ordered[:start]
@@ -282,6 +283,10 @@ def cache_get(db, article):
         return _cached_fields(cached, article)
     catalog = {s["id"]: s for s in intake.config()}
     for row in db.rows("情报库"):
+        # 只有题名相同的结果可能命中。版本发布的请求会在原始版本号前加产品名。
+        title = row.get("标题") or ""
+        if not title or (title != article["标题"] and not article["标题"].endswith(" " + title)):
+            continue
         if (row.get("采集方式") != "自动" or any(row.get(k) for k in BLOCKED)
                 or row.get("摘要状态") != "机器摘录，待核实"
                 or not _trusted(row, catalog) or not editor._public_items([row])

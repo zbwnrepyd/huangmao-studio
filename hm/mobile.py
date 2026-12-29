@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlsplit, parse_qsl
 
-from . import digest, editor, intake, intel, reading, reader, news_policy
+from . import digest, editor, intake, intel, reading, reader
 from .store import Store
 
 COMPILED = ("机器摘录，待核实", "本地编译，待核实")
@@ -107,7 +107,7 @@ def export(rows, now=None, *, comparisons_only=False):
                 status = "未取得可展示的正文，请查看出处"
             elif not summary and not status.startswith(("待译", "请求", "中文或证据", "待补")):
                 status = "原文片段，待译"
-            policy = news_policy.decide(r, source)
+            policy = reading.news_decision(r, source)
             metadata = {}
             if policy.get("decision") == "ready" and policy.get("scope") in ("compare", "benchmark", "both"):
                 metadata = {k: policy.get(k, "") for k in ("scope", "label", "basis")}

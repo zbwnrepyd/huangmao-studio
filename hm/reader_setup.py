@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
@@ -272,11 +273,30 @@ def source_rollout(api):
             if values:
                 return db.put(table, key, **values)
     groups = reading.refresh(ReaderStore(), comparisons_only=True)
+    # 只校准有出处、有原文且可重现的历史自动卡片。不把旧稿重新置顶。
+    names = {s["id"]: s["name"] for s in catalog}
+    for row in original:
+        if (not reading._reading_note(row) or not reading._public(row)
+                or row.get("状态") in ("合并", "忽略")
+                or any(row.get(k) for k in translation.BLOCKED)
+                or not (stamp := reading._collected(row)) or stamp >= now - timedelta(hours=24)):
+            continue
+        decision = reading.news_decision(row)
+        if decision["decision"] == "ready":
+            fields = reading._reusable_fields(row)
+            card = reading.mobile_card({**row, **fields}, names)
+            if card:
+                db.put("情报库", row["编号"], 手机速读=card, **fields)
+        elif decision["decision"] == "archive" and row.get("手机速读"):
+            db.put("情报库", row["编号"], 手机速读="待核实线索\n\n" + reading.mobile_card(row, names))
     # 写入前仅允许新增情报和读报展示字段，避免覆盖旧的私人数据。
     allowed = {"编号", "_rid", "阅读中", "同题来源", "手机速读", "中文摘要", "中文标题", "事实摘录", "摘要状态"}
     for key, patch in db.changes.get("情报库", {}).items():
         if key in before and set(patch) - allowed:
             raise ValueError("旧记录包含非读报字段")
+    revised = {k: {f: v for f, v in patch.items() if f in ("中文标题", "中文摘要", "手机速读")}
+               for k, patch in db.changes.get("情报库", {}).items()
+               if k in before and any(f in patch for f in ("中文标题", "中文摘要", "手机速读"))}
     added = len({r["编号"] for r in db.rows("情报库")} - before)
     db.save()
     fresh = Store(remote=layout.Remote(api))
@@ -291,6 +311,10 @@ def source_rollout(api):
     private_preserved = all(key in by_id and tuple(by_id[key].get(k) for k in private_fields) == values
                             for key, values in private_before.items())
     coverage = reading.summary_coverage(fresh)[0]
+    verified_revisions = sum(all(by_id.get(k, {}).get(f) == v for f, v in values.items())
+                             for k, values in revised.items())
+    scopes = Counter(reading.news_decision(r)["scope"] for r in active if r.get("采集方式") == "自动")
+    checked = Counter(r["信源编号"] for r in active if reading._shown_note(r))
     def card_hint(row):
         return any(hint in str(row.get("手机速读") or "") for hint in ("待译", "摘要较长", "视频内容未译"))
     cards = sum(bool(str(r.get("手机速读") or "").strip()) for r in active)
@@ -311,6 +335,8 @@ def source_rollout(api):
     batch_ok = all(saved_source_rows.get(sid, {}).get("启用") is True for sid in batch)
     verified = before <= ids and {s["id"] for s in new} <= saved_sources and links_ok and private_preserved and card_ok and batch_ok
     return {"新增信源": len(new), "重新启用": len(reopened), "本批开关回读": batch_ok,
+            "更新卡片": len(revised), "回读一致": verified_revisions, "自动读报范围": dict(scopes),
+            "在读校订来源": dict(checked), "七天待补中文事件": translation.pending_count(fresh),
             "本批新增在读": sum(r["编号"] not in before for r in active),
             "成功": success, "失败源": failed, "失败类别": failure_types,
             "有新增的源": sources_with_additions, "过去24小时采集来源数": len(collected_sources),
@@ -322,7 +348,7 @@ def source_rollout(api):
             "私人标记保留": private_preserved,
             "真实新增": len(ids - before), "预期新增": added, "读报": len(active), "组数": groups,
             "记录保留": before <= ids, "链接通过": links_ok,
-            "通过": verified and len(ids - before) == added and not failed}
+            "通过": verified and len(ids - before) == added and verified_revisions == len(revised) and not failed}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

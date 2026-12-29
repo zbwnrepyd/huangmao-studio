@@ -128,7 +128,7 @@ def _card(row, names, catalog=None):
         summary = "社区反馈，未经核实。\n" + summary
     if source_config.get("video") and not note and not digest.ready(*content(row)):
         summary = "视频内容未译，请查看原视频。"
-    decision = news_policy.decide(row, source_config)
+    decision = news_decision(row, source_config)
     role = (decision.get("basis") or role) if decision.get("decision") == "ready" else role
     origin = " · ".join(dict.fromkeys(s for s in (source, role) if s))
     scope = decision.get("scope")
@@ -165,7 +165,8 @@ def _reading_note(row):
             or not digest.ready(note.get("标题"), note.get("正文"))
             or editor.PRIVATE.search(note["标题"] + " " + note["正文"])):
         return None
-    if status == "本地编译，待核实" and (row.get("中文标题"), row.get("中文摘要")) == (note["标题"], note["正文"]):
+    if (status in ("本地编译，待核实", "机器摘录，待核实")
+            and (row.get("中文标题"), row.get("中文摘要")) == (note["标题"], note["正文"])):
         return note
     normalized = (re.sub(r"\s+", "", str(row.get(k) or "")).replace("、", "，")
                   for k in ("中文标题", "中文摘要"))
@@ -178,6 +179,28 @@ def _reading_note(row):
                 and fingerprint == note["旧稿指纹"])):
         return note
     return None
+
+
+def news_decision(row, source=None):
+    """原文决定准入。展示时，同一出处已核过的校订可补足短标题遗漏的评测事实。"""
+    result = news_policy.decide(row, source)
+    if result["decision"] == "drop" or not (note := _reading_note(row)):
+        return result
+    reviewed = news_policy.decide({"标题": note["标题"], "摘要": note["正文"],
+                                   "信源编号": note["信源编号"]}, source)
+    if reviewed["decision"] == "archive" and reviewed["code"] == "B09":
+        # 工具变化只是猜测，未控制变量，不能当成已经跑过的对照实验。
+        return reviewed
+    if reviewed["decision"] != "ready" or result["decision"] != "ready":
+        return result
+    # 保留原文中的更正、争议和比较关系，校订没有复述不代表原文没有。
+    code = reviewed["code"]
+    if (result["code"] not in ("B07", "B05", "B06")
+            and (code in ("B05", "B06", "B01", "B02") or (code and not result["code"]))):
+        result = {**result, "code": code, "label": reviewed["label"], "basis": reviewed["basis"]}
+    if result["code"] and (result["scope"] in ("compare", "both") or reviewed["scope"] in ("compare", "both")):
+        result["scope"] = "both"
+    return result
 
 
 def mobile_card(row, names):
@@ -225,7 +248,7 @@ def _parallel(rows, names):
     parts = []
     for row in rows:
         source = names.get(row.get("信源编号"), "")
-        policy = news_policy.decide(row, next((s for s in intake.config() if s["id"] == row.get("信源编号")), {}))
+        policy = news_decision(row)
         role = (policy.get("basis") if policy.get("decision") == "ready" else "") or row.get("证据角色", "")
         title = row.get("中文标题") if digest.chinese(row.get("中文标题")) else row["标题"]
         excerpt = digest.display(row)
@@ -274,7 +297,7 @@ def _manual_placeholder(row):
 def comparison_ready(row, *, preview=False, catalog=None):
     """两端共用新闻规则，先看原文，再检查中文内容。"""
     source = (catalog if catalog is not None else news_policy._SOURCES).get(row.get("信源编号"), {})
-    if news_policy.decide(row, source).get("decision") != "ready":
+    if news_decision(row, source).get("decision") != "ready":
         return False
     if preview:
         return True
@@ -409,10 +432,10 @@ def _reusable_fields(row):
     title, summary = content(row)
     if not digest.ready(title, summary):
         return {}
-    if (row.get("摘要状态") == "机器摘录，待核实" and _reading_note(row)
-            and str(row.get("中文摘要") or "").startswith("【背景】")
-            and not digest.meaningful_comparison(row["中文摘要"])):
-        # 校订须同时匹配原始链接、来源与旧稿指纹。只纠正机器空稿，不改原文、笔记或手改内容。
+    if (row.get("摘要状态") == "机器摘录，待核实" and (note := _reading_note(row))
+            and note.get("旧稿指纹") and str(row.get("中文摘要") or "").startswith("【背景】")
+            and not digest.meaningful_news(row["中文摘要"])):
+        # 仅订正原始链接、来源、旧稿指纹均相符的空稿，保留手改内容。
         return dict(中文标题=title, 中文摘要=summary, 摘要状态="本地编译，待核实")
     values = {}
     if not row.get("中文标题"):
