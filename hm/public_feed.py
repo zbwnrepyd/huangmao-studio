@@ -12,6 +12,23 @@ _SUMMARIZED = ('已整理的来源摘要', '机器摘录，待核实', '榜单�
 _META = {'scope', 'label', 'basis'}
 
 
+def valid_reason(sentence, source):
+    from . import reasons
+    if not isinstance(sentence, str) or not sentence or _text(sentence, 105) != sentence:
+        return False
+    if (source.get("url") == reasons.AAC_URL and source.get("summary") == reasons.AAC_SUMMARY
+            and sentence == reasons.AAC_REASON):
+        return True
+    summary = source.get("summary", "")
+    return reasons._valid(sentence, summary, summary, source.get("title", ""))
+
+
+def valid_ids(ids):
+    from .research_queue import ID
+    return isinstance(ids, list) and 0 < len(ids) <= 40 and all(
+        isinstance(k, str) and ID.fullmatch(k) and not _INTERNAL.search(k) for k in ids)
+
+
 def valid_metadata(source):
     """不把私有快照中未知、残缺或未经允许的值透传给公开站。"""
     if not _META.issubset(source):
@@ -133,6 +150,10 @@ def public_feed(snapshot, now=None):
                 if not valid_metadata(source):
                     continue
                 public.update({k: source[k] for k in _META})
+                if valid_reason(source.get('reason'), public):
+                    public['reason'] = source['reason']
+                if valid_ids(source.get('board_ids')):
+                    public['board_ids'] = list(dict.fromkeys(source['board_ids']))
             sources.append(public)
         if sources:
             category = event.get('category')

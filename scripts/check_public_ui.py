@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
         page = browser.new_page()
         page.goto(base + '/')
         page.goto(base + '/models')
-        page.locator('#sort').select_option('added')
+        page.locator('#sort').select_option('updated')
         page.locator('#search').fill('Alpha')
         page.locator('.board .detail-link').click()
         assert page.locator('.detail.active').count() == 1
@@ -72,10 +72,10 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator('.detail.active .back').click()
         page.wait_for_function("!document.documentElement.classList.contains('detail-open')")
         assert page.locator('#search').input_value() == 'Alpha'
-        assert page.locator('#sort').input_value() == 'added'
+        assert page.locator('#sort').input_value() == 'updated'
         page.go_back()
         assert page.locator('.detail.active').count() == 0
-        assert page.locator('#sort').input_value() == 'updated'
+        assert page.locator('#sort').input_value() == 'added'
 
         page.goto(base + '/')
         page.goto(base + '/models?q=Alpha#test-board')

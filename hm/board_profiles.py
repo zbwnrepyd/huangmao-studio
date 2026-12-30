@@ -9,6 +9,7 @@ from . import directory
 
 # 每条记录为机构简介及官方资料；链接供维护者核查，不混入读者文案。
 PUBLISHERS = {
+    'AAC-Bench': ('越南胡志明市国家大学下属胡志明市理工大学的研究团队发起 AAC-Bench。', 'https://hieugiaosu.github.io/AAC-Bench/'),
     'Scale AI': ('Scale AI 旗下 Scale Labs 发布人工智能能力、安全与智能体评测榜。', 'https://labs.scale.com/leaderboard'),
     'Artificial Analysis': ('Artificial Analysis 提供模型性能、价格与速度的比较。', 'https://artificialanalysis.ai/'),
     'Arena': ('Arena 提供用户匿名比较模型输出的评测平台。', 'https://arena.ai/faq'),

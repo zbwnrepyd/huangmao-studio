@@ -43,6 +43,14 @@
     .select-title { display: block; margin-top: 5px; padding: 8px; border: 1px solid #dce2d9; border-radius: 6px; user-select: all; -webkit-user-select: all; }
     :focus-visible { outline: 3px solid #d7a34c; outline-offset: 3px; }
     @media (max-width: 380px) { .top-inner { padding-inline: 16px; } .shell { padding: 28px 16px 65px; } article { padding: 18px; } select { width: 110px; } }
+    .reason { margin: 14px 0 0; padding: 11px 14px; background: #faf6df; border-left: 3px solid #e8c445; color: #173c32; font-size: 16px; line-height: 1.75; }
+    .reason strong { margin-right: 9px; color: #76540f; white-space: nowrap; font-size: 14px; }
+    .source .fact { display: flex; align-items: baseline; gap: 12px; white-space: normal; margin: 8px 0; }
+    .fact strong { white-space: nowrap; color: #587060; font-weight: 600; font-size: 14px; }
+    .actions a.to-board { display: inline-block; max-width: 100%; margin-left: auto; text-decoration: none; padding: 8px 11px; color: white; background: #07543f; border-radius: 8px; }
+    .actions a.to-board:hover { background: #173c32; }
+    .source summary { min-height: 28px; }
+    @media(max-width: 520px) { .reason { padding: 10px; font-size: 15px; } .actions { gap: 5px 13px; } .actions a.to-board { margin-left: 0; } article { padding: 15px; } }
   </style>
 </head>
 <body>
@@ -97,10 +105,22 @@
         const card = el('article');
         card.append(el('span', [sources[0].label || (sources[0].scope === 'compare' ? '产品比较' : ''), sources[0].basis, event.category || '未分类', '收录 ' + date(event.collected)].filter(Boolean).join(' · '), 'meta'), el('h2', event.title || '未命名事件'));
         sources.forEach((source, index) => {
-          const details = el('details', null, 'source'); details.open = index === 0;
-          details.append(el('summary', [source.source || '来源未披露', source.basis, '发布 ' + date(source.published)].filter(Boolean).join(' · ')));
+          const details = el('details', null, 'source'); details.open = index === 0 && !source.reason;
+          if (source.reason) {
+            const reason = el('div', null, 'reason');
+            reason.append(el('strong', '推荐理由'), document.createTextNode(source.reason));
+            (index === 0 ? card : details).append(reason);
+          }
+          details.prepend(el('summary', [source.reason ? '背景、过程和结果' : '', source.source || '来源未披露', source.basis, '发布 ' + date(source.published)].filter(Boolean).join(' · ')));
           if (source.title && source.title !== event.title) details.append(el('h3', source.title));
-          details.append(el('p', source.summary));
+          const parts = /^【背景】(.+?)【过程】(.+?)【结果】(.+)$/s.exec(source.summary);
+          if (parts) {
+            ['背景','过程','结果'].forEach((name,i) => {
+              const line = el('p', null, 'fact');
+              line.append(el('strong', name), el('span', parts[i+1].trim()));
+              details.append(line);
+            });
+          } else details.append(el('p', source.summary));
           const actions = el('div', null, 'actions');
           const copy = el('button', '复制标题'); copy.type = 'button';
           const title = source.title || event.title || '';
@@ -111,7 +131,15 @@
           actions.append(copy);
           if (navigator.share) { const share = el('button', '分享'); share.type = 'button'; share.addEventListener('click', () => { const url = safeUrl(source.url); navigator.share({ title, ...(url ? { url } : {}) }).catch(() => {}); }); actions.append(share); }
           const url = safeUrl(source.url); if (url) { const link = el('a', '查看出处 ↗'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
-          details.append(actions); card.append(details);
+          for (const b of source.boards || []) {
+            if (!['models','products'].includes(b.kind) || !/^[a-z][a-z0-9-]{1,62}$/.test(b.id)) continue;
+            const jump = el('a', '查看 ' + b.name + ' · ' + b.count + ' 项 →', 'to-board');
+            jump.href = '/' + b.kind + '?from=reader#' + b.id;
+            jump.referrerPolicy = 'same-origin';
+            actions.append(jump);
+          }
+          card.append(details);
+          (index === 0 ? card : details).append(actions);
         });
         list.append(card);
       }
