@@ -9,6 +9,7 @@ from . import desk, handoff, layout
 from .digest import ready
 from .feishu import Feishu
 from .public_reader import validate
+from .public_feed import _text, valid_ids
 from .reading import _time
 from .store import Store
 
@@ -71,6 +72,28 @@ def _get(path):
         return response.read(10_000_001)
 
 
+def _check_links(source):
+    """网页用已核实的榜单摘要代替快照里的内部索引。校验后交由原有新闻校验器复核。"""
+    if not isinstance(source, dict) or "board_ids" in source:
+        raise ValueError("公开接口不可返回内部索引")
+    if "boards" not in source:
+        return
+    boards = source.pop("boards")
+    if not isinstance(boards, list) or not 1 <= len(boards) <= 40:
+        raise ValueError("榜单链接数量错误")
+    ids = []
+    for item in boards:
+        if (not isinstance(item, dict) or set(item) != {"id", "kind", "name", "count"}
+                or item["kind"] not in ("models", "products")
+                or not item["name"] or _text(item["name"], 220) != item["name"]
+                or type(item["count"]) is not int or not 2 <= item["count"] <= 1500):
+            raise ValueError("榜单链接字段错误")
+        ids.append(item["id"])
+    if not valid_ids(ids) or len(ids) != len(set(ids)):
+        raise ValueError("榜单链接编号错误")
+    source["board_ids"] = ids
+
+
 def public():
     for path in ("/", "/models", "/products"):
         page = _get(path)
@@ -87,6 +110,9 @@ def public():
             not isinstance(data["categories"], list) or any(not isinstance(x, str) for x in data["categories"]) or
             type(data["total"]) is not int or not isinstance(data["next"], str)):
         raise ValueError
+    for event in data["events"]:
+        for source in event["sources"]:
+            _check_links(source)
     validate({"events": data["events"], "generated": data["generated"]})
     for event in data["events"]:
         for source in event["sources"]:
