@@ -7,7 +7,7 @@ from html import unescape
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import board_feed, directory
+from . import board_feed, directory, board_sources
 
 BASE = 'https://www.vals.ai/benchmarks'
 SOURCE = 'vals-benchmarks'
@@ -84,6 +84,8 @@ def _scale_candidate(url=SCALE_PSI, name='PSI Bench'):
 
 
 def trusted(candidate):
+    if isinstance(candidate, dict) and candidate.get('source_id') == board_sources.SOURCE:
+        return board_sources.trusted(candidate)
     if not isinstance(candidate, dict):
         return False
     url = candidate.get('url')
@@ -213,7 +215,13 @@ def _scale_board(candidate, page):
     return result, data
 
 
+def discover_source(source, *, get=None):
+    return board_sources.discover_source(source, get=get)
+
+
 def fetch_board(candidate, *, get=None):
+    if isinstance(candidate, dict) and candidate.get('source_id') == board_sources.SOURCE:
+        return board_sources.fetch(candidate, get=get)
     if not trusted(candidate):
         raise ValueError('候选来源不可信')
     try:

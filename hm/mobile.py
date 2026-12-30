@@ -111,6 +111,17 @@ def export(rows, now=None, *, comparisons_only=False):
             metadata = {}
             if policy.get("decision") == "ready" and policy.get("scope") in ("compare", "benchmark", "both"):
                 metadata = {k: policy.get(k, "") for k in ("scope", "label", "basis")}
+            # 公开快照只携带可回查的事实句和公开榜单标识。不复制记录、重试信息或备注。
+            if metadata and summary and (note or verified):
+                from . import reasons, research_queue
+                if r.get("推荐理由"):
+                    reason = clean(reasons.for_row(r), 105)
+                    if reason:
+                        metadata["reason"] = reason
+                ids = research_queue.read_note(r).get("ids")
+                if isinstance(ids, list) and ids and len(ids) <= 40 and all(
+                        isinstance(v, str) and research_queue.ID.fullmatch(v) for v in ids):
+                    metadata["board_ids"] = list(dict.fromkeys(ids))
             sources.append(
                 {
                     "title": title,

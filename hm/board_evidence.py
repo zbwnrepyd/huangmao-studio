@@ -120,7 +120,7 @@ def _pending_clue(row, aliases, known):
     return bool(mobile.export([row])["events"])
 
 
-def build(boards, rows):
+def build(boards, rows, *, associations=None):
     """返回 (榜单编号到证据, 情报编号到关联)。输入只读，不调用外部服务。"""
     boards = [b for b in boards if isinstance(b, dict) and b.get('id')
               and public_feed._text(b.get('name'), 220)]
@@ -140,6 +140,11 @@ def build(boards, rows):
             continue
         item, decision = result
         title, summary = item['title'], item['summary']
+        paper = re.fullmatch(r'https://arxiv\.org/abs/(\d{4}\.\d{4,5})(v\d+)?', item['url'])
+        refs = row.get('引用链接') or []
+        refs = refs.split() if isinstance(refs, str) else refs
+        cited_papers = [re.fullmatch(r'https://arxiv\.org/(?:abs|html)/(\d{4}\.\d{4,5})(v\d+)?', u)
+                        for u in refs if isinstance(u, str)] if isinstance(refs, list) else []
         # 中文展示内容和原始标题仅用于精确匹配；不输出英文正文。
         text = _normal(' '.join((title, summary, str(row.get('标题') or ''), str(row.get('摘要') or '')[:2000])))
         matches = []
@@ -165,8 +170,15 @@ def build(boards, rows):
                      and (not versions or versions <= found_versions))
             linked = (url_counts[link_key] == 1 and link_key in
                       {_board_url_key(board.get('url', '')), _board_url_key(board.get('evidence', ''))})
-            if exact or short or (linked and (not versions or not found_versions or versions <= found_versions)):
+            # 论文摘要页与同一篇文章的明确版本结果表可以直接关联。
+            cited = (board.get('source_id') == 'public-research' and any(
+                ref and re.fullmatch(r'https://arxiv\.org/html/' + re.escape(ref[1])
+                                     + (ref[2] or r'v\d+') + r'#[A-Za-z0-9.]+', board.get('evidence', ''))
+                for ref in (paper, *cited_papers)))
+            if cited or exact or short or (linked and (not versions or not found_versions or versions <= found_versions)):
                 matches.append(board)
+        if associations is not None:
+            associations[row['编号']] = [b['id'] for b in matches]
         names = '、'.join(b['name'] for b in matches)
         hints = []
         for board in matches:

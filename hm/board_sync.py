@@ -1,5 +1,6 @@
 """一榜一份当前快照。定时任务从飞书双榜生成公开快照，网站进程不持有飞书凭证。"""
 import hashlib
+import re
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -12,6 +13,8 @@ TABLES = {"models": "02 模型榜", "products": "03 产品榜"}
 FIELDS = {"榜单": 1, "比较内容": 1, "排名与成绩": 1, "发起人": 1, "更新时间": 1,
           "原榜": 15, "最近核对": 1, "调度": 1}
 SEED_DAY = "2026-12-28"
+# 旧服务会严格解析每条 AUTO。研究榜的扩展格式单独存放，滚动升级或回退时原站仍能刷新。
+RESEARCH = "原榜核验资料"
 AUTO = "自动收录资料"  # 与旧站会全量校验的固定目录「调度」分开，旧站可继续读原榜。
 
 
@@ -83,25 +86,46 @@ def _checksum(key, item):
     return hashlib.sha256(json.dumps(content, separators=(",", ":")).encode()).hexdigest()
 
 
+def auto_field(row):
+    if row.get(AUTO) and row.get(RESEARCH):
+        raise ValueError("同一榜单有两套元数据")
+    return RESEARCH if row.get(RESEARCH) else AUTO
+
+
 def validate_board(key, board, checked):
     from .board_discovery import trusted
     from .directory import validate
-    if key != board.get("id") or not trusted(board) or set(board) != {
-        "id", "name", "kind", "publisher", "url", "category", "summary", "source_id",
-        "method", "meaning", "limits", "added"
-    }:
+    allowed = {"id", "name", "kind", "publisher", "url", "category", "summary",
+               "source_id", "method", "meaning", "limits", "added"}
+    research = board.get("source_id") == "public-research"
+    if research:
+        allowed.update({"evidence", "rank_basis", "origin_id"})
+        if "official_url" in board:
+            allowed.add("official_url")
+            if not isinstance(board["official_url"], str):
+                raise ValueError("缺少原榜链接")
+        if (not re.fullmatch(r"[a-zA-Z0-9_-]{1,96}", board.get("origin_id", ""))
+                or not isinstance(board.get("rank_basis"), str)
+                or not 1 <= len(board["rank_basis"]) <= 100):
+            raise ValueError("研究榜的来源或排序依据缺失")
+    if key != board.get("id") or not trusted(board) or set(board) != allowed:
         raise ValueError("自动榜资料不符")
-    validate([{**{k:v for k,v in board.items() if k != "source_id"}, "checked": checked[:10],
-               "updated":"", "evidence":"", "ranking":"", "featured":False}])
+    # 一并用公开目录的文本规则检验排序说明，不能把任意附加字段带出飞书。
+    public = {k:v for k,v in board.items() if k not in ("source_id", "origin_id", "rank_basis", "official_url")}
+    if research:
+        public["takeaway"] = board["rank_basis"]
+    validate([{"evidence":"", **public, "checked":checked[:10],
+               "updated":"", "ranking":"", "featured":False}])
 
 
 def decode_auto(row, kind):
-    key, item = decode({**row, "调度": row[AUTO]})
+    field = auto_field(row)
+    key, item = decode({**row, "调度": row[field]})
     board = item["board"]
     validate_board(key, board, item["checked"])
     if (board["kind"] != kind or board["name"] != row.get("榜单")
             or board["url"] != (row.get("原榜") or {}).get("link")
-            or json.loads(row[AUTO]).get("checksum") != _checksum(key, item)):
+            or json.loads(row[field]).get("checksum") != _checksum(key, item)):
         raise ValueError("自动榜校验失败")
     return key, item
 
@@ -114,7 +138,7 @@ def from_feishu(api):
     for kind, table in TABLES.items():
         for row in api.read(table):
             if not row.get("调度"):
-                if row.get(AUTO) and row.get("停用") is not True:
+                if row.get(auto_field(row)) and row.get("停用") is not True:
                     key, item = decode_auto(row, kind)
                     if key in automatic:
                         raise ValueError("自动榜重复")
@@ -152,7 +176,9 @@ def publish(path, *, api=None):
     print("双榜", json.dumps(report(data), ensure_ascii=False))
 
 
-def note(k):
+def note(k, board=None):
+    if board and board.get("rank_basis"):
+        return board["rank_basis"]
     if k in feed.DERIVED:
         return "按公开成绩降序，同分并列"
     if k.startswith("arena-"):
@@ -163,7 +189,7 @@ def note(k):
 def render(b, data):
     lines = [f"{rank}. {name} ｜ {score}" for rank,name,score in data["rows"]]
     meta = {k:v for k,v in data.items() if k not in {"rows","updated"}}
-    return {"榜单": b["name"], "比较内容": b["summary"]+" · "+note(b["id"]),
+    return {"榜单": b["name"], "比较内容": b["summary"]+" · "+note(b["id"], b),
             "排名与成绩": "\n".join(lines), "发起人": b["publisher"],
             "更新时间": data["updated"] or "原榜未披露",
             "原榜": {"text": "查看原榜", "link": b["url"]},

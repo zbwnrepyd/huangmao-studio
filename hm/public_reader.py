@@ -14,7 +14,7 @@ from pathlib import Path
 from .digest import ready
 from .mobile import write_snapshot
 from .reading import _time
-from .public_feed import public_feed, valid_metadata
+from .public_feed import public_feed, valid_metadata, valid_ids, valid_reason
 from .public_ranks import rank_html
 
 PAGE = Path(__file__).with_name("public_feed.html")
@@ -34,10 +34,13 @@ def validate(feed):
                 or not isinstance(event["sources"], list) or not event["sources"]):
             raise ValueError("invalid event")
         for source in event["sources"]:
-            if (not isinstance(source, dict) or set(source) not in (SOURCE, SOURCE_NEWS)
-                    or any(not isinstance(item, str) for item in source.values())):
+            optional = {"reason", "board_ids"}
+            if (not isinstance(source, dict) or set(source) - optional not in (SOURCE, SOURCE_NEWS)
+                    or any(not isinstance(v, str) for k,v in source.items() if k != "board_ids")):
                 raise ValueError("invalid source")
-            if set(source) == SOURCE_NEWS and not valid_metadata(source):
+            if (set(source) != SOURCE and (not valid_metadata(source)
+                    or ("board_ids" in source and not valid_ids(source["board_ids"]))
+                    or ("reason" in source and not valid_reason(source["reason"], source)))):
                 raise ValueError("invalid source classification")
     return feed
 
@@ -73,7 +76,7 @@ def _index(snapshot):
         identity = (_time(first["collected"]).astimezone(timezone.utc).isoformat(), digest)
         occurrences[identity] += 1
         key = (*identity, occurrences[identity])
-        text = " ".join([event["category"], *(s[k] for s in sources for k in ("title", "source", "summary"))])
+        text = " ".join([event["category"], *(s.get(k, "") for s in sources for k in ("title", "source", "summary", "reason"))])
         rows.append((key, text.casefold(), event))
     rows.sort(key=lambda r: r[0], reverse=True)
     return data["generated"], rows, sorted({r[2]["category"] for r in rows})
@@ -130,6 +133,41 @@ def _page(index, query):
                 total=len(items), next=cursor)
 
 
+def _catalog(path):
+    from . import board_sync, board_feed
+    data = board_sync.load(path)
+    catalog = {b["id"]:b for b in board_feed.catalog()}
+    catalog.update({k:v["board"] for k,v in data.items() if k.startswith("auto-")})
+    return {k:dict(id=k, kind=b["kind"], name=b["name"], count=len(data[k]["rows"]))
+            for k,b in catalog.items() if k in data and not data[k].get("disabled")}
+
+
+def _links(page, catalog):
+    """快照更新不同步时不显示还没有成绩的链接，绝不接受新闻自行提供的目标网址。"""
+    events = []
+    for event in page["events"]:
+        sources = []
+        for source in event["sources"]:
+            row = source.copy()
+            links = [catalog[k] for k in row.pop("board_ids", []) if k in catalog]
+            if links:
+                row["boards"] = links
+            sources.append(row)
+        events.append(dict(event, sources=sources))
+    return dict(page, events=events)
+
+
+def _related(index):
+    by_id = {}
+    for _, _, event in index[1]:
+        for source in event["sources"]:
+            for key in source.get("board_ids", []):
+                items = by_id.setdefault(key, [])
+                if len(items) < 3 and all(x["url"] != source["url"] for x in items):
+                    items.append(dict(title=source["title"], url=source["url"]))
+    return by_id
+
+
 def handler(snapshot):
     @lru_cache(maxsize=1)
     def read_index(identity):
@@ -138,9 +176,27 @@ def handler(snapshot):
     pages = {"/": PAGE.read_bytes()}
     rank_path = Path(snapshot).with_name("standings.json")
 
+    @lru_cache(maxsize=1)
+    def board_catalog(identity):
+        try:
+            return _catalog(rank_path)
+        except (OSError, KeyError, ValueError, TypeError):
+            return {}
+
     @lru_cache(maxsize=2)
-    def rank_page(kind, identity):
-        return rank_html(kind, snapshot=rank_path).encode()
+    def rank_page(kind, identity, news_identity):
+        try:
+            related = _related(read_index(news_identity)) if news_identity else {}
+        except (OSError, ValueError, TypeError, OverflowError):
+            related = {}
+        return rank_html(kind, snapshot=rank_path, related=related).encode()
+
+    def identity(path):
+        try:
+            info = Path(path).stat()
+            return info.st_ino, info.st_mtime_ns, info.st_size
+        except OSError:
+            return None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -167,12 +223,7 @@ def handler(snapshot):
             if path in ("/models/", "/products/"):
                 path = path[:-1]
             if path in ("/models", "/products"):
-                try:
-                    st = rank_path.stat()
-                    identity = (st.st_ino, st.st_mtime_ns)
-                except OSError:
-                    identity = None
-                return self.reply(200, rank_page(path[1:], identity), "text/html")
+                return self.reply(200, rank_page(path[1:], identity(rank_path), identity(snapshot)), "text/html")
             if path in pages:
                 return self.reply(200, pages[path], "text/html")
             if path != "/api/data":
@@ -183,7 +234,8 @@ def handler(snapshot):
             except (OSError, ValueError, TypeError, OverflowError):
                 return self.reply(503)
             try:
-                data = json.dumps(_page(index, query), ensure_ascii=False).encode()
+                page = _page(index, query)
+                data = json.dumps(_links(page, board_catalog(identity(rank_path))), ensure_ascii=False).encode()
             except (ValueError, TypeError, OverflowError):
                 return self.reply(400)
             self.reply(200, data, "application/json")

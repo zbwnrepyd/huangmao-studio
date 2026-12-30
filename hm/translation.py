@@ -268,7 +268,8 @@ def _cached_fields(fields, article):
 
     try:
         return flash.validate({"标题": fields["中文标题"], "摘要": fields["中文摘要"],
-                               "摘录": fields["事实摘录"].splitlines()}, article)
+                               "摘录": fields["事实摘录"].splitlines(),
+                               "推荐理由": fields.get("推荐理由", "")}, article)
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
 

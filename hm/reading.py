@@ -139,7 +139,10 @@ def _card(row, names, catalog=None):
     url = (_public(row) or {}).get("原始链接", "") if tags else ""
     if tags and re.fullmatch(r"https://news\.ycombinator\.com/item\?id=\d+", row.get("原始链接") or ""):
         url = row["原始链接"]
-    return "\n\n".join(filter(None, (_spacing(heading), _spacing(title), _spacing(summary),
+    from .reasons import for_row
+    reason = for_row(row) if tags else ""
+    lead = "【推荐理由】" + _spacing(reason) if reason else ""
+    return "\n\n".join(filter(None, (_spacing(heading), _spacing(title), lead, _spacing(summary),
                                     "\n".join(filter(None, (_spacing(origin), _card_time(row), url))))))
 
 

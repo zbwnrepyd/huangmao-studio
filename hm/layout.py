@@ -33,7 +33,7 @@ NAMES = {
 }
 ARCHIVE = {t: "99 封存 · " + t for t in SCHEMA if t not in NAMES}
 FIELDS = {k: SCHEMA[k].copy() for k in NAMES}
-FIELDS["情报库"].update(附件=17, 原文摘要=1, 阅读链接=15, 关联榜单=1, 各方回应=1, 选型参考=1, 新榜线索=7)
+FIELDS["情报库"].update(附件=17, 原文摘要=1, 阅读链接=15, 关联榜单=1, 各方回应=1, 选型参考=1, 新榜线索=7, 推荐理由=1, 入榜记录=1)
 for table in ("选题库", "选题素材", "作品库"):
     FIELDS[table]["记录类型"] = 1
 FIELDS["发布记录"].update(SCHEMA["复盘"], 记录类型=1)

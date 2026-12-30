@@ -4,14 +4,14 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from . import board_discovery as discovery, board_evidence, board_feed, board_sync as syncer
-from . import intake, layout, views
+from . import intake, layout, views, reading, reasons, research_queue as queue
 from .board_profiles import enrich, profile, references, with_references
 
 NEWS = layout.NAMES["情报库"]
 SOURCES = layout.NAMES["信源库"]
-NEWS_FIELDS = {"关联榜单":1, "各方回应":1, "选型参考":1, "新榜线索":7}
+NEWS_FIELDS = {"关联榜单":1, "各方回应":1, "选型参考":1, "新榜线索":7, queue.REASON:1, queue.FIELD:1}
 DETAILS = {"分类":1, "机构简介":1, "评测方法":1, "选型参考":1, "适用局限":1,
-           "采用与争议":1, "相关新闻":1, "收录状态":1, "停用":7, syncer.AUTO:1}
+           "采用与争议":1, "相关新闻":1, "收录状态":1, "停用":7, syncer.AUTO:1, syncer.RESEARCH:1}
 
 
 def _inspect(candidate, old, stamp):
@@ -53,7 +53,7 @@ def _index(api):
             reserved.update(_identities(row.get("榜单", ""), (row.get("原榜") or {}).get("link", "")))
             if row.get("调度"):
                 key = json.loads(row["调度"])["id"]
-            elif row.get(syncer.AUTO):
+            elif row.get(syncer.auto_field(row)):
                 key, states_item = syncer.decode_auto(row, kind)
                 states[key] = states_item
             else:
@@ -68,18 +68,18 @@ def _identities(name, url):
     return {s for s in ("".join(name.casefold().split()), url.rstrip("/")) if s}
 
 
-def _discover(enabled, checked, rows, existing, states, reserved, stamp):
+def _discover(enabled, checked, rows, existing, states, reserved, stamp, extra=()):
     jobs = {k:s["board"] for k,s in states.items()
-            if s["board"]["source_id"] in enabled and not existing[k].get("停用")
+            if s["board"].get("origin_id", s["board"]["source_id"]) in enabled and not existing[k].get("停用")
             and syncer.due(s["board"], s, stamp)}
     # 只向解析器交付自动采集的公开链接，不传正文、笔记或人工投稿。
     links = ({k:r.get(k) for k in ("原始链接", "引用链接", "信源编号")} for r in rows
              if not r.get("收件编号") and r.get("信源编号") in enabled)
     active = enabled if checked is None else enabled.intersection(checked)
     offered = discovery.candidates(active, links) if active.intersection(discovery.SOURCES) else []
-    for b in offered:
+    for b in [*extra, *offered]:
         keys = _identities(b["name"], b["url"])
-        if not discovery.trusted(b) or b["id"] in existing or reserved & keys:
+        if not discovery.trusted(b) or b["id"] in existing or b["id"] in jobs or reserved & keys:
             continue
         jobs[b["id"]] = b
         reserved.update(keys)
@@ -126,6 +126,9 @@ def _verify(api, writes, news, previous):
             "各方回应":sum(bool(r.get("各方回应")) for r in reread.values()),
             "分类数":len({r.get("分类") for r in actual.values() if r.get("分类")}),
             "关联新闻":sum(bool(r.get("关联榜单")) for r in reread.values()),
+            "事实句":sum(bool(r.get(queue.REASON)) for r in reread.values()),
+            "论文与项目榜":sum(s["board"]["source_id"] == "public-research" for s in states.values()),
+            "AAC模型数":len(states.get("auto-aac-bench",{}).get("rows",[])),
             "新榜线索":sum(bool(r.get("新榜线索")) for r in reread.values()),
             "保留情报":len(previous)}
 
@@ -135,10 +138,14 @@ def sync(api, *, checked=None, verify=False):
     rows = [r for r in layout.Remote(api).read("情报库") if r.get("采集方式") == "自动"
             and r.get("编号") and not r.get("收件编号")]
     existing, states, reserved = _index(api)
-    summary, pending = _discover(enabled, checked, rows, existing, states, reserved, intake.now())
+    stamp = intake.now()
+    candidates, progress, deferred = queue.offer(rows, enabled, stamp)
+    summary, pending = _discover(enabled, checked, rows, existing, states, reserved, stamp, candidates)
+    summary.update(查证线索=len(progress), 下轮续查=deferred)
+    associations = {}
     boards = [*board_feed.catalog(), *(v["board"] for v in states.values())]
     by_board, by_news = board_evidence.build(
-        [b for b in boards if not existing.get(b["id"], {}).get("停用")], rows)
+        [b for b in boards if not existing.get(b["id"], {}).get("停用")], rows, associations=associations)
     changes = {t:[] for t in syncer.TABLES.values()}
     desired = {}
     for board in boards:
@@ -154,9 +161,12 @@ def sync(api, *, checked=None, verify=False):
             if k in states:
                 state = states[k]
                 data = syncer.render(board, state)
-                data[syncer.AUTO] = data.pop("调度")
+                field = syncer.RESEARCH if board["source_id"] == "public-research" else syncer.AUTO
+                data[field] = data.pop("调度")
                 target.update(data)
-                status = "自动收录" if board["source_id"] in enabled else "信源已停用"
+                status = "论文快照" if board.get("rank_basis", "").startswith("论文快照") else "自动收录"
+                if board.get("origin_id", board["source_id"]) not in enabled:
+                    status = "信源已停用"
             else:
                 state = json.loads(row["调度"])
                 retired = any(r["label"] == "原页停更" and r["date"] == row.get("更新时间")
@@ -172,10 +182,45 @@ def sync(api, *, checked=None, verify=False):
     for table, updates in changes.items():
         if updates:
             api.write(table, updates)
+    # 新榜回读通过再关联。写入有部分成功时下一轮按 id 重读，避免重复建榜。
+    if summary["新收录"]:
+        saved, _, _ = _index(api)
+        for key in states.keys() - existing.keys():
+            if key not in saved or _delta(saved[key], desired[key]):
+                raise ValueError("新榜回读未通过")
     news = []
+    names = {s["id"]:s["name"] for s in intake.config()}
     blank = {k:False if t == 7 else "" for k,t in NEWS_FIELDS.items()}
     for row in rows:
-        delta = _delta(row, by_news.get(row["编号"], blank))
+        key = row["编号"]
+        target = dict(by_news.get(key, blank))
+        if key in associations:
+            target[queue.REASON] = reasons.for_row(row)
+        elif not row.get("推荐理由"):
+            target.pop(queue.REASON, None)
+        target[queue.FIELD] = queue.status(row, associations.get(key, []), progress.get(key), states, stamp)
+        note = queue.read_note(target)
+        if note.get("missing") and not associations.get(key) and row.get("状态") not in ("合并", "忽略") and row.get("筛选反馈") != "不相关":
+            target["新榜线索"] = True
+        if note.get("verified") and not note.get("missing"):
+            target["新榜线索"] = False
+        # 按来源和旧稿精确核对，保留手工编辑、附件、笔记、收录时间与原文。
+        fix = reasons.aac_correction(row) if key in associations else {}
+        if fix:
+            target.update(fix)
+            target["摘要状态"] = "本地编译，待核实"
+            if row.get("摘要"):
+                target.update(原文摘要=row["摘要"], 摘要=fix["中文摘要"])
+        if (fix or row.get("阅读中") and target.get(queue.REASON) and
+                "【推荐理由】" not in str(row.get("手机速读") or "")):
+            card = reading.mobile_card({**row, **fix, queue.REASON:target.get(queue.REASON, "")}, names)
+            if card:
+                target["手机速读"] = card
+        delta = _delta(row, target)
+        if fix:
+            # 逻辑行中“摘要”指原文；飞书的同名物理列保存中文。
+            delta["原文摘要"] = row.get("摘要", "")
+
         if delta:
             news.append(dict(delta, _rid=row["_rid"]))
     if news:
@@ -200,12 +245,25 @@ def _views(api):
         def hidden():
             return set((api._call("GET",url)["view"].get("property") or {}).get("hidden_fields") or [])
         old = hidden()
-        target = old | {fields[k]["field_id"] for k in ("调度",syncer.AUTO)}
+        target = old | {fields[k]["field_id"] for k in ("调度",syncer.AUTO,syncer.RESEARCH)}
         if target != old:
             api._call("PATCH", url, {"property":{"hidden_fields":sorted(target)}})
             if not target <= hidden():
                 raise ValueError("调度列未隐藏")
-    show = "手机速读 标题 中文标题 中文摘要 阅读链接 评测类型 关联榜单 选型参考 各方回应 晚上聊 我的想法".split()
+    # 仅在系统读报视图调整机器字段，不碰用户视图、筛选器或其他隐藏设置。
+    path = api._table_path(NEWS)
+    fields = api._fields(path)
+    for view in api._pages(path + "/views"):
+        if view.get("view_type") != "grid" or view["view_name"] not in ("今日读报", "今晚聊", "全部情报", "新榜线索"):
+            continue
+        url = path + "/views/" + view["view_id"]
+        prop = api._call("GET",url)["view"].get("property") or {}
+        old = set(prop.get("hidden_fields") or [])
+        hide = old | {fields[k]["field_id"] for k in (queue.FIELD, "选型参考") if k in fields}
+        hide.discard(fields[queue.REASON]["field_id"])
+        if hide != old:
+            api._call("PATCH", url, {"property":{"hidden_fields":sorted(hide)}})
+    show = "手机速读 标题 中文标题 中文摘要 阅读链接 评测类型 推荐理由 关联榜单 各方回应 晚上聊 我的想法".split()
     hide = " ".join(k for k in layout.FIELDS["情报库"] if k not in show and k != "编号")
     specs = {"情报库":{"新榜线索":("新榜线索",7,True,hide)}}
     checks = views.setup(api, compact=True, specs_override=specs)

@@ -80,7 +80,7 @@ def test_install_idempotent_and_legacy_reader_compatible(bench, tmp_path):
     assert sum(bool(r.get("调度")) for t in (MODEL, PRODUCT) for r in api.read(t)) == 32
     for table in (MODEL, PRODUCT):
         assert sync.AUTO in api.data[table][-1] and "调度" not in api.data[table][-1]
-        assert set(api.saved[f"/{table}/views/main"]["property"]["hidden_fields"]) == {sync.AUTO,"调度","保留"}
+        assert set(api.saved[f"/{table}/views/main"]["property"]["hidden_fields"]) == {sync.AUTO,sync.RESEARCH,"调度","保留"}
     lead = next(v for v in api.saved.values() if v["view_name"] == "新榜线索")
     assert lead["property"]["filter_info"]["conditions"][0]["value"] == "[true]"
     automatic, manual = api.data[lib.NEWS]
