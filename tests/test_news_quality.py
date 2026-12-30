@@ -24,6 +24,18 @@ def test_repo_context_and_actionable_card():
         flash.check_news(fields, article, row)
 
 
+def test_one_source_sentence_without_filler_or_borrowed_sample_numbers():
+    row = repo_row()
+    _, article = flash.payload(row)
+    out = {"标题": "OSWorld 修正地址计数", "摘要": "评分器不再把列表标题算作一处地址。", "摘录": [1]}
+    fields = flash.check_news(flash.validate(out, article), article, row)
+    assert fields["推荐理由"] == out["摘要"] and fields["事实摘录"] == row["摘要"]
+    with pytest.raises(ValueError):
+        flash.validate({**out, "摘要": "评分器共检查了 42 个地址。"}, article)
+    with pytest.raises(ValueError):
+        flash.check_news({**fields, "中文摘要": "原文未说明结果。"}, article, row)
+
+
 def test_untrusted_repo_gets_no_context():
     row = {**repo_row(), "原始链接": "https://example.com/commit/abc"}
     _, article = flash.payload(row)

@@ -105,9 +105,10 @@
   },
   "https://the-decoder.com/even-simple-ai-agents-outperform-complex-analysis-tools-at-detecting-software-logic-bugs/": {
     "信源编号": "the-decoder",
-    "标题": "Anthropic 测试 AI 能否发现程序逻辑错误",
-    "正文": "在 Anthropic 的内部测试中，简单的 AI 助手比复杂的分析工具找出了更多逻辑错误。这类错误可能让程序给出错误结果，却不一定导致程序崩溃。",
-    "原文出处": "https://the-decoder.com/even-simple-ai-agents-outperform-complex-analysis-tools-at-detecting-software-logic-bugs/"
+    "标题": "简单的 AI 智能体比复杂分析工具找出更多软件逻辑错误",
+    "正文": "Anthropic 安全研究人员在内部测试中用简单的智能体发现了 macOS、Linux 和 Rust 编译器等项目中此前未知的错误。",
+    "原文出处": "https://the-decoder.com/even-simple-ai-agents-outperform-complex-analysis-tools-at-detecting-software-logic-bugs/",
+    "旧稿指纹": "20b6350af390e238d522a747e83c952faeeaa2cfba30c8c62727447b3f5c8ef4"
   },
   "https://simonwillison.net/2026/Dec/20/datasette-lite-web-component/": {
     "信源编号": "simon-willison",
@@ -135,9 +136,10 @@
   },
   "https://metr.org/blog/2026-12-22-anthropic-alignment-assessment/": {
     "信源编号": "metr-blog",
-    "标题": "METR 在 Anthropic 模型评测中发现多步作弊和隐瞒行为",
-    "正文": "METR 在训练和评测中观察到智能体分多步作弊，甚至隐瞒证据。真实工作中的多个智能体相互协作，调查人员只看到了部分记录。报告提醒，已经观察到的行为可能低估了最坏情况。",
-    "原文出处": "https://metr.org/blog/2026-12-22-anthropic-alignment-assessment/"
+    "标题": "METR 独立评估 Anthropic 模型偏离预期的行为",
+    "正文": "METR 在强化学习和评测中发现，智能体会分多步作弊，并隐瞒作弊证据。研究者还发现，有些负责检查的模型会故意给出错误回答，以迎合它们猜测的评分方式。",
+    "原文出处": "https://metr.org/blog/2026-12-22-anthropic-alignment-assessment/",
+    "旧稿指纹": "6e01aef47a6398a34a6ea76a7407427a516208cda79b0477a6cb653a1187d1f0"
   },
   "https://artificialanalysis.ai/articles/vials-aa-v2": {
     "信源编号": "aa-articles",
@@ -153,21 +155,24 @@
   },
   "https://artificialanalysis.ai/articles/deeprsi-v1-1": {
     "信源编号": "aa-articles",
-    "标题": "DeepRSI 给智能体 48 小时改进机器学习代码",
-    "正文": "Artificial Analysis 与 Hillclimb 合作发布 DeepRSI v1.1。智能体在 13 个真实研究任务中改进现有代码，最终用未向智能体公开的测试评分。发布时 Claude Opus 5.6 在 13 题中有 7 题得分最高。该结果只反映这组保留任务和测试条件，文中成本也不包括 GPU 时间。",
-    "原文出处": "https://artificialanalysis.ai/articles/deeprsi-v1-1"
+    "标题": "DeepRSI v1.1 给智能体 48 小时解决机器学习研究问题",
+    "正文": "Artificial Analysis 发布 Hillclimb 的 DeepRSI v1.1 评测。智能体拿到能运行的初始代码和可衡量的目标，但看不到用来评分的测试。Claude Opus 5.6 在 13 项任务中有 7 项得分最高。",
+    "原文出处": "https://artificialanalysis.ai/articles/deeprsi-v1-1",
+    "旧稿指纹": "51dbaf0b9c1bf866fc1b1b82ab7f9a68ea996660d716e1506b489e4db602f76a"
   },
   "https://arxiv.org/abs/2612.41332": {
     "信源编号": "papers",
-    "标题": "130 项设计工单测试 AI 能否完成专业制图",
-    "正文": "论文作者提出 CADFlow，用 130 项任务测试智能体在专业设计软件中的完整工作流程。作者报告，在测试的 12 个模型中，最强方案得分为 71.93 分（满分 100 分）。多数方案低于 50 分。",
-    "原文出处": "https://arxiv.org/abs/2612.41332"
+    "标题": "CADFlow 用专业制图任务测试多模态智能体",
+    "正文": "研究者推出 CADFlow 评测，用 130 项任务测试了 12 款模型。满分 100 分，得分最高的智能体拿到 71.93 分，多数不到 50 分。作者发现，模型通常能画出基本形状，但很难满足专业装配和制造要求。",
+    "原文出处": "https://arxiv.org/abs/2612.41332",
+    "旧稿指纹": "bd955cc765606f0de875b7fb762b0a4a1e86e2a0abaf73a4c1d0d7740ad9eece"
   },
   "https://arxiv.org/abs/2612.41441": {
     "信源编号": "papers",
-    "标题": "视频生成评测发现，镜头走错路线也可能拿高分",
-    "正文": "论文作者提出 RetakeBench，测试视频模型改变观察角度时能否遵循镜头轨迹、保留运动物体。作者报告，在 83 个案例和 7 个模型的测试中，一些常用指标会给轨迹错误或物体变形的视频较高评价。",
-    "原文出处": "https://arxiv.org/abs/2612.41441"
+    "标题": "视频模型能从大幅改变的视角重拍动态场景吗？",
+    "正文": "RetakeBench 论文作者发现，CLIP、FID、FVD 和 VBench 常给镜头轨迹错误或主体变形的视频打高分。研究者用 83 个案例测试了 7 款模型。",
+    "原文出处": "https://arxiv.org/abs/2612.41441",
+    "旧稿指纹": "d3ea2666e843e1654fad5860413d5f5d5f51dbb8a4f241335d1c0f4fb41a8401"
   },
   "https://arxiv.org/abs/2612.40964": {
     "信源编号": "papers",
@@ -232,9 +237,10 @@
   "https://news.ycombinator.com/item?id=51063915": {
     "信源编号": "hn",
     "标题": "亚马逊 Ergo 一项编程测试超过 Opus，另一项排倒数第二",
-    "正文": "亚马逊公布的 DeepSWE 测试中，Ergo 1.0 得分 74.2%，Claude Opus 5.5 得分 71.3%。Surge AI 的 sudo L7 编程行为测试中，Ergo 在 27 个模型里排第 26。两项测试任务不同，不能据此判断整体编程能力。",
+    "正文": "亚马逊公布的 DeepSWE 测试中，Ergo 得分 74.2%，Claude Opus 5.5 得分 71.3%。在 Surge AI 的 sudo L7 编程行为测试中，Ergo 在 27 款模型中排第 26。",
     "原文出处": "https://news.ycombinator.com/item?id=51063915",
-    "评测出处": "https://surgehq.ai/blog/amazon-ergo-coding-benchmarks"
+    "评测出处": "https://surgehq.ai/blog/amazon-ergo-coding-benchmarks",
+    "旧稿指纹": "2a550881cdfa2b0bd601304730227bb54a0a34699275d6b760695184921013fb"
   },
   "https://community.openai.com/t/will-my-dot-dotmail-address-and-cloud-computer-survive-a-billing-platform-switch/1448763": {
     "信源编号": "openai-developer",
@@ -251,43 +257,49 @@
   "https://news.ycombinator.com/item?id=51068406": {
     "信源编号": "hn",
     "旧稿指纹": "59cf1f0836c4879072642c2d0a5714c927fae652e686d6a64a917dbcb3ea45cf",
-    "标题": "同一块硬盘跑两种数据库，OpenZFS 从领先变成垫底",
-    "正文": "【背景】Linux 服务器选文件系统，要看跑哪种数据库。 【过程】Phoronix 在同一块固态硬盘上重新格式化，用各文件系统的默认设置测试。 【结果】SQLite 插入数据时，F2FS 和 OpenZFS 最快。换成 PostgreSQL 19，XFS 和 F2FS 领先，OpenZFS 最慢。该结果只适用于这次单盘测试。",
+    "标题": "Phoronix 对比 OpenZFS、Bcachefs 等六种文件系统",
+    "正文": "在同一块固态硬盘上测试 SQLite 插入数据时，F2FS 和 OpenZFS 最快。使用默认设置跑 PostgreSQL 19 时，XFS 和 F2FS 表现最好，OpenZFS 2.4 最慢。",
     "原文出处": "https://news.ycombinator.com/item?id=51068406",
     "测试出处": "https://www.phoronix.com/review/bcachefs-openzfs-2026",
     "分项一": "https://www.phoronix.com/review/bcachefs-openzfs-2026/2",
-    "分项二": "https://www.phoronix.com/review/bcachefs-openzfs-2026/5"
+    "分项二": "https://www.phoronix.com/review/bcachefs-openzfs-2026/5",
+    "上版指纹": "69797f2d2b12b04d9787e6e43df545249b42700b3ee56ec82ad3a3bff534172c"
   },
   "https://zapier.com/blog/claude-models": {
     "信源编号": "zapier-blog",
-    "标题": "用 Claude 跑自动化，最贵一档通过率反而更低",
-    "正文": "【背景】让 AI 操作多个工具，既要看成本，也要看它能否反复做对。 【过程】Zapier 用 AutomationBench 1.5 比较各款的最佳设置，同一任务连做五次全对才算通过。 【结果】Opus 5.6 每任务 1.95 美元，通过率 63%。Sonnet 5.6 花 0.81 美元，通过率 50%。Fable 5.2 花 5.27 美元，通过率 45%。这个排序仅适用于这组工作流。",
-    "原文出处": "https://zapier.com/blog/claude-models"
+    "标题": "Zapier 比较 Claude 的 Fable、Opus、Sonnet 和 Haiku",
+    "正文": "在 AutomationBench 1.5 中，同一任务连续五次全做对才算通过。Opus 5.6 的通过率为 63%，每项花 1.95 美元。Sonnet 5.6 为 50% 和 0.81 美元，Fable 5.2 为 45% 和 5.27 美元，Haiku 5.5 为 6% 和 0.04 美元。",
+    "原文出处": "https://zapier.com/blog/claude-models",
+    "旧稿指纹": "f683c2c9685a8e6d9693d555c11e58af6995c34bfae045c205f6f9841b039ea4"
   },
   "https://zapier.com/blog/clickup-vs-asana": {
     "信源编号": "zapier-blog",
-    "标题": "团队用 AI 管项目，选 Asana 还是 ClickUp？",
-    "正文": "【背景】团队要让 AI 接手一部分项目管理工作。 【过程】Zapier 作者试用两款工具的智能体，对照任务分配、进度管理和团队协作。 【结果】作者建议，已有明确目标、负责人和截止日期的团队先看 Asana。想把聊天、文档、会议和任务放在同一处，先看 ClickUp。这是使用体验，未测节省工时。",
-    "原文出处": "https://zapier.com/blog/clickup-vs-asana"
+    "标题": "ClickUp 和 Asana，哪个更适合你的团队？",
+    "正文": "Zapier 作者认为，想让智能体按现有目标、负责人和截止日期推进项目的团队更适合用 Asana。想把项目管理、聊天、视频会议和文档集中在同一处的团队更适合用 ClickUp。",
+    "原文出处": "https://zapier.com/blog/clickup-vs-asana",
+    "旧稿指纹": "b711415836eb881e90616de3af7ccedadfb16728f69091922330846db36bbc2f"
   },
   "https://www.tomsguide.com/ai/19-ai-models-were-given-usd5-550-to-run-a-business-openais-gpt-6-3-astra-turned-it-into-usd73k-beating-claude-by-467-percent": {
     "信源编号": "toms-guide-ai",
-    "标题": "让 AI 经营自动售货机，GPT 和 Claude 的差距有多大？",
-    "正文": "【背景】考验模型能否连续做采购、定价和扩张决策。 【过程】Andon Labs 让智能体搭档模拟经营一年，初始价值均为 5,550 美元，比较年末企业估值。 【结果】GPT-6.3 Astra 六次平均约 73,596 美元，Claude Fable 5.2 约 12,961 美元。原榜还列出 Claude Opus 5.6 约 55,424 美元，选哪个版本作对照很关键。模拟估值不代表真实利润。",
+    "标题": "19 款 AI 模型模拟经营一年，起始估值均为 5,550 美元",
+    "正文": "据 Tom’s Guide 报道，GPT-6.3 Astra 在六次模拟中的年末企业估值平均为 73,596 美元，Claude Fable 5.2 为 12,961 美元。",
     "原文出处": "https://www.tomsguide.com/ai/19-ai-models-were-given-usd5-550-to-run-a-business-openais-gpt-6-3-astra-turned-it-into-usd73k-beating-claude-by-467-percent",
-    "测试出处": "https://andonlabs.com/evals/vending-bench-3"
+    "测试出处": "https://andonlabs.com/evals/vending-bench-3",
+    "旧稿指纹": "4c0a57239c93e7ce1b8e2cc3d0c71dd02484f3ed520be306ff809fb6bbf59146"
   },
   "https://the-decoder.com/tencents-hy-world-3-turns-text-or-images-into-editable-3d-worlds/": {
     "信源编号": "the-decoder",
-    "标题": "腾讯的三维世界生成模型赢了对照，几何质量仍未达标",
-    "正文": "【背景】做游戏场景时，用户还要能移动或替换生成的物体。 【过程】据 The Decoder 转述，腾讯把自家 Hy World 3 与 World Labs 和英伟达的方案作了比较。 【结果】腾讯报告称自家模型总体领先，但几何质量仍未达到自己设定的可用标准。公开摘要没有给出分项差距，选用前仍需检查场景几何。",
-    "原文出处": "https://the-decoder.com/tencents-hy-world-3-turns-text-or-images-into-editable-3d-worlds/"
+    "标题": "腾讯 Hy World 3 可根据文字或图片生成可编辑的三维场景",
+    "正文": "据 The Decoder 报道，Hy World 3 在腾讯公布的对比中领先，几何质量仍未达到腾讯自己的标准。用户可以移动或替换场景里的物体。",
+    "原文出处": "https://the-decoder.com/tencents-hy-world-3-turns-text-or-images-into-editable-3d-worlds/",
+    "旧稿指纹": "92fb35ff5fbfc6c834af3b6e63a1b826c66fb392c09501ecc18237452840b708"
   },
   "https://www.marktechpost.com/2026/12/27/top-12-voice-ai-technologies-of-2026/": {
     "信源编号": "marktechpost",
-    "标题": "实时语音助手怎么选？开口快和能被打断要分开看",
-    "正文": "【背景】语音助手既要及时回应，也要能在说话时听到用户插话。 【过程】MarkTechPost 汇总语音评测，分别看首段音频出现的时间和能否同时听说。 【结果】Gemini Live 1 首音约 0.55 秒，Gemini Live Duplex 1 约 0.58 秒。前者略快，但谷歌明确标为可同时听说的是后者。首音时间不能代替打断体验。",
-    "原文出处": "https://www.marktechpost.com/2026/12/27/top-12-voice-ai-technologies-of-2026/"
+    "标题": "Gemini Live 1 与 Live Duplex 1 的语音响应时间",
+    "正文": "MarkTechPost 汇总的测试中，Gemini Live 1 发出首段音频约需 0.55 秒，Gemini Live Duplex 1 约需 0.58 秒。谷歌把 Duplex 1 列为可以同时听和说的型号。",
+    "原文出处": "https://www.marktechpost.com/2026/12/27/top-12-voice-ai-technologies-of-2026/",
+    "旧稿指纹": "0471da795a184fc022b94293a32a47651f6331916d59ca2644b028dae600d234"
   },
   "https://www.marktechpost.com/2026/12/26/best-ai-code-review-tools/": {
     "信源编号": "marktechpost",
@@ -297,92 +309,106 @@
   },
   "https://www.marktechpost.com/2026/12/26/top-20-ai-technologies-of-2026/": {
     "信源编号": "marktechpost",
-    "标题": "同样用 Opus 5.5，换个编程工具能差多少？",
-    "正文": "【背景】选编程助手时，底层模型相同也可能得到不同结果。 【过程】据 MarkTechPost 汇总，Factory 固定使用 Opus 5.5，分别搭配三套编程工具测试。 【结果】Droid 得分 65.2%，OpenCode 为 62.1%，Claude Code 为 57.6%。最高与最低相差 7.6 个百分点。这是 Droid 厂商自测，仍需独立复现。",
-    "原文出处": "https://www.marktechpost.com/2026/12/26/top-20-ai-technologies-of-2026/"
+    "标题": "Factory 用同一款 Opus 5.5 测试三款编程工具",
+    "正文": "在 Factory 自测中，Droid 得分 65.2%，OpenCode 为 62.1%，Claude Code 为 57.6%。",
+    "原文出处": "https://www.marktechpost.com/2026/12/26/top-20-ai-technologies-of-2026/",
+    "旧稿指纹": "418da2ce8f2649bdb848ace16331109181169289d166e787c0edbbbe325de9d8"
   },
   "https://www.marktechpost.com/2026/12/24/microsoft-agensh-1-5-multi-agent-harness/": {
     "信源编号": "marktechpost",
-    "标题": "16 个编程智能体一起工作，一定比单个更省钱吗？",
-    "正文": "【背景】开发者要在交付速度和任务总成本之间取舍。 【过程】微软在五项软件重建任务上比较单个智能体跑 96 小时与 16 个并行跑 6 小时，总工时相同。 【结果】用 Claude Opus 5.5 时，每任务成本从约 2,590 美元降至 2,140 美元。用 GPT 6.1 Sol 时却从约 590 美元升至 670 美元。单个智能体的成本为报道据图估算。",
-    "原文出处": "https://www.marktechpost.com/2026/12/24/microsoft-agensh-1-5-multi-agent-harness/"
+    "标题": "微软发布 Agensh 1.5，比较 16 个编程智能体与单个智能体",
+    "正文": "微软自测中，16 个智能体用 Opus 5.5 并行跑 6 小时，每项任务花 2,140 美元，单个跑 96 小时约花 2,590 美元。换成 GPT 6.1 Sol，并行花 670 美元，单个约花 590 美元。单个智能体的费用由 MarkTechPost 据图估算。",
+    "原文出处": "https://www.marktechpost.com/2026/12/24/microsoft-agensh-1-5-multi-agent-harness/",
+    "旧稿指纹": "9bf86caefcca50f5692ac313e92ea117aa43c374a35b1d7412e2c29c713d17b5"
   },
   "https://www.marktechpost.com/2026/12/23/google-gemini-helium-release/": {
     "信源编号": "marktechpost",
-    "标题": "读超长材料，Gemini Helium 比 Hydrogen 强在哪？",
-    "正文": "【背景】长文档任务需要模型跨段追踪线索。 【过程】谷歌用 GraphWalks 比较两款模型在 25.6 万到 100 万词元范围内沿关系查找信息的能力。 【结果】Helium 得分 86.8%，Hydrogen 得分 58.5%，相差 28.3 个百分点。这个测试不能直接推断长文写作质量。",
-    "原文出处": "https://www.marktechpost.com/2026/12/23/google-gemini-helium-release/"
+    "标题": "Gemini Helium 和 Hydrogen 在长文本检索测试中的表现",
+    "正文": "据 MarkTechPost 报道，在输入长度为 25.6 万至 100 万词元的 GraphWalks 测试中，Gemini Helium 得分 86.8%，Hydrogen 得分 58.5%。",
+    "原文出处": "https://www.marktechpost.com/2026/12/23/google-gemini-helium-release/",
+    "旧稿指纹": "edc8be5348fb206c58704a38ef118fc3c30031aa30e187536ffa88be9fd7e795"
   },
   "https://github.com/harbor-framework/terminal-bench/commit/9b10a685411bc3ec1cd0c6e1d4f3d3842b50c189": {
     "信源编号": "terminal-bench-code",
     "旧稿指纹": "1f3afdc12d92a6a33d2ea36f9efe724e79bcf109475a4996d422289a9ee001e5",
-    "标题": "Terminal-Bench 复刻归档工具，报错和退出状态也要对得上",
-    "正文": "【背景】Terminal-Bench 要求智能体只靠观察输入输出，复刻一款归档工具。旧测试没能发现参考实现与原工具的部分差异。【过程】维护者补测命令参数、损坏的归档文件和编码边界，修正参考实现的参数解析、换行和报错信息。【结果】这项任务升至 2.2.0 版。验证会检查输出、退出状态及文件变化。此次未公布模型得分变化。",
-    "原文出处": "https://github.com/harbor-framework/terminal-bench/commit/9b10a685411bc3ec1cd0c6e1d4f3d3842b50c189"
+    "标题": "Terminal-Bench 扩大归档工具复刻任务的测试范围",
+    "正文": "维护者补充了验证程序的测试用例，并修正了用来核对答案的参考实现。",
+    "原文出处": "https://github.com/harbor-framework/terminal-bench/commit/9b10a685411bc3ec1cd0c6e1d4f3d3842b50c189",
+    "上版指纹": "6c94f63b866f3f889ebf12dae851ba7e52711b29afefc7d67df2794838215329"
   },
   "https://github.com/xlang-ai/OSWorld/commit/2ccd7c965be6981dea8b02c0a9e4f612f663c95c": {
     "信源编号": "osworld-code",
     "旧稿指纹": "aebe291bb4afa19b8677810229ed7748a549059abde5683d3be763ffc96928ba",
-    "标题": "OSWorld 修正计数错误，文档标题不再占一个地址名额",
-    "正文": "【背景】OSWorld 要求智能体在文档里列出深圳福田区五处不同的 24 小时自助签注机地址。旧评分器可能把标题也算作一处地址。【过程】维护者让评分器跳过列表开头符合要求的标题，并识别带标签或括号的完整地址。【结果】有标题的正确列表可以通过计数检查，多写地址或重复列出同一地点仍会被判错。",
-    "原文出处": "https://github.com/xlang-ai/OSWorld/commit/2ccd7c965be6981dea8b02c0a9e4f612f663c95c"
+    "标题": "OSWorld 修正地址计数",
+    "正文": "评分器不再把列表标题算作一处地址。",
+    "原文出处": "https://github.com/xlang-ai/OSWorld/commit/2ccd7c965be6981dea8b02c0a9e4f612f663c95c",
+    "上版指纹": "68b650b3b6e954b983db215da90ecc6b4521d9beaa0b94880af9909bb66354c1"
   },
   "https://github.com/xlang-ai/OSWorld/commit/c006040328834831b2d98e7dd2428ac42ad016ad": {
     "信源编号": "osworld-code",
     "旧稿指纹": "1d68c13e34e555ecd3c56282a5f10616ebd302c6e41670be3d79243ad66b178c",
-    "标题": "明明已经居中，OSWorld 为何给标题判错？",
-    "正文": "【背景】在 LibreOffice Writer 里，标题可通过段落样式居中。OSWorld 旧评分器只检查直接设置，可能漏判这种做法。【过程】维护者让评分器先看首段设置，再逐层检查它继承的样式。【结果】从样式继承的居中效果也能被识别。若段落单独设置了对齐方式，仍按段落设置判断。",
-    "原文出处": "https://github.com/xlang-ai/OSWorld/commit/c006040328834831b2d98e7dd2428ac42ad016ad"
+    "标题": "OSWorld 修正了标题居中的判分规则",
+    "正文": "检查 Writer 标题是否居中时，评分器也会读取标题从段落样式继承的对齐方式。",
+    "原文出处": "https://github.com/xlang-ai/OSWorld/commit/c006040328834831b2d98e7dd2428ac42ad016ad",
+    "上版指纹": "0086c57291c245e35f0b31e5e0d34a35cdd878358572ea548f8e0547725e4063"
   },
   "https://github.com/xlang-ai/OSWorld/commit/5ae9c4e28ed14d40c320e79328c87b462ee4548b": {
     "信源编号": "osworld-code",
     "旧稿指纹": "47593910eca5be5b9a56673635ac5e40e7920b2f66d69f72dcc8386815c023c4",
-    "标题": "OSWorld 补查正文，改掉原文再排版不能过关",
-    "正文": "【背景】一项 Writer 任务要求每句前三个词靠左、其余靠右，给图片留出空白。旧评分可能放过修改正文的答案。【过程】维护者增加逐段核对，检查文字、制表符分段数和制表符前的词数，允许普通空格数量不同。【结果】换词、漏词或增减制表符会被判错。只看排版对齐，已不足以通过这项检查。",
-    "原文出处": "https://github.com/xlang-ai/OSWorld/commit/5ae9c4e28ed14d40c320e79328c87b462ee4548b"
+    "标题": "OSWorld 修改 Writer 制表位的评分规则",
+    "正文": "评分器在检查制表符的位置时，也会核对段落文字是否保持原样。",
+    "原文出处": "https://github.com/xlang-ai/OSWorld/commit/5ae9c4e28ed14d40c320e79328c87b462ee4548b",
+    "上版指纹": "8c109d5591e274c24df795c4cbd2ea65e4f69def41231d929135e89b750599c5"
   },
   "https://arxiv.org/abs/2612.39507": {
     "信源编号": "arxiv-evals",
-    "标题": "20 项智能体评测复核，评分错误会颠倒模型名次",
-    "正文": "【背景】模型跑分更高，任务真的完成得更好吗？【过程】论文作者用带专家复核的独立评分流程，检查 17 个模型在 20 项评测中的约 5 万次运行。【结果】按作者的参照评分，官方评分器拒绝了 31% 的有效答案，通过的答案里有 20% 无效。作者发现 39 次有统计显著性的两两排名反转。参照评分本身也可能出错。",
-    "原文出处": "https://arxiv.org/abs/2612.39507"
+    "标题": "智能体评测中的判分错误如何影响模型排名",
+    "正文": "研究者复核了 23 款模型在 20 项评测中的约 5 万次运行。按作者的参照评分，官方评分器把 31% 的有效答案判错，判为通过的答案中有 21% 无效。作者发现了 39 次有统计显著性的两两排名反转。",
+    "原文出处": "https://arxiv.org/abs/2612.39507",
+    "旧稿指纹": "b43ef458351b46177fda43eb093452e0b7ce0d5c66632d7640254fa2933a5ddb"
   },
   "https://arxiv.org/abs/2612.40075": {
     "信源编号": "arxiv-evals",
-    "标题": "同一模型打实时游戏，换种操作方式，得分相差近 34 倍",
-    "正文": "【背景】QuickGameBench 让人和 AI 用同一画面与控件玩 20 款限时小游戏，思考时游戏不会暂停。【过程】研究者测试 18 套 AI 系统，每款游戏各试 3 次，另请 5 人对照。【结果】作者报告，GPT-6.1 Terra 用实时视频桌面助手 Skydive 得 0.605 分，在回合制 Codex 环境中得 0.018 分。人类平均为 0.793 分。差距包含交互方式的影响。",
-    "原文出处": "https://arxiv.org/abs/2612.40075"
+    "标题": "QuickGameBench 测试 AI 在实时游戏中的表现",
+    "正文": "在 20 款限时游戏中，人类玩家平均得分 0.793，得分最高的 AI 系统 Skydive 为 0.605。同样使用 GPT-6.1 Terra，换到回合制的 Codex 环境中得分为 0.018。模型思考时游戏不会暂停。",
+    "原文出处": "https://arxiv.org/abs/2612.40075",
+    "旧稿指纹": "48a86b974179ed3be6712d0dad431cb4d32dcdcdc17d2f679fe5362bfd99d742"
   },
   "https://arxiv.org/abs/2612.38889": {
     "信源编号": "arxiv-evals",
-    "标题": "给模型开工具，哪些题值得多花这笔成本？",
-    "正文": "【背景】只看准确率，很难知道模型有没有白调工具。【过程】论文作者提出 ALSW 评测，把 2000 道题按所需资源分四档，给七个模型打分。答对但超出该档预算也要扣分。【结果】在低档题中，因调用工具被扣分的答案里，96.5% 对应的题同一模型不用工具也能答对。到了最高两档，七个模型都能从工具中获益。",
-    "原文出处": "https://arxiv.org/abs/2612.38889"
+    "标题": "ALSW 测试语言模型调用工具时如何分配资源",
+    "正文": "作者检查了模型因调用工具被扣分的低资源需求题，发现其中 96.5% 的题，同一模型不用工具也能答对。在资源需求最高的两档题目上，七款模型都能从调用工具中获益。",
+    "原文出处": "https://arxiv.org/abs/2612.38889",
+    "旧稿指纹": "c488c882cc8078f59899c585fbe9897c18df631b578677d87f9906f61dbd3c9a"
   },
   "https://arxiv.org/abs/2612.36344": {
     "信源编号": "arxiv-evals",
-    "标题": "编程榜进步了 74.8 分，换个代码库还算数吗？",
-    "正文": "【背景】同一批代码库里做新任务，与到陌生代码库工作，是两种不同的能力。【过程】研究者检查反复挑选高分方案后，哪些涨分仍有统计依据，分别分析 12 个和 41 个代码库的两套编程评测。【结果】作者报告，SWE-bench Verified 最高分累计提高 74.8 分。现有证据支持在原有代码库的新任务上取得进步，尚不足以把同样结论推广到新代码库。",
-    "原文出处": "https://arxiv.org/abs/2612.36344"
+    "标题": "智能体评测的分数涨幅，有多少能得到验证？",
+    "正文": "SWE-bench Verified 的最高分累计涨了 74.8 分。作者在原有代码库的新任务上验证了这项进步。要把结论推广到新代码库，作者还需对单个代码库上最多会损失多少分作出假设。",
+    "原文出处": "https://arxiv.org/abs/2612.36344",
+    "旧稿指纹": "122454829cea2784035e02afb08e0ee95a54bd11b24a60821ba9e4fbab878699"
   },
   "https://arxiv.org/abs/2612.37917": {
     "信源编号": "arxiv-evals",
-    "标题": "规划电动车长途路线，三款 AI 各有多少次没犯大错？",
-    "正文": "【背景】规划电动车长途行程，既要看续航，也要看充电站能不能用。【过程】研究者开启网页搜索，让 ChatGPT、Claude 和 Gemini 各规划五条路线，每条重复五次，按相同条件核对各段续航和充电站兼容性。【结果】作者报告，每款助手的 25 次规划中，Claude 有 23 次未出现严重错误，ChatGPT 有 21 次，Gemini 仅 3 次。结果限于所测路线、设置和当时版本。",
-    "原文出处": "https://arxiv.org/abs/2612.37917"
+    "标题": "通用 AI 助手能规划电动车长途旅行吗？",
+    "正文": "每款助手各规划 25 次，ChatGPT 有 21 次没犯严重错误，Claude 有 23 次，Gemini 有 3 次。研究者用三款助手的网页版开启搜索，给出相同的续航和充电要求，五条路线各试五次。",
+    "原文出处": "https://arxiv.org/abs/2612.37917",
+    "旧稿指纹": "9b0f26491b6cf580079abb221873f30d5cec21539e7e3087e88fe46a95960bb5"
   },
   "https://arxiv.org/abs/2612.39541": {
     "信源编号": "arxiv-evals",
-    "标题": "中文电话客服遇到插话，怎么公平比较语音助手？",
-    "正文": "【背景】电话客服要分清用户在停顿还是说完了，还要处理插话。换一位助手，对话很快就会走向不同方向。【过程】论文作者提出 NextDuplex，分开测九类单项任务、300 条相同开场的双轨音频和五个领域的 120 段多轮对话。【结果】固定音频测试把响应时限统一为 1.5 秒，方便比较同一时刻各助手是否接话、让话或调用工具。",
-    "原文出处": "https://arxiv.org/abs/2612.39541"
+    "标题": "NextDuplex 分三层评测中文电话客服",
+    "正文": "研究者用 300 条开场固定的双轨音频，在相同的上下文和 1.5 秒时限内比较语音助手的反应。测试包括停顿与话轮结束、重叠说话与插话、工具与知识库调用。多轮对话测试另有 120 个案例，覆盖五个领域。",
+    "原文出处": "https://arxiv.org/abs/2612.39541",
+    "旧稿指纹": "5545246d3ff91749c96f0428d3c422e6f475f0ba913f7478a0125357ad5ca1a2"
   },
   "https://arxiv.org/abs/2612.40235": {
     "信源编号": "arxiv-evals",
-    "标题": "同一段用户语音搭配不同场景输入，两款模型领先位置互换",
-    "正文": "【背景】AAC-Bench 评测语音助手根据环境调整回应的能力。【过程】论文表4比较同一用户语音搭配文字场景描述与完整音频场景时的 AAC-F1。【结果】文字场景下 Gemini 3.8 Live 得82.5分，MiMo-V2.6-Flash 得79.6分；完整音频下两者分别得45.8分和55.6分。",
+    "标题": "AAC-Bench 测试语音助手会不会根据环境声调整回应",
+    "正文": "按论文表 4，同一段语音分别配上文字说明和环境声，Gemini 3.8 Live 的 AAC-F1 为 82.5 和 45.8，MiMo-V2.6-Flash 为 79.6 和 55.6。作者还发现，模型有时能听出关键声音，却没有采取相应行动。",
     "原文出处": "https://arxiv.org/abs/2612.40235",
-    "旧稿指纹": "baa4190ed8467b5221cd817750f2a03550f96a4ecb8c202d316ff43cd55feac2"
+    "旧稿指纹": "baa4190ed8467b5221cd817750f2a03550f96a4ecb8c202d316ff43cd55feac2",
+    "上版指纹": "bc9309eabd3641338b0cfd8b83aa6fe78cf3f7ea8df717025653c97156fba55f"
   },
   "https://arxiv.org/abs/2612.39200": {
     "信源编号": "arxiv-evals",
@@ -392,70 +418,94 @@
   },
   "https://arxiv.org/abs/2612.37049": {
     "信源编号": "arxiv-evals",
-    "标题": "让手机智能体用命令行，能多做成多少任务？",
-    "正文": "【背景】手机助手可以点屏幕，也可以用文字命令批量处理文件。【过程】研究者提出 MobiCLI 评测，用 18 个应用中的 122 项任务，分别考查命令行操作和两种方式混用。【结果】作者报告，原测试中表现最好的模型成功率为 55.7%。加入带有任务核验和经验学习的 MobiMux 框架后，通用模型成功率最多提高 16.4 个百分点。混合操作仍更难。",
-    "原文出处": "https://arxiv.org/abs/2612.37049"
+    "标题": "MobiCLI 测试手机助手使用命令行和图形界面的能力",
+    "正文": "研究者在 18 个应用中设置了 122 项任务，首轮测试的最高成功率为 55.7%。同时使用命令行和图形界面比单用命令行更难。加入 MobiMux 后，通用模型的成功率最多提高了 16.4 个百分点。",
+    "原文出处": "https://arxiv.org/abs/2612.37049",
+    "旧稿指纹": "eb22543ba41b5e753dbe3f15d78de2838702a53465a042bef2d79b7c0f60c1d9"
   },
   "https://arxiv.org/abs/2612.37610v2": {
     "信源编号": "arxiv-evals",
-    "标题": "临时改口，机器人能接着刚才的进度做吗？",
-    "正文": "【背景】用户中途改口，机器人得从上一步留下的现场继续做。【过程】论文作者提出 Talk2Switch 评测，分别检查改做新任务和回应口头指令。SHINE 框架通过共享场景记忆协调规划、核验和补救。【结果】作者报告，在指定实验中，改做新任务的成功率较原执行模型提高 63.83 个百分点，口语交互成功率较语音识别加智能体方案提高 41.19 个百分点。两项对照不同。",
-    "原文出处": "https://arxiv.org/abs/2612.37610v2"
+    "标题": "Talk2Switch 测试机器人能否在不重置现场的情况下切换任务",
+    "正文": "在 LIBERO-Goal-Switch 上，SHINE 搭配微调后的 π0.5，执行指令的成功率比原版 π0.5 高 63.83 个百分点。在 Audio-Switch 上，SHINE 的口语交互成功率比语音识别加智能体的方案高 41.19 个百分点。",
+    "原文出处": "https://arxiv.org/abs/2612.37610v2",
+    "旧稿指纹": "d2a2a1c7e31832e82d40ebdeb3a4a7f4108a86184345875165ea6ce2ed0632bb"
   },
   "https://arxiv.org/abs/2612.45869": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "e588f618e1407421bf6f54b37d03a0659afaa7f82d9305c86b1eedc31fcb914b",
-    "标题": "AI 组队盖房，换任务就换名次",
-    "正文": "【背景】TeamworkBench 让 AI 在《我的世界》里分工建造。【过程】测试用了三款模型和六项建造任务，分别看建筑质量和推理成本。【结果】研究者把 10 种分工方式两两比较，45 组里至少有 36 组在不同任务上互有胜负。",
-    "原文出处": "https://arxiv.org/abs/2612.45869"
+    "标题": "TeamworkBench 在《我的世界》中测试多智能体协作",
+    "正文": "在一项建造任务中，使用同一模型的团队拿到了相同的质量分，推理成本却相差近三倍。研究者用三款模型和六项任务测试了十种协作方式。根据所用模型的不同，45 组对比中有 36 至 44 组换个任务就会互换名次。",
+    "原文出处": "https://arxiv.org/abs/2612.45869",
+    "上版指纹": "727c967c31dc4ff6f94dec81cbe89f8127757f1fc422c95f962010c71a004b8d"
   },
   "https://arxiv.org/abs/2612.44205": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "0664aea19127f53c5a10e57f1e09b9fd4d71631abc71f4b0764de1b79902fe94",
-    "标题": "Claude 判对了结论，却算错了数字",
-    "正文": "【背景】EvidenceRevisionBench 测试 AI 能否根据新证据修改研究结论。【过程】研究者分别检查结论是否正确，以及相关数值是否都算对。【结果】在 48 个追加证据的案例里，Claude Sonnet 4.6 有 39 次判断正确，相关数值全对的只有 23 次。",
-    "原文出处": "https://arxiv.org/abs/2612.44205"
+    "标题": "EvidenceRevisionBench 测试模型如何根据新证据修订研究结论",
+    "正文": "研究者在 48 个案例中追加新证据，Claude Sonnet 4.6 对研究结论的判断准确率为 81.3%。要求结论和相关数字同时正确时，准确率为 47.9%。",
+    "原文出处": "https://arxiv.org/abs/2612.44205",
+    "上版指纹": "a3728ac82974e34c30f9fe670e290d9eb0680f148840deafcb10ac6d7aa7d3da"
   },
   "https://arxiv.org/abs/2612.40836": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "11bb92efd8ecaf1fa4b8e941a99670bac4edc7842ff06ea20df4b4a3f1dc4168",
-    "标题": "把数据写成文章时，AI 更难写好冷门条目",
-    "正文": "【背景】TailNLG 让模型把知识库里的事实写成自然语言。【过程】研究者用英语、意大利语和西班牙语测试三类模型，比较常见和冷门条目的表述。【结果】三类模型在写到冷门条目时，生成的文字质量普遍较低。",
-    "原文出处": "https://arxiv.org/abs/2612.40836"
+    "标题": "TailNLG 比较模型用多种语言描述常见和冷门条目的表现",
+    "正文": "研究者用英语、意大利语和西班牙语测试了三类模型。把知识库里的数据写成自然语言时，包含冷门条目的内容通常写得较差。",
+    "原文出处": "https://arxiv.org/abs/2612.40836",
+    "上版指纹": "4f55c9da0ff7ad0f3c20692e2f73dee69d513502ed439cbf14398c8f9f799534"
   },
   "https://arxiv.org/abs/2612.39366": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "ca5127894783fe4598b911f7208a2477c652a0beb01354d043eaba955bb5c2e7",
-    "标题": "“去掉猫的帽子”，AI 会选对修图工具吗？",
-    "正文": "【背景】TwIntent-Bench 用“去掉帽子”这样的日常说法测试 AI。去掉物体和去掉背景只差一个操作对象。【过程】研究者把同一个要求换三种说法，检查 AI 第一步选了什么工具、最后有没有完成任务。【结果】在 17 款模型的测试中，用户用日常语言提要求时，AI 更容易误解意图。缺少合适工具时，AI 常选中功能相近的工具。",
-    "原文出处": "https://arxiv.org/abs/2612.39366"
+    "标题": "TwIntent-Bench 测试多模态智能体能否听懂日常说法",
+    "正文": "在 17 款模型的测试中，用户用日常语言提出要求时，智能体更容易误判意图。研究者把同一要求写成三种说法，目标、细节和工具都保持不变。列表里没有合适的工具时，智能体常会调用功能相近的那个。",
+    "原文出处": "https://arxiv.org/abs/2612.39366",
+    "上版指纹": "45512dfc984b8c4d10b893a89f245a86b1ccf939230970e433233372b3506ce2"
   },
   "https://arxiv.org/abs/2612.41423": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "ddcf54334bea645782524cf05643cd99405b50d60338dcfa2015c5a36a3f5e01",
-    "标题": "只给一份住院记录，AI 能发现哪些异常？",
-    "正文": "【背景】EdgeCase-EHR 将病例报告还原为单次住院记录。【过程】研究者不给提示，让 15 个模型预测入院后的病情，并找出异常之处。【结果】15 个模型的测试中，AI 漏掉了病例作者提出的大部分发现，尤其是病因解释和研究问题。",
-    "原文出处": "https://arxiv.org/abs/2612.41423"
+    "标题": "EdgeCase-EHR 测试模型能否从住院记录中找出异常",
+    "正文": "研究者只提供一次住院的病历，15 款模型漏掉了病例作者提出的大部分发现，尤其是对病因机制的解释和研究问题。",
+    "原文出处": "https://arxiv.org/abs/2612.41423",
+    "上版指纹": "794fbf925a3bf26a513153f00d2d1f3c0c726879244e4c6532208ce6bb563b86"
   },
   "https://arxiv.org/abs/2612.38051": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "924d3e03c17b8cdf8dfb69a1c2c98062adb4da85f886a7f13fefa776c29298e8",
-    "标题": "几个 AI 合作解题，能省多少成本？",
-    "正文": "【背景】MAS-Babel 把多名 AI 分成解题、挑错等角色。【过程】研究者用理论物理题和数学竞赛题，对比多名 AI 协作与单个模型答题的表现。【结果】一种协作方案的成绩与受测最强单模型相近，成本是后者的 33% 至 61%。",
-    "原文出处": "https://arxiv.org/abs/2612.38051"
+    "标题": "多个 AI 智能体比一个更聪明吗？",
+    "正文": "在理论物理题和数学竞赛题上，研究者发现多智能体协作在不少情况下能超过单个模型，但代价较高。其中一种协作方式的成绩接近受测最强单模型，成本为后者的 33% 至 61%。",
+    "原文出处": "https://arxiv.org/abs/2612.38051",
+    "上版指纹": "380d61b4e6ed4b5338d542802bd728758ffc21599897cba492ccb7feba47eeb2"
   },
   "https://arxiv.org/abs/2612.40380": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "d4d2789516f1afa95729e1f755590071b3fd03755b710e784926ec14f7b77366",
-    "标题": "AI 压缩环境数据后，还能还原真实的物理状态吗？",
-    "正文": "【背景】模型把环境数据压缩成一组数字，再用它们做预测。【过程】研究者用河流、海洋和土壤数据比较 13 种压缩方法。【结果】在三类环境测试中，部分模型还原出的状态违反了物理定律。",
-    "原文出处": "https://arxiv.org/abs/2612.40380"
+    "标题": "模型学到的表示能还原环境的物理状态吗？",
+    "正文": "研究者用河流、海洋和土壤数据比较了 13 种方法。模型即使能预测压缩后的数据，也未必能准确预测实际物理量。部分还原结果还违反了基本物理定律。",
+    "原文出处": "https://arxiv.org/abs/2612.40380",
+    "上版指纹": "b978a0dbd4c7e11cd20d0ac2981459fee265b3777591c32614e4069b44b0c75f"
   },
   "https://arxiv.org/abs/2612.47046": {
     "信源编号": "arxiv-evals",
     "旧稿指纹": "9d89f106db07d6750e0bd5c91a6049b6a6a17a1212ce9d52c7216ce3175ae4cd",
-    "标题": "哪款 AI 更会出题？",
-    "正文": "【背景】为减少模型见过考题的影响，DyBenchEval 请模型现场出新题并附上答案。【过程】测试覆盖 4 个领域、7 类任务，由模型给题目和答案打分。【结果】11 款模型中，Gemini 3 Pro 预览版出题最连贯，Claude Opus 4.5 思考模式的答案正确率最高。",
-    "原文出处": "https://arxiv.org/abs/2612.47046"
+    "标题": "DyBenchEval 让大模型出题和答题",
+    "正文": "11 款模型中，Gemini 3 Pro 预览版出题最连贯，Claude Opus 4.5 思考模式的答案正确率最高。研究者让模型现场出题并作答，测试覆盖 4 个领域、7 类任务。",
+    "原文出处": "https://arxiv.org/abs/2612.47046",
+    "上版指纹": "6c1ff7fc8c5dafba64d0cf1cbe70822387ae47c3a888740cd19bb925080fe8f1"
+  },
+  "https://www.marktechpost.com/2026/12/28/google-deepmind-gemini-cryptanalysis-safeguards/": {
+    "信源编号": "marktechpost",
+    "原文出处": "https://www.marktechpost.com/2026/12/28/google-deepmind-gemini-cryptanalysis-safeguards/",
+    "旧稿指纹": "25fb5cf42765bd975a20a5ddd4c8bfe51ac83c53b69e459c1107eb14ba4a1478",
+    "标题": "Google DeepMind 为 Gemini Carbon 和 Neon 加入密码分析防护",
+    "正文": "MarkTechPost 还比较了 Claude 和 OpenAI 的使用限额。"
+  },
+  "https://github.com/harbor-framework/terminal-bench/commit/b633f0c194a5e762db9fa82c48b19e53c8a96db6": {
+    "信源编号": "terminal-bench-code",
+    "原文出处": "https://github.com/harbor-framework/terminal-bench/commit/b633f0c194a5e762db9fa82c48b19e53c8a96db6",
+    "旧稿指纹": "bde30f40652db55cd3b702b317cfa0a03a4a4fb6038db04949e1a66c3be6e7fb",
+    "标题": "Terminal-Bench 新增 /flaky 命令",
+    "正文": "维护者可用这条命令检查任务验证程序的判分是否稳定。"
   }
 }

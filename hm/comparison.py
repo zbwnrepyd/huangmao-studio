@@ -112,7 +112,7 @@ def comparable(row):
     return False
 
 _METHOD = re.compile(
-    r"对照|同一|相同|基于|测试|评测|样本|采用|任务|工作流|实验|测量|限制|条件|局限|不代表|"
+    r"对照|同一|相同|基于|测试|评测|样本|采用|任务|工作流|实验|测量|限制|条件|局限|不代表|仅限|仅在|未能|除外|"
     r"\b(?:test\w*|using|tasks?|measured|evaluat\w*|ran|trials?|benchmarks?|"
     r"under|conditions?|limitations?|results?|caveats?|samples?|however)\b", re.I)
 _OUTCOME = re.compile(r"得分|领先|优于|落后|快了|更快|更便宜|超过|低于|高于|胜出|打平|%|美元|元/|更适合|不如")
@@ -134,25 +134,20 @@ def focus(lines, title):
     ]
 
 
+def has_result(text):
+    return bool(_OUTCOME.search(text) or comparable({"摘要": text})
+                or re.search(r"相比|相差|分别为|快于|慢于|便宜|贵了|反超|持平|落后|胜过|排在", text))
+
+
 def native(title, raw):
-    """中文源直接摘原句，不用模型改写，也不借用其他文章补足缺项。"""
-    parts = [x.strip() for x in re.split(r"(?<=[。！？])|\n", raw) if x.strip()]
+    """原生中文只取完整的结果和条件，无结果的提问保留为线索。"""
+    parts = [x.strip() for x in re.split(r"(?<=[。！？])|\n", raw)
+             if x.strip().endswith("。") and not re.search(r"谁|哪个|哪款|[?？…]", x)]
     selected = focus(parts, title)
-    basis = [x for x in selected if comparable({"摘要": x})]
-    result = next((x for x in basis if not re.search(r"谁|哪个|哪款|[?？]", x) and (
-        _OUTCOME.search(x) or _STRONG.search(x) and not re.search(r"对比|横评|vs", x, re.I))), None)
-    if not result:
-        result = next((x for x in selected if _OUTCOME.search(x) and not re.search(r"谁|哪个|哪款|[?？]", x)), None)
-    method = next((x for x in selected if x != result and _METHOD.search(x)), None)
-    context = next((x for x in basis if x not in (method, result)), title)
-    if not comparable({"标题": context}) and result and not (_CONTEXT.search(context) or _METHOD.search(context)):
-        context = next((x for x in selected if x not in (result, method) and _METHOD.search(x)), "原文未单独交代")
-    if context == result:
-        context = "原文未单独交代"
-    def fit(text, n):
-        return text if text and len(text) <= n and "…" not in text else "原文片段未说明"
-    if result and len(result) > 125:
+    outcomes = [x for x in selected if _OUTCOME.search(x) or
+                _STRONG.search(x) and not re.search(r"对比|横评|vs", x, re.I)]
+    if not outcomes:
         return ""
-    content = (f"【背景】{fit(context, 55)} 【过程】{fit(method, 65)} "
-               f"【结果】{fit(result, 125)}")
-    return content if content.endswith(("。", "！", "？", ".")) else content + "。"
+    # 保留原句顺序和相邻限制条件，篇幅过长时交给快讯模型整理。
+    brief = "".join(x for x in dict.fromkeys(parts) if x in selected)
+    return brief if len(brief) <= 220 else ""

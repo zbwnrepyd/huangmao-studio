@@ -236,9 +236,7 @@ def candidates(db, featured=()):
         current = db.get("情报库", row["编号"])
         if not matches(current, row, catalog) or reading._reading_note(current):
             continue
-        title, summary = reading.content(current)
-        if (digest.ready(title, summary) and digest.meaningful_news(summary)
-                and reading._public(current)):
+        if digest.original_brief(current) and reading._public(current):
             continue
         stamp = _time(row.get("发布时间") or current.get("采集时间"))
         if not stamp or not timedelta(0) <= now - stamp <= window:

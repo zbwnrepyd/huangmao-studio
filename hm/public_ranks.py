@@ -38,7 +38,7 @@ def masthead(title, nav=NAV):
 def _intro(b):
     """任务解释与目录共用一份，具体例子来自对应榜单的测试说明。"""
     if b.get('id') == 'auto-aac-bench':
-        return '听到环境声，助手该怎么回应？'
+        return '环境声对语音助手回应的影响。'
     if b.get('id') == 'auto-f77821c3a27bb9345123':
         return '机械、电路等 130 项制图任务。'
     return (enrich(b) if b.get('source_id') else b).get('summary', '')
@@ -116,7 +116,9 @@ def rank_html(kind, *, static=False, snapshot=None, related=None):
         name = _esc(b['name'])
         task = _esc(TASKS.get(raw_id) or b['name'])
         publisher = _esc(b.get('publisher', ''))
-        label = name if name != task else publisher
+        label = publisher if name == task else name
+        if publisher and publisher not in label:
+            label += ' · ' + publisher
         item = current.get(raw_id) or {}
         entries = item.get("rows", [])
         vendor_set = '|'.join(sorted({v for _, n, _ in entries if (v := vendor(kind, raw_id, n))}))

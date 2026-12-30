@@ -123,13 +123,14 @@ def test_summary_evidence_and_native():
             flash.check_comparison({**ok,**change}, evidence)
     _, zh = reading.content(article(标题="编程工具实测",摘要="公司召开新品发布会。团队测试了相同的工单。Claude 比 Gemini 快了 5 秒。"))
     assert "发布会" not in zh and "5 秒" in zh and "相同的工单" in zh
-    assert all(tag in zh for tag in ("【背景】","【过程】","【结果】"))
+    assert zh == "团队测试了相同的工单。Claude 比 Gemini 快了 5 秒。"
+    plain = dict(中文摘要="编程测试中，Claude 优于 Gemini。", 事实摘录=line)
+    assert flash.check_comparison(plain, evidence) == plain
 
 
 def test_native_question_is_not_an_outcome():
     summary = comparison.native("合同审查工具实测", "Claude 和 Gemini 哪个更快？两者用了相同的合同。")
-    assert "【结果】原文片段未说明" in summary
-    assert "相同的合同" in summary
+    assert not summary
 
 
 @pytest.mark.parametrize("event,force", [("workflow_dispatch",True),("schedule",False)])
@@ -203,3 +204,8 @@ def test_repair_matched_empty_machine_summary_only():
     assert not reading._reusable_fields({**row,**patch})
     for change in (dict(摘要状态="人工编辑"),dict(我的想法="保留"),dict(中文标题="手工改过"),dict(信源编号="other")):
         assert not reading._reusable_fields({**row,**change})
+
+
+def test_native_comparison_retains_the_authors_limits_in_order():
+    source = "在相同的任务中，Claude 比 Gemini 快了 5 秒。结果仅限这批样本。"
+    assert comparison.native("工具比较", source) == source

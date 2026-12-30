@@ -3,7 +3,6 @@
 import argparse
 import os
 import copy
-import hashlib
 import json
 import re
 from collections import Counter
@@ -148,10 +147,7 @@ def mobile(api, apply=False):
         note = notes.get(row.get("原始链接"))
         if not isinstance(note, dict) or not note.get("旧稿指纹"):
             continue
-        normalized = (re.sub(r"\s+", "", str(row.get(k) or "")).replace("、", "，")
-                      for k in ("中文标题", "中文摘要"))
-        fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
-        if fingerprint != note["旧稿指纹"] or reading._reading_note(row) != note:
+        if not reading.previous_copy(note, row.get("中文标题"), row.get("中文摘要")) or reading._reading_note(row) != note:
             continue
         hits += 1
         card = by_id.get(row["编号"], {}).get("手机速读") or ""

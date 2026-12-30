@@ -16,10 +16,12 @@ def valid_reason(sentence, source):
     from . import reasons
     if not isinstance(sentence, str) or not sentence or _text(sentence, 105) != sentence:
         return False
-    if (source.get("url") == reasons.AAC_URL and source.get("summary") == reasons.AAC_SUMMARY
-            and sentence == reasons.AAC_REASON):
-        return True
     summary = source.get("summary", "")
+    # 旧快照曾单独计算两个分差。只有原来那一条可以使用正文以外的旧首句。
+    if (source.get("url") == reasons.AAC_URL
+            and sentence == "同一段用户语音，场景用文字描述时 Gemini 领先 2.9 分，换成合成环境声后 MiMo 领先 9.8 分。"):
+        note = reading._reading_notes(intake.ROOT / "registry" / "reading-notes.json").get(reasons.AAC_URL, {})
+        return reading.previous_copy(note, source.get("title"), summary)
     return reasons._valid(sentence, summary, summary, source.get("title", ""))
 
 

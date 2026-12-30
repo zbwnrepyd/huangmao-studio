@@ -76,14 +76,43 @@ def meaningful_comparison(summary):
     return any(not missing(part) for part in parts.groups())
 
 
-def meaningful_news(summary):
-    """产品比较和评测事件共用的三段格式校验。"""
+def meaningful_news(summary, *, evidence=""):
+    """新快讯须有对应的原文摘录。旧卡继续按原格式校验。"""
+    if "【" not in summary:
+        return bool(isinstance(evidence, str) and evidence.strip() and chinese(summary)
+                    and summary.endswith("。") and not re.search(
+                        r"[?？]|(?:原文(?:片段)?|片段|文中)未(?:说明|披露|提供|给出|报告)"
+                        r"|^(?:暂无|未提供|未披露|未说明|无正文)", summary))
     if not meaningful_comparison(summary):
         return False
     process, outcome = summary.split("【过程】", 1)[1].split("【结果】", 1)
     # 有背景但过程和结果都只是占位语的旧卡，留在原始情报。
     return not all(re.match(r"\s*(?:原文(?:片段)?|片段|文中)?未(?:说明|披露|提供|给出)", text)
                    for text in (process, outcome))
+
+
+def original_brief(row):
+    """中文原句能独立交代评测或比较时，保留原文，不请求翻译。"""
+    from . import comparison, news_policy
+    title, raw = row.get("标题"), str(row.get("摘要") or "").strip()
+    if not ready(title, raw):
+        return ""
+    if meaningful_news(raw) and len(raw) <= 220:
+        return raw
+    if row.get("采集方式") != "自动" or "【" in raw:
+        return ""
+    if comparison.comparable(row):
+        return comparison.native(title, raw)
+    if (len(raw) <= 180 and meaningful_news(raw, evidence=raw)
+            and news_policy._RESULT.search(raw) and news_policy.decide(row)["decision"] == "ready"):
+        return raw
+    return ""
+
+
+def compiled_news(row):
+    """原始中文片段和手写备注不能充当自动快讯的摘录。"""
+    evidence = row.get("事实摘录") if row.get("摘要状态") in ("机器摘录，待核实", "本地编译，待核实") else ""
+    return meaningful_news(row.get("中文摘要") or "", evidence=evidence)
 
 
 def ready(title, summary):
