@@ -405,9 +405,8 @@ def execute(a):
             pending = translation.pending_count(db)
             print("今日候选事件", len(featured), "七天待补中文事件", pending)
             new = [r for r in db.rows("情报库") if r["编号"] not in prior and r.get("采集方式") == "自动"]
-            summaries = [str(r.get("中文摘要") or "") for r in new]
-            ready = sum(all(tag in text for tag in ("【背景】", "【过程】", "【结果】")) for text in summaries)
-            print("新增自动新闻", len(new), "其中三段摘要", ready,
+            ready = sum(reading.comparison_ready(r, catalog=catalog) for r in new)
+            print("新增自动新闻", len(new), "其中中文快讯", ready,
                   "新跑分新闻", sum(bool(r.get("跑分编号")) for r in new))
             print("在读待补原因", reading.coverage_report(db)["待补原因"])
     elif cmd == "brief":

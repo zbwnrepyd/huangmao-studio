@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from . import editor, intake, intel, digest, comparison, news_policy, events
+from . import editor, intake, intel, digest, news_policy, events
 from .store import uid
 
 
@@ -62,13 +62,7 @@ def content(row):
             title = structured.get("中文标题") or str(row.get("标题") or "").strip()
         if not summary:
             raw = str(row.get("摘要") or "").strip()
-            if digest.chinese(title) and digest.meaningful_news(raw or "") and len(raw) <= 220:
-                summary = raw
-            elif (not structured and row.get("采集方式") == "自动" and
-                    digest.ready(row.get("标题"), raw) and comparison.comparable(row)):
-                summary = comparison.native(title, raw)
-            else:
-                summary = structured.get("中文摘要") or _native_summary(raw)
+            summary = structured.get("中文摘要") or digest.original_brief(row) or _native_summary(raw)
     return title, summary
 
 
@@ -78,6 +72,8 @@ def _summary(row):
     if len(raw) > 180 and digest.chinese(raw) and summary == _native_summary(raw):
         return summary + "更多内容及条件请查看原文。" if summary else "摘要较长，请查看原文及完整条件。"
     if digest.ready(title, summary):
+        if "【" not in summary and (_reading_note(row) or digest.compiled_news(row)):
+            return summary
         caution = digest.caution(raw) if summary != raw and not row.get("跑分编号") else ""
         return "\n".join(filter(None, (summary, caution)))
     if not raw:
@@ -124,7 +120,7 @@ def _card(row, names, catalog=None):
     is_discussion = (source_config.get("feedback_only") or source_config.get("kind") in ("hn", "issues")
                      or "社区" in str(source_config.get("role", ""))
                      or "社区" in str(row.get("类型", "")) or "社区" in str(row.get("信源角色", "")))
-    if is_discussion and "未经核实" not in summary:
+    if is_discussion and not note and "未经核实" not in summary:
         summary = "社区反馈，未经核实。\n" + summary
     if source_config.get("video") and not note and not digest.ready(*content(row)):
         summary = "视频内容未译，请查看原视频。"
@@ -141,7 +137,8 @@ def _card(row, names, catalog=None):
         url = row["原始链接"]
     from .reasons import for_row
     reason = for_row(row) if tags else ""
-    lead = "【推荐理由】" + _spacing(reason) if reason else ""
+    # 新稿首句就是推荐理由，在手机正文中只读一次。
+    lead = "【推荐理由】" + _spacing(reason) if reason and not summary.startswith(reason) else ""
     return "\n\n".join(filter(None, (_spacing(heading), _spacing(title), lead, _spacing(summary),
                                     "\n".join(filter(None, (_spacing(origin), _card_time(row), url))))))
 
@@ -153,6 +150,13 @@ def _reading_notes(path):
         return notes if isinstance(notes, dict) else {}
     except (OSError, ValueError, TypeError):
         return {}
+
+
+def previous_copy(note, title, summary):
+    """仅替换两次已知的自动稿，保留手工改动。"""
+    normalized = (re.sub(r"\s+", "", str(text or "")).replace("、", "，") for text in (title, summary))
+    fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
+    return fingerprint in (note.get("旧稿指纹"), note.get("上版指纹"))
 
 
 def _reading_note(row):
@@ -171,15 +175,12 @@ def _reading_note(row):
     if (status in ("本地编译，待核实", "机器摘录，待核实")
             and (row.get("中文标题"), row.get("中文摘要")) == (note["标题"], note["正文"])):
         return note
-    normalized = (re.sub(r"\s+", "", str(row.get(k) or "")).replace("、", "，")
-                  for k in ("中文标题", "中文摘要"))
-    fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
     failed = (empty and not row.get("事实摘录") and status in (
         "中文或证据校验未通过，原文已保留", "仅据来源片段整理，完整上下文请查看原文。"))
     if ((empty and status in ("", "待补中文摘要", "详情已采集", "机器摘录，待核实"))
             or failed
-            or (status in ("本地编译，待核实","机器摘录，待核实") and note.get("旧稿指纹")
-                and fingerprint == note["旧稿指纹"])):
+            or (status in ("本地编译，待核实", "机器摘录，待核实")
+                and previous_copy(note, row.get("中文标题"), row.get("中文摘要")))):
         return note
     return None
 
@@ -318,9 +319,8 @@ def comparison_ready(row, *, preview=False, catalog=None):
     if preview:
         return True
     title, summary = content(row)
-    if _reading_note(row):
-        return digest.ready(title, summary)
-    return digest.ready(title, summary) and digest.meaningful_news(summary)
+    return digest.ready(title, summary) and bool(
+        _reading_note(row) or digest.compiled_news(row) or summary == digest.original_brief(row))
 
 
 def refresh(db, *, preview=False, comparisons_only=False):

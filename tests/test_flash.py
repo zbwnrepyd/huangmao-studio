@@ -341,11 +341,8 @@ def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
     raw = send.call_args.args[1]
     request = json.loads(raw)
     prompt = request["messages"][0]["content"]
-    for instruction in ("【背景】", "【过程】", "【结果】", "个例不外推", "标价不等于成交", "建议约20字", "单看就知道发生了什么", "比较对象", "保留双方名称",
-                        "不重复标题", "需要的背景", "跟谁比、测的是哪一步", "数字保留适用范围",
-                        "自然中文", "必要术语", "证据不足不补造", "栏目名、节日名", "不写“为何重要”",
-                        "数字必须出现在所选摘录中"):
-        assert instruction in prompt
+    assert flash._style() in prompt and "【背景】" not in prompt
+    assert "摘录" in prompt and "对应原句" in prompt
     assert len(raw) <= flash.MAX_BYTES
     long_body, long_article = flash.payload(article(摘要=" ".join(sentences)))
     assert len(long_body) <= flash.MAX_BYTES
@@ -353,6 +350,19 @@ def test_sent_prompt_prioritizes_readable_fact_and_preserves_space(setup):
     # 对比在最后也不能被开头挤掉。
     long = " ".join(sentences) + " Claude is faster than Gemini."
     assert "Claude is faster than Gemini." in flash.payload(article(摘要=long))[1]["片段"]
+
+
+def test_only_news_style_is_sent_and_updated_without_code_changes(tmp_path, monkeypatch):
+    monkeypatch.setattr(intake, "ROOT", tmp_path)
+    style = tmp_path / "STYLE.md"
+    for word in ("用原句", "保留作者归属"):
+        style.write_text(f"# 编辑部\n其他说明\n## 读报快讯\n{word}\n### 样稿\n示例句\n## 公众号\n另一种写法", encoding="utf-8")
+        prompt = json.loads(flash._encode({}))["messages"][0]["content"]
+        assert prompt.endswith(word + "\n### 样稿\n示例句")
+        assert "另一种写法" not in prompt and "其他说明" not in prompt
+    style.write_text("## 公众号\n文章", encoding="utf-8")
+    with pytest.raises(ValueError, match="读报快讯"):
+        flash._encode({})
 
 
 def test_fact_and_length_limits_remain_enforced():
@@ -384,10 +394,16 @@ def test_single_model_benchmark_accepts_three_part_card_and_checks_quote():
                         "摘录": [1]}, data)
 
 
-def test_native_three_parts_reused_and_unstructured_chinese_needs_completion():
+def test_complete_native_chinese_is_reused_without_translation():
     native = article(标题="Claude 编程评测结果", 摘要="【背景】Claude 接受编程任务评测。 【过程】团队使用 SWE-bench 测试。 【结果】报告得分 82%。")
     assert flash.payload(native) is None
-    assert flash.payload(dict(native, 摘要="Claude 在 SWE-bench 编程任务中取得 82% 的成绩。"))
+    from hm import reading
+    plain = dict(native, 摘要="Claude 在 SWE-bench 编程任务中取得 82% 的成绩。")
+    assert flash.payload(plain) is None
+    assert reading.content(plain) == (plain["标题"], plain["摘要"])
+    assert reading.comparison_ready(plain)
+    assert not reading.comparison_ready({**plain, "中文摘要":"这是一条未给出原始证据的改写。"})
+    assert not reading.comparison_ready(dict(native, 摘要="今天公布了这个消息。"))
 
 
 def test_benchmark_rejects_quote_unrelated_to_evidence():

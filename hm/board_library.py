@@ -212,7 +212,7 @@ def sync(api, *, checked=None, verify=False):
             if row.get("摘要"):
                 target.update(原文摘要=row["摘要"], 摘要=fix["中文摘要"])
         if (fix or row.get("阅读中") and target.get(queue.REASON) and
-                "【推荐理由】" not in str(row.get("手机速读") or "")):
+                reading._spacing(target[queue.REASON]) not in str(row.get("手机速读") or "")):
             card = reading.mobile_card({**row, **fix, queue.REASON:target.get(queue.REASON, "")}, names)
             if card:
                 target["手机速读"] = card

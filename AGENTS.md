@@ -4,6 +4,7 @@
 
 | 当前任务 | 入口 |
 | --- | --- |
+| 编写、校订读报新闻 | [STYLE.md](STYLE.md#读报快讯) 中的「读报快讯」，仅用于读报 |
 | 开工、选题、登记 | [huangmao-topic](.agents/skills/huangmao-topic/SKILL.md) |
 | 独立查证、素材与来源 | [huangmao-research](.agents/skills/huangmao-research/SKILL.md) |
 | 制作、母稿衍生、取回云端稿 | [huangmao-editor](.agents/skills/huangmao-editor/SKILL.md) |

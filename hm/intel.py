@@ -362,7 +362,7 @@ def representative(group):
     def rank(row):
         return (
             digest.ready(row.get("中文标题"), row.get("中文摘要"))
-            and digest.meaningful_news(row.get("中文摘要", "")),
+            and digest.compiled_news(row),
             row.get("证据角色") in {"一手", "复测"},
             not row.get("引用链接"),
             bool(row.get("摘要")),

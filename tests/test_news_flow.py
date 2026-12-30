@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from hm import collect, flash, intake, layout, mobile, public_reader, reading, translation
 from hm.public_feed import public_feed
 from hm.store import Store
@@ -84,7 +86,11 @@ def test_existing_notes_through_feishu_and_both_filters(tmp_path):
     assert (retake["label"], retake["basis"]) == ("评测争议", "作者报告")
 
 
-def test_english_record_to_physical_feishu_and_web():
+@pytest.mark.parametrize("summary", [
+    "【背景】Claude 参加编程测试。【过程】在 SWE-bench Verified 计算解决率。【结果】解决率为 75%。",
+    "Claude 在 SWE-bench Verified 测试中解决了 75% 的编程任务。",
+])
+def test_english_record_to_physical_feishu_and_web(summary):
     api, db = migrated()
     s = source("metr-blog")
     raw = dict(标题="Claude scores 75% on SWE-bench Verified", 发布时间=intake.now(),
@@ -97,7 +103,7 @@ def test_english_record_to_physical_feishu_and_web():
     assert translation.pending_count(db) == 1
     body, prompt = flash.payload(db.require("情报库", key))
     assert len(body) <= 6000
-    out = dict(标题="Claude 的编程测试解决率达到 75%", 摘要="【背景】Claude 参加编程测试。【过程】在 SWE-bench Verified 计算解决率。【结果】解决率为 75%。", 摘录=[1])
+    out = dict(标题="Claude 的编程测试解决率达到 75%", 摘要=summary, 摘录=[1])
     db.put("情报库", key, **flash.check_news(flash.validate(out, prompt), prompt, raw))
     db.put("情报库", key, 晚上聊=True, 我的想法="writer-only")
     assert reading.refresh(db, comparisons_only=True) == 1
@@ -106,9 +112,11 @@ def test_english_record_to_physical_feishu_and_web():
     assert row["摘要"] == out["摘要"] and row["原文摘要"] == raw["摘要"]
     assert row["晚上聊"] and "模型跑分" in row["手机速读"]
     assert raw["原始链接"] in row["手机速读"]
+    assert row["手机速读"].count(summary) == 1
     rows = Store(remote=layout.Remote(api)).rows("情报库")
     item, = public_feed(mobile.export(rows, comparisons_only=True))["events"]
     assert item["sources"][0]["scope"] == "benchmark" and "writer-only" not in str(item)
+    assert item["sources"][0]["summary"] == summary
 
 
 def test_vendor_body_and_hn_are_bounded_and_pinned(monkeypatch):

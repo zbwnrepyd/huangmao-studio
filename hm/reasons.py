@@ -1,19 +1,14 @@
 """从已有公开证据中选取一条事实，不调用模型。"""
 import re
-from decimal import Decimal
 
 from . import editor, events
 
 AAC_URL = "https://arxiv.org/abs/2612.40235"
 AAC_OLD_TITLE = "把文字提示换成环境声，两款语音助手的分数都降了"
 AAC_OLD_SUMMARY = "【背景】语音助手听到环境声后，能按现场情况改变行动吗？【过程】研究者推出 AAC-Bench 评测，比较两款模型听取环境声与阅读同一场景文字说明时的表现。【结果】作者报告，MiMo-V2.6-Flash 的 AAC-F1 得分从 79.7 降到 55.6，Gemini 3.8 Live 从 82.9 降到 45.8。有些模型即便识别出声音，也没采取合适的行动。"
-AAC_TITLE = "同一段用户语音搭配不同场景输入，两款模型领先位置互换"
-AAC_SUMMARY = "【背景】AAC-Bench 评测语音助手根据环境调整回应的能力。【过程】论文表4比较同一用户语音搭配文字场景描述与完整音频场景时的 AAC-F1。【结果】文字场景下 Gemini 3.8 Live 得82.5分，MiMo-V2.6-Flash 得79.6分；完整音频下两者分别得45.8分和55.6分。"
-# 论文表 4 同一用户语音的 C 与 A 两组。模型顺序均为 Gemini、MiMo。
-AAC_C = Decimal("82.5"), Decimal("79.6")
-AAC_A = Decimal("45.8"), Decimal("55.6")
-AAC_REASON = (f"同一段用户语音，场景用文字描述时 Gemini 领先 {AAC_C[0]-AAC_C[1]} 分，"
-              f"换成合成环境声后 MiMo 领先 {AAC_A[1]-AAC_A[0]} 分。")
+AAC_TITLE = "AAC-Bench 测试语音助手会不会根据环境声调整回应"
+AAC_SUMMARY = "按论文表 4，同一段语音分别配上文字说明和环境声，Gemini 3.8 Live 的 AAC-F1 为 82.5 和 45.8，MiMo-V2.6-Flash 为 79.6 和 55.6。作者还发现，模型有时能听出关键声音，却没有采取相应行动。"
+AAC_REASON = AAC_SUMMARY.partition("。")[0] + "。"
 
 _BAD = re.compile(r"建议|值得|关注|需要注意|应当|应该|必须|不宜|不应|不能|不可|无法|尚不|未说明|未披露|不足以|可能|或许|意味着|表明|说明了|重要|领先优势|最好|显著|优势|劣势|值得注意|切勿|务必|仅供|须结合|需结合|还需|仍需|请(?:看|查|注意|自行|核实|核对|确认|先|勿)|局限|缺乏|不代表|未提供|未给出|并非|不意味着|避坑|谨慎|原文片段|[?？!！…]|https?://|www\.")
 # “没有犯错”是观测结果。“没有报告结果”是缺项，留在摘要。
@@ -31,6 +26,11 @@ _FACT = re.compile(r"\d|得分|成绩|排名|分数|错误|失败|通过|判错|
 
 def _sentences(text):
     return [s.strip() + "。" for s in re.split(r"[。\n]+", text or "") if s.strip()]
+
+
+def lead(summary):
+    first, stop, _ = summary.partition("。")
+    return first.strip() + stop if stop and "【" not in first else ""
 
 
 def _valid(sentence, summary, evidence, title=""):
@@ -75,7 +75,11 @@ def for_row(row):
             or not isinstance(evidence, str) or not evidence):
         return ""
 
-    # 原句择优，优先结果和规则变化；长度只是偏好，不为凑字数拼接或补写。
+    if "【" not in summary:
+        first = lead(summary)
+        return first if _valid(first, summary, evidence, title) else ""
+
+    # 旧三段稿从原句择优，优先结果和规则变化。
     candidates = []
     sections = re.split(r"【(背景|过程|结果)】", summary)
     section = ""

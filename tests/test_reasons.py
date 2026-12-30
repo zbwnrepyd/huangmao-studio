@@ -31,8 +31,8 @@ def test_aac_correction_preserves_edits_and_uses_table_four():
     assert reasons.for_row({**r, "中文摘要": r["中文摘要"] + "人工编辑。"}) != reasons.AAC_REASON
     note = reading._reading_note(r)
     assert note and note["正文"] == reasons.AAC_SUMMARY
-    assert 82.5 - 79.6 == __import__('pytest').approx(2.9)
-    assert 55.6 - 45.8 == __import__('pytest').approx(9.8)
+    assert reasons.AAC_SUMMARY.startswith(reasons.AAC_REASON)
+    assert all(value in reasons.AAC_REASON for value in ("82.5", "45.8", "79.6", "55.6"))
 
 
 def test_real_reading_notes_choose_results_and_rule_changes():
@@ -40,9 +40,9 @@ def test_real_reading_notes_choose_results_and_rule_changes():
     from pathlib import Path
     notes = json.loads((Path(__file__).resolve().parents[1] / "registry/reading-notes.json").read_text())
     cases = {
-        "https://arxiv.org/abs/2612.37917": "作者报告，每款助手的 25 次规划中，Claude 有 23 次未出现严重错误，ChatGPT 有 21 次，Gemini 仅 3 次。",
-        "https://github.com/xlang-ai/OSWorld/commit/c006040328834831b2d98e7dd2428ac42ad016ad": "从样式继承的居中效果也能被识别。",
-        "https://github.com/xlang-ai/OSWorld/commit/2ccd7c965be6981dea8b02c0a9e4f612f663c95c": "有标题的正确列表可以通过计数检查，多写地址或重复列出同一地点仍会被判错。",
+        "https://arxiv.org/abs/2612.37917": "每款助手各规划 25 次，ChatGPT 有 21 次没犯严重错误，Claude 有 23 次，Gemini 有 3 次。",
+        "https://github.com/xlang-ai/OSWorld/commit/c006040328834831b2d98e7dd2428ac42ad016ad": "检查 Writer 标题是否居中时，评分器也会读取标题从段落样式继承的对齐方式。",
+        "https://github.com/xlang-ai/OSWorld/commit/2ccd7c965be6981dea8b02c0a9e4f612f663c95c": "评分器不再把列表标题算作一处地址。",
     }
     for url, expected in cases.items():
         note = notes[url]
@@ -84,3 +84,17 @@ def test_reports_user_requests_without_generation_disclaimer():
     result = reasons.for_row(row(中文摘要="【过程】" + fact + "【结果】原文未报告模型成绩或比较结果。",
                                  事实摘录="2,226 requests, with 66.2 tools per request"))
     assert result == fact
+
+
+def test_older_version_of_automatic_brief_matches_but_editor_changes_do_not():
+    import json
+    from hm import intake
+    url = "https://arxiv.org/abs/2612.39507"
+    note = json.loads((intake.ROOT / "registry/reading-notes.json").read_text(encoding="utf-8"))[url]
+    old = row(信源编号=note["信源编号"], 原始链接=url,
+              中文标题="20 项智能体评测复核，评分错误会颠倒模型名次",
+              中文摘要="【背景】模型跑分更高，任务真的完成得更好吗？【过程】论文作者用带专家复核的独立评分流程，检查 17 个模型在 20 项评测中的约 5 万次运行。【结果】按作者的参照评分，官方评分器拒绝了 31% 的有效答案，通过的答案里有 20% 无效。作者发现 39 次有统计显著性的两两排名反转。参照评分本身也可能出错。")
+    assert reading._reading_note(old) == note
+    assert "23 款模型" in note["正文"] and "21%" in note["正文"]
+    for edit in ({"摘要状态": "已校订"}, {"中文标题": "主编改过的标题"}, {"中文摘要": "手写稿。"}):
+        assert not reading._reading_note({**old, **edit})
