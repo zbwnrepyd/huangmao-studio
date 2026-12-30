@@ -50,3 +50,18 @@ def test_failure_hides_exception(monkeypatch, capsys):
     monkeypatch.setattr(check, "feishu", fail)
     assert check.main(["feishu"]) == 1
     assert "private" not in capsys.readouterr().out
+
+
+def test_public_accepts_resolved_rank_links_and_rejects_raw_or_private_fields(monkeypatch):
+    data = sample()
+    src = data["events"][0]["sources"][0]
+    board = {"id": "auto-aac-bench", "kind": "models", "name": "AAC-Bench", "count": 7}
+    src.update(scope="benchmark", label="新榜与更新", basis="作者报告", boards=[board])
+    monkeypatch.setattr(check, "_get", lambda path: json.dumps(data).encode() if path == "/api/data" else b"<html></html>")
+    assert not check.public()
+    for extra in ({"备注": "private"}, {"kind": "raw"}, {"name": "飞书私密"}, {"count": False}, {"id": "https://bad.invalid"}):
+        src["boards"] = [{**board, **extra}]
+        assert check.main(["public"]) == 1
+    src.pop("boards")
+    src["board_ids"] = ["auto-aac-bench"]
+    assert check.main(["public"]) == 1
