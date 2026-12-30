@@ -5,7 +5,7 @@ import json
 import re
 from time import monotonic
 
-from . import board_discovery, mobile, reading, reasons
+from . import board_discovery, mobile, reading
 
 FIELD = "入榜记录"
 REASON = "推荐理由"
@@ -48,6 +48,8 @@ def offer(rows, enabled, stamp, *, seconds=75):
     """优先看有新材料的线索。只对到期项重新查证，超时项目留给下一轮。"""
     now = reading._time(stamp)
     tasks = []
+    # 解析器支持新表头时，只将旧的缺项重新排队，不动已核实榜单。
+    parser = 2
     for row in rows:
         if row.get("信源编号") not in enabled:
             continue
@@ -58,14 +60,15 @@ def offer(rows, enabled, stamp, *, seconds=75):
         fingerprint = sha256(version.encode()).hexdigest()[:20]
         old = read_note(row)
         same = old.get("fingerprint") == fingerprint
-        retry = reading._time(old.get("next")) if same else None
+        retry = reading._time(old.get("next")) if same and old.get("parser") == parser else None
         if same and (old.get("verified") or retry and retry > now):
             continue
-        tasks.append((row["编号"], source, fingerprint, retry))
+        tasks.append((row["编号"], source, fingerprint, retry, not bool(row.get("新榜线索")), str(row.get("采集时间") or "")))
     # 同链接的转载共享一次回源。未处理过的在到期重查之前。
-    tasks.sort(key=lambda t: (bool(t[3]), t[1]["原始链接"] != reasons.AAC_URL, t[3] or now))
+    tasks.sort(key=lambda t: t[5], reverse=True)
+    tasks.sort(key=lambda t: (bool(t[3]), t[3] or now, t[4]))
     deadline, found, progress, cache = monotonic() + seconds, {}, {}, {}
-    for key, source, fingerprint, _ in tasks:
+    for key, source, fingerprint, *_ in tasks:
         if monotonic() >= deadline:
             break
         url = source["原始链接"] or source["引用链接"][0]
@@ -83,7 +86,7 @@ def offer(rows, enabled, stamp, *, seconds=75):
             candidates.extend(b for b in cache[link] if board_discovery.trusted(b))
         for candidate in candidates:
             found.setdefault(candidate["id"], candidate)
-        progress[key] = {"fingerprint":fingerprint, "source":url, "attempted":[b["id"] for b in candidates]}
+        progress[key] = {"parser":parser, "fingerprint":fingerprint, "source":url, "attempted":[b["id"] for b in candidates]}
     return list(found.values()), progress, len(tasks)-len(progress)
 
 

@@ -15,7 +15,13 @@ AAC_A = Decimal("45.8"), Decimal("55.6")
 AAC_REASON = (f"同一段用户语音，场景用文字描述时 Gemini 领先 {AAC_C[0]-AAC_C[1]} 分，"
               f"换成合成环境声后 MiMo 领先 {AAC_A[1]-AAC_A[0]} 分。")
 
-_BAD = re.compile(r"建议|值得|关注|需要注意|应当|应该|必须|不宜|不应|不能|不可|无法|尚不|未说明|未披露|不足以|可能|或许|意味着|表明|说明了|重要|领先优势|最好|显著|优势|劣势|值得注意|切勿|务必|仅供|须结合|需结合|还需|仍需|请|局限|缺乏|不代表|未提供|未给出|并非|不意味着|避坑|谨慎|原文片段|[?？!！…]|https?://|www\.")
+_BAD = re.compile(r"建议|值得|关注|需要注意|应当|应该|必须|不宜|不应|不能|不可|无法|尚不|未说明|未披露|不足以|可能|或许|意味着|表明|说明了|重要|领先优势|最好|显著|优势|劣势|值得注意|切勿|务必|仅供|须结合|需结合|还需|仍需|请(?:看|查|注意|自行|核实|核对|确认|先|勿)|局限|缺乏|不代表|未提供|未给出|并非|不意味着|避坑|谨慎|原文片段|[?？!！…]|https?://|www\.")
+# “没有犯错”是观测结果。“没有报告结果”是缺项，留在摘要。
+_MISSING = re.compile(
+    r"(?:未(?:曾|予|再)?|没有|未能)(?:公布|发布|公开|列出|给出|说明|披露|提供|交代|报告|提及|展示|包含|附上|验证)"
+    r"|尚待(?:检验|验证|确认)|暂无|未测(?:试|量|节省)|有待(?:检验|验证|确认)|以原文为准|不等于|不足以"
+    r"|仅限于|只适用于|不能据此|未见(?:成绩|分数|排名)|选用前|是否更|先看 [A-Za-z]"
+)
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*%?")
 # 不能独立阅读的指代，以及只有评价或测试动作、缺少具体信息的句子。
 _DANGLING = re.compile(r"^(?:这(?:个|些|项|一|种|次|款|两|三)|该(?:模型|系统|方法|结果|研究|测试|评测)|它们?|他们|其(?:中|余)|两者|三者|另一(?:款|个|项|种)|分别|此外|同时|因此|不过|而且|结果限于)")
@@ -32,7 +38,8 @@ def _valid(sentence, summary, evidence, title=""):
         return False
     if not sentence.endswith("。") or len(_sentences(sentence)) != 1 or sentence not in summary:
         return False
-    if _BAD.search(sentence) or _DANGLING.search(sentence) or _GENERIC.search(sentence) or editor.PRIVATE.search(sentence) or "【" in sentence:
+    if any(pattern.search(sentence) for pattern in
+           (_BAD, _MISSING, _DANGLING, _GENERIC, editor.PRIVATE)) or "【" in sentence:
         return False
     if sentence.rstrip("。 ") == (title or "").rstrip("。 "):
         return False
@@ -77,11 +84,16 @@ def for_row(row):
             section = part
             continue
         for sentence in _sentences(part):
+            # 只取已有、独立成句的事实。分号前的铺垫包含局限时，可取后半句完整结论。
+            if "；" in sentence and not _valid(sentence, summary, evidence, title):
+                sentence = sentence.rsplit("；", 1)[-1].strip()
             if _valid(sentence, summary, evidence, title) and _FACT.search(sentence):
                 score = (3 if section == "结果" else 1 if section == "过程" else 0)
                 score += 2 if 30 <= len(sentence) <= 65 else 0
                 score += 2 if _NUMBER.search(sentence) else 0
                 score += 1 if re.search(r"判错|通过|识别|评分器|规则|错误|失败|得分|成绩|排名", sentence) else 0
                 score += 1 if sentence == candidate else 0
+                score += 2 if re.search(r"修正|补测|新增|覆盖|收录|判错|每次|中位数", sentence) else 0
+                score -= 3 if re.search(r"(?:作了|进行)(?:了)?比较。$|此次|该命令|该提交", sentence) else 0
                 candidates.append((score, sentence))
     return max(candidates, key=lambda item: item[0])[1] if candidates else ""

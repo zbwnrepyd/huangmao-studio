@@ -164,3 +164,31 @@ def test_author_project_page_and_mixed_units():
     assert d.trusted(b)
     with pytest.raises(ValueError):
         d.fetch_board(c, get=lambda url: paper if 'arxiv.org' in url else site.replace('89%', '89'))
+
+
+def test_named_overall_uses_only_matching_project_data_without_running_code():
+    source = {'原始链接': 'https://arxiv.org/abs/2612.12345v1', '信源编号': 'papers'}
+    paper = """<title>ToolWalk: Agent tasks</title>
+    <a href="https://toolwalk.github.io/">Project page</a>
+    <figure id="S2.T1"><figcaption>Results on the ToolWalk benchmark. We report the overall score.</figcaption>
+    <table><tr><th></th><th>Evaluation</th><th>Rollout Statistics</th></tr>
+    <tr><th>Model</th><th>Overall ↑</th><th>Visual ↑</th><th>Turns</th></tr>
+    <tr><td>M1</td><td>71.93</td><td>61</td><td>100</td></tr>
+    <tr><td>M2</td><td>69.22</td><td>80</td><td>90</td></tr></table></figure>"""
+    site = """<a href="https://arxiv.org/abs/2612.12345">Paper</a>
+    <button data-rank-key="overall">Overall</button><script defer src="results.js"></script>"""
+    static = '''const models = [["M1",71.93,61,100],["M2",69.22,80,90]];
+    const metrics = {overall: {index: 1, name: "Overall score"}}; throw new Error("不执行");'''
+    def read(url):
+        if 'arxiv.org' in url:
+            return paper
+        return static if url.endswith('.js') else site
+    c = d.discover_source(source, get=read)[0]
+    b, data = d.fetch_board(c, get=read)
+    assert b['name'] == 'ToolWalk' and b['official_url'] == 'https://toolwalk.github.io/'
+    assert data['rows'] == [[1, 'M1', '71.93'], [2, 'M2', '69.22']]
+    for invalid in ('subset', 'ablation', 'pilot'):
+        assert not d.discover_source(source, get=lambda _: paper.replace('Results', invalid))
+    with pytest.raises(ValueError):
+        d.fetch_board(b, get=lambda url: read(url).replace('71.93', '80.5') if url.endswith('.js') else read(url))
+    assert '论文快照' in d.fetch_board(c, get=lambda u: read(u).replace('Project page', 'citation'))[0]['rank_basis']
