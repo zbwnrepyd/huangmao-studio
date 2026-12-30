@@ -507,5 +507,26 @@
     "旧稿指纹": "bde30f40652db55cd3b702b317cfa0a03a4a4fb6038db04949e1a66c3be6e7fb",
     "标题": "Terminal-Bench 新增 /flaky 命令",
     "正文": "维护者可用这条命令检查任务验证程序的判分是否稳定。"
+  },
+  "https://bair.berkeley.edu/blog/2026/12/21/population-serving/": {
+    "信源编号": "bair",
+    "原文出处": "https://bair.berkeley.edu/blog/2026/12/21/population-serving/",
+    "旧稿指纹": "59b9ba356e9e1fdf3fca280e721651694ab5315cdeb92b05e10444c10eeeec88",
+    "标题": "模型边推理边学习，27 个通用评测分数中有 26 个下降",
+    "正文": "Qwen3.5-4B 练习数独 500 轮后，在数学应用题测试 GSM8K 上降了 19 分，在指令遵循测试 IFEval 上降了 29 分。研究者让同一模型的多个版本分别处理请求，再按表现合并。"
+  },
+  "https://latent.space/p/ainews-gpt-live-1-2/": {
+    "信源编号": "latent-blog",
+    "原文出处": "https://latent.space/p/ainews-gpt-live-1-2/",
+    "旧稿指纹": "4013c6c188e65029bc08423560a2d6c3da5c335ea851509f013c661b0885a363",
+    "标题": "输入一小时音频，五款实时语音模型的估算成本从 1.41 到 8.12 美元",
+    "正文": "据 Artificial Analysis 估算，GPT-Live-1.2（Astra High）约需 7.50 美元，Gemini Live Duplex 1（Medium）约需 8.12 美元。另三款中，Gemini 4 Live（High）为 4.15 美元，Gemini Live 1（High）为 3.59 美元，Meta Muse Realtime Voice 为 1.41 美元。"
+  },
+  "https://metr.org/blog/2026-12-17-hawk/": {
+    "信源编号": "metr-blog",
+    "原文出处": "https://metr.org/blog/2026-12-17-hawk/",
+    "旧稿指纹": "eba9c10187dad7e689b3e2ac1c9c911ac122f94cf2db6793601aa37556779e4b",
+    "标题": "METR 介绍开源智能体评测平台 Hawk",
+    "正文": "欧盟人工智能办公室等机构已在使用 Hawk。平台能让智能体连续多天调用工具、编写软件，并支持多种评分方式。"
   }
 }

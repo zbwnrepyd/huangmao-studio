@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from hm import flash
+from hm import digest, flash
 
 
 def repo_row():
@@ -49,3 +49,16 @@ def test_all_numbers_require_selected_lines():
         flash.validate(out, article)
     out["摘录"] = [1, 2]
     assert flash.validate(out, article)["事实摘录"] == article["片段"]
+
+
+def test_fragment_notice_is_not_a_brief_but_attributed_disputes_survive():
+    title = "两款实时语音模型的测试结果"
+    missing = "片段仅提到另一款工具，未提供两款模型的评测内容，证据不足。"
+    assert not digest.ready(title, missing)
+    assert not digest.meaningful_news(missing, evidence="An earlier article described another tool.")
+    with pytest.raises(ValueError, match="实质内容"):
+        flash.check_news({"中文摘要": missing, "事实摘录": "A different tool."}, {})
+    for news in ("研究人员认为，现有证据不足以证明两款模型的成绩有差异。",
+                 "片段只包含环境声，语音助手仍能识别敲门声。"):
+        assert digest.ready(title, news)
+        assert digest.meaningful_news(news, evidence=news)
