@@ -76,8 +76,17 @@ def meaningful_comparison(summary):
     return any(not missing(part) for part in parts.groups())
 
 
+# 摘要器在解释所给片段缺了什么。保留作者对评测证据的质疑。
+_FRAGMENT_NOTICE = re.compile(
+    r"^(?:原文|所给|来源)?片段(?:中)?(?:仅|只)(?:提到|提及|包含|介绍|说明)"
+    r"[^。！？]*(?:未提供|未提及|未涉及|无法确认|证据不足)"
+)
+
+
 def meaningful_news(summary, *, evidence=""):
     """新快讯须有对应的原文摘录。旧卡继续按原格式校验。"""
+    if _FRAGMENT_NOTICE.match(summary):
+        return False
     if "【" not in summary:
         return bool(isinstance(evidence, str) and evidence.strip() and chinese(summary)
                     and summary.endswith("。") and not re.search(
@@ -118,7 +127,7 @@ def compiled_news(row):
 def ready(title, summary):
     """公开卡片需有独立的中文标题和内容，未完成的条目保留在情报库。"""
     title, summary = (str(x or "").strip() for x in (title, summary))
-    if not chinese(title) or not chinese(summary):
+    if not chinese(title) or not chinese(summary) or _FRAGMENT_NOTICE.match(summary):
         return False
     if len(re.findall("[一-龥]", title)) < 2 or len(re.findall("[一-龥]", summary)) < 4:
         return False
