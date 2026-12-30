@@ -11,6 +11,9 @@ from urllib.request import Request, build_opener
 from . import board_feed
 
 SOURCE = 'public-research'
+# 官方新闻中的作者身份可由论文扉页复核，不把网页脚本视为可信输入。
+CAD_PAPER = 'https://arxiv.org/html/2612.41332v1#S5.T1'
+CAD_TEAM = '香港中文大学 MMLab、Alibaba Token Foundry 等'
 AAC_URL = 'https://hieugiaosu.github.io/AAC-Bench/'
 AAC_RAW = 'https://raw.githubusercontent.com/hieugiaosu/AAC-Bench/main/docs/leaderboard.md'
 AAC_PAPER = 'https://arxiv.org/html/2612.40235v1#S4.T3'
@@ -54,7 +57,7 @@ def trusted(c):
     if url == AAC_URL:
         return c.get('id') == 'auto-aac-bench' and c.get('kind') == 'models' and evidence == AAC_PAPER and c.get('publisher') == 'AAC-Bench' and official in ('', AAC_RAW)
     return (isinstance(url, str) and bool(_PAPER.fullmatch(url)) and evidence == url
-            and c.get('id') == _id(url) and c.get('publisher') == '论文作者')
+            and c.get('id') == _id(url) and c.get('publisher') == (CAD_TEAM if url == CAD_PAPER else '论文作者'))
 
 
 def _aac_candidate(origin):
@@ -148,13 +151,27 @@ def _aac_paper(page):
     return _pairs(pairs)
 
 
+def _named_overall(page, text):
+    """用论文标题、主表标题和总分列互证。论文版本和表号共同限定数据范围。"""
+    title = re.search(r'<title\b[^>]*>\s*([A-Za-z][A-Za-z0-9-]{2,64})\s*:', page, re.I)
+    if (title and re.search(r'\b' + re.escape(title[1]) + r'\s+benchmark\b', text, re.I)
+            and re.search(r'\boverall score\b', text, re.I)
+            and not re.search(r'\b(?:subset|ablation|per.domain|per.task|example|pilot)\b', text, re.I)):
+        return title[1]
+    return ''
+
+
 def _generic(page, fragment):
     figure = _figure(page, fragment)
     caption = re.search(r'<figcaption\b[^>]*>(.*?)</figcaption\s*>', figure, re.I | re.S)
     text = _plain(caption.group(1)) if caption else ''
-    if not re.search(r'\b(?:benchmark|leaderboard)\b', text, re.I) or not re.search(r'\bversion\s+v?\d+(?:\.\d+)*\b', text, re.I):
+    named = _named_overall(page, text)
+    if not named and (not re.search(r'\b(?:benchmark|leaderboard)\b', text, re.I)
+                      or not re.search(r'\bversion\s+v?\d+(?:\.\d+)*\b', text, re.I)):
         raise ValueError('缺少明确评测与版本')
     rows = _html_rows(figure)
+    if named and rows and rows[0] in (['', 'Evaluation', 'Rollout Statistics'], ['', 'Evaluation']):
+        rows = rows[1:]
     ranked = bool(rows and rows[0] and rows[0][0].casefold() == 'rank')
     if ranked and any(not r for r in rows[1:]):
         raise ValueError('结果表结构不完整')
@@ -165,7 +182,13 @@ def _generic(page, fragment):
         raise ValueError('结果表对象不明确')
     head = rows[0]
     metrics = ('Score ↑', 'Accuracy ↑', 'F1 ↑')
-    if len(head) == 2 and head[1] in metrics:
+    if named:
+        if head.count('Overall ↑') != 1 or any(
+                h not in ('Turns', 'Tokens (M) †', 'Tool calls')
+                and not re.fullmatch(r'[A-Za-z][A-Za-z0-9 @._%/-]*(?: ↑| ↓)', h) for h in head[1:]):
+            raise ValueError('总分、指标或配置不明确')
+        idx = head.index('Overall ↑')
+    elif len(head) == 2 and head[1] in metrics:
         idx = 1
     else:
         primary = re.search(r'\bprimary metric (?:is|:)\s*(score|accuracy|f1)\b', text, re.I)
@@ -182,6 +205,32 @@ def _generic(page, fragment):
         raise ValueError('成绩单位不一致')
     pairs = [(r[0], r[idx]) for r in rows[1:]]
     return (_ranked(pairs, ranks) if ranked else _pairs(pairs)), head[idx], text, head[0]
+
+
+def _matching_project(page, read, paper, scores):
+    """在论文所链接的项目中查同表。只解码静态 JSON 数据，绝不运行网站脚本。"""
+    sites = {u for u, label in re.findall(
+        r'<a\b[^>]*\bhref=["\'](https://[A-Za-z0-9-]+\.github\.io/[A-Za-z0-9_./-]*)["\'][^>]*>(.*?)</a\s*>',
+        page, re.I | re.S) if _safe(u) and re.search('project', _plain(label), re.I)}
+    if len(sites) != 1:
+        return None
+    site = sites.pop()
+    project = read(site)
+    work = _PAPER.fullmatch(paper)[1].split('v')[0]
+    if ('https://arxiv.org/abs/' + work not in project or 'data-rank-key="overall"' not in project
+            or not re.search(r'<script\b[^>]*\bsrc=["\']results\.js["\']', project)):
+        return None
+    source = read(urljoin(site, 'results.js'))
+    table = re.search(r'\bconst\s+models\s*=\s*(\[.*?\])\s*;', source, re.S)
+    if not table or not re.search(r'overall:\s*\{\s*index:\s*1,\s*name:\s*"Overall score"', source):
+        return None
+    rows = json.loads(table[1], parse_float=str, parse_int=str)
+    if not isinstance(rows, list) or any(not isinstance(r, list) or len(r) < 2 for r in rows):
+        raise ValueError('原榜格式已变化')
+    data = _pairs([(r[0], r[1]) for r in rows])
+    if data['rows'] != scores['rows']:
+        raise ValueError('项目总分与论文同组成绩不一致')
+    return data, site
 
 
 def _official(page, read, metric, caption, subject):
@@ -323,11 +372,12 @@ def discover_source(source, *, get=None):
         board_name = name_match.group(1) if name_match and re.search(r'bench|eval', name_match.group(1), re.I) else '论文评测 · ' + paper_id
         for fragment in re.findall(r'<figure\b[^>]*\bid=["\'](S\d+(?:\.S\d+)*\.T\d+)["\']', page, re.I):
             try:
-                _, _, _, subject = _generic(page, fragment)
+                _, _, caption, subject = _generic(page, fragment)
             except (ValueError, KeyError, IndexError):
                 continue
             evidence = url + '#' + fragment
-            found.append(dict(id=_id(evidence), kind='products' if subject == 'Product' else 'models', name=board_name, publisher='论文作者',
+            found.append(dict(id=_id(evidence), kind='products' if subject == 'Product' else 'models', name=_named_overall(page, caption) or board_name,
+                              publisher=CAD_TEAM if evidence == CAD_PAPER else '论文作者',
                               url=evidence, evidence=evidence, source_id=SOURCE, origin_id=origin,
                               category='前沿与其他', summary='比较论文中同一评测版本下的' + ('产品' if subject == 'Product' else '模型') + '成绩。'))
         if len(found) == 1:
@@ -360,7 +410,15 @@ def fetch(candidate, *, get=None):
     data, metric, caption, subject = _generic(page, _PAPER.fullmatch(candidate['url']).group(2))
     if candidate['kind'] != ('products' if subject == 'Product' else 'models'):
         raise ValueError('评测对象类型不符')
-    official = _official(page, read, metric, caption, subject)
+    if _named_overall(page, caption):
+        try:
+            official = _matching_project(page, read, candidate['url'], data)
+        except OSError:
+            if candidate.get('official_url'):
+                raise
+            official = None
+    else:
+        official = _official(page, read, metric, caption, subject)
     if candidate.get('official_url') and (not official or official[1] != candidate['official_url']):
         raise ValueError('官方榜不可用或来源已变更')
     basis = '论文快照：按原表名次或分数排列，同分可能并列'
@@ -369,6 +427,17 @@ def fetch(candidate, *, get=None):
         basis = '按官方榜名次或分数排列，同分可能并列'
     else:
         official_url = ''
+    if metric == 'Overall ↑':
+        basis = ('作者项目与论文一致' if official else '论文快照') + ' · 按总分降序，同分并列'
+    if candidate['url'] == CAD_PAPER:
+        if (len(data['rows']) != 12 or '130 professional CAD assignments' not in _plain(page)
+                or candidate['name'] != 'CADFlow' or metric != 'Overall ↑' or subject != 'Model'):
+            raise ValueError('CADFlow 主表样本、对象或指标改变')
+        return dict(candidate, official_url=official_url, rank_basis=basis, category='专业领域',
+                    summary='比较模型完成 130 项专业计算机辅助设计任务的表现。',
+                    method='模型在 FreeCAD 或 KiCad 中完成设计，作者按全部任务的平均总分排名，满分 100 分。',
+                    meaning='总分综合功能正确性、工程质量与视觉质量。',
+                    limits='分项成绩、工具调用次数和单独领域的成绩不参与本页排序。'), data
     return dict(candidate, official_url=official_url, rank_basis=basis,
                 method=f'按论文指定的 {metric} 指标排列，数据与评测设置见论文结果表。',
                 meaning='用于比较论文中同一版本的' + ('产品' if subject == 'Product' else '模型') + '成绩。',

@@ -218,6 +218,19 @@ def mobile_card(row, names):
     return card + ("\n" + lines[-1] if lines else "")
 
 
+def replace_reason(card, previous, current):
+    """只更新系统原样生成的事实句，保留同题来源和手工追加内容。"""
+    old = "【推荐理由】" + _spacing(previous)
+    paragraphs = card.split("\n\n")
+    if previous and old in paragraphs:
+        index = paragraphs.index(old)
+        if current:
+            paragraphs[index] = "【推荐理由】" + _spacing(current)
+        else:
+            paragraphs.pop(index)
+    return "\n\n".join(paragraphs)
+
+
 def _stamp(row):
     return row.get("发布时间") or row.get("采集时间") or ""
 

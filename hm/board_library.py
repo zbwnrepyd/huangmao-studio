@@ -216,6 +216,10 @@ def sync(api, *, checked=None, verify=False):
             card = reading.mobile_card({**row, **fix, queue.REASON:target.get(queue.REASON, "")}, names)
             if card:
                 target["手机速读"] = card
+        elif (row.get("推荐理由") and row.get("手机速读")
+              and target.get(queue.REASON) != row["推荐理由"]):
+            target["手机速读"] = reading.replace_reason(
+                row["手机速读"], row["推荐理由"], target.get(queue.REASON, ""))
         delta = _delta(row, target)
         if fix:
             # 逻辑行中“摘要”指原文；飞书的同名物理列保存中文。

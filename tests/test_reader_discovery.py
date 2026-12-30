@@ -92,3 +92,16 @@ def test_unverified_table_recovers_and_private_rows_stay_out(monkeypatch):
     assert not research_queue.read_note(news).get("missing")
     for kw in [dict(采集方式="手动"), dict(收件编号="private"), dict(筛选反馈="不相关")]:
         assert not research_queue._source(dict(news, **kw))
+
+
+def test_new_parser_checks_misses_without_reopening_verified_rows(monkeypatch):
+    api = workspace(monkeypatch)
+    news = api.data[lib.NEWS][0]
+    _, progress, _ = research_queue.offer([news], {"arxiv-evals"}, STAMP)
+    progress["a"].pop("parser")
+    news["入榜记录"] = research_queue.status(news, [], progress["a"], {}, STAMP)
+    assert lib.sync(api)["新收录"] == 1
+    note = research_queue.read_note(news)
+    note.pop("parser")
+    news["入榜记录"] = json.dumps(note)
+    assert lib.sync(api)["查证线索"] == 0
