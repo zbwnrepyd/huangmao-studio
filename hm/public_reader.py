@@ -15,7 +15,7 @@ from .digest import ready
 from .mobile import write_snapshot
 from .reading import _time
 from .public_feed import public_feed, valid_metadata, valid_ids, valid_reason
-from .public_ranks import rank_html
+from .public_ranks import rank_html, latest_boards, masthead, CSS
 
 PAGE = Path(__file__).with_name("public_feed.html")
 EVENT = {"title", "category", "collected", "sources"}
@@ -133,11 +133,13 @@ def _page(index, query):
                 total=len(items), next=cursor)
 
 
-def _catalog(path):
+def _catalog(path, *, newest=False):
     from . import board_sync, board_feed
     data = board_sync.load(path)
     catalog = {b["id"]:b for b in board_feed.catalog()}
     catalog.update({k:v["board"] for k,v in data.items() if k.startswith("auto-")})
+    if newest:
+        return latest_boards([b for k,b in catalog.items() if k in data and not data[k].get("disabled")])
     return {k:dict(id=k, kind=b["kind"], name=b["name"], count=len(data[k]["rows"]))
             for k,b in catalog.items() if k in data and not data[k].get("disabled")}
 
@@ -173,7 +175,7 @@ def handler(snapshot):
     def read_index(identity):
         return _index(snapshot)
 
-    pages = {"/": PAGE.read_bytes()}
+    template = PAGE.read_text("utf8").replace("/* common */", CSS).replace("<!-- mast -->", masthead("读报"))
     rank_path = Path(snapshot).with_name("standings.json")
 
     @lru_cache(maxsize=1)
@@ -182,6 +184,14 @@ def handler(snapshot):
             return _catalog(rank_path)
         except (OSError, KeyError, ValueError, TypeError):
             return {}
+
+    @lru_cache(maxsize=1)
+    def front_page(identity):
+        try:
+            newest = _catalog(rank_path, newest=True) if identity else ''
+        except (OSError, KeyError, ValueError, TypeError):
+            newest = ''
+        return template.replace("<!-- latest -->", newest).encode()
 
     @lru_cache(maxsize=2)
     def rank_page(kind, identity, news_identity):
@@ -224,8 +234,8 @@ def handler(snapshot):
                 path = path[:-1]
             if path in ("/models", "/products"):
                 return self.reply(200, rank_page(path[1:], identity(rank_path), identity(snapshot)), "text/html")
-            if path in pages:
-                return self.reply(200, pages[path], "text/html")
+            if path == "/":
+                return self.reply(200, front_page(identity(rank_path)), "text/html")
             if path != "/api/data":
                 return self.reply(404)
             try:

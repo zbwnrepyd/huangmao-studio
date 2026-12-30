@@ -1,12 +1,14 @@
+from html import unescape
 import pytest
-from hm import public_ranks
+from hm import board_feed, board_sync, public_ranks, public_reader
 
 
 def test_public_pages_use_real_sources():
     for kind, title in (("models", "模型榜"), ("products", "产品榜")):
         html = public_ranks.rank_html(kind)
         assert title in html and 'href="/"' in html and 'href="/models"' in html and 'href="/products"' in html
-        assert 'https://' in html and '官方榜单' in html and '查看全部' in html
+        assert 'https://' in html and '官方榜单' in html and '全部排名' in html
+        assert '<div id="tools" hidden>' in html
         assert '最近更新' in html and '黄毛精选' in html and '最新收录' in html
         assert 'rel="stylesheet"' not in html
 
@@ -26,7 +28,7 @@ def test_escape_content_and_reject_unsafe_links(monkeypatch):
     html = public_ranks.rank_html('models')
     assert '&lt;榜单&gt;' in html and '<榜单>' not in html
     assert 'href="javascript:' not in html and 'https://example.com/?a=1&amp;b=2' in html
-    assert '<dt>更新时间</dt><dd>未披露' in html and '2025-01-01' not in html
+    assert '未披露' not in html and '2025-01-01' not in html
     assert 'id="test"' in html and 'href="#test"' in html
 
 
@@ -37,30 +39,43 @@ def test_static_navigation(monkeypatch):
     assert 'href="models.html"' in html and 'href="products.html"' in html
 
 
-def test_only_four_facts_on_list_and_detail(monkeypatch):
+def test_task_and_summary_first_then_ranking_and_sources(monkeypatch):
     board = dict(id='sample', name='榜单甲', ranking='第 1 名 甲', publisher='机构甲', summary='简介甲', meaning='用途甲',
                  takeaway='结论甲', change='更新甲', updated='2025-02-01',
                  evidence='https://example.com/update', url='https://example.com/')
     monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [board])
     for kind in ('models', 'products'):
         html = public_ranks.rank_html(kind)
-        card, detail = html.split('<article class="detail"', 1)
-        for value in ('榜单甲', '简介甲', '机构甲', '第 1 名 甲', '2025-02-01', 'https://example.com/update'):
+        listing, detail = html.split('<article class="detail"', 1)
+        card = listing.split('<article class="board"', 1)[1].split('<h2>', 1)[1].split('</article>', 1)[0]
+        assert 'href="#sample"' in card
+        for value in ('榜单甲', '简介甲'):
             assert value in card and value in detail
-        for part in (card,detail):
-            assert part.count('<dt>') == 4
-            assert all(label in part for label in ['发起人','比较内容','排名','更新时间'])
-            assert all(old not in part for old in ['用途甲','结论甲','更新甲'])
-        assert ('选底层模型' if kind == 'models' else '选现成工具') in html
+        for value in ('第 1 名 甲', '2025-02-01', 'https://example.com/update'):
+            assert value not in card and value in detail
+        assert '机构甲' in detail
+        assert all(old not in html for old in ('用途甲', '结论甲', '更新甲'))
 
 
-def test_missing_card_fields_are_explicit(monkeypatch):
+def test_empty_card_does_not_invent_missing_facts(monkeypatch):
     monkeypatch.setattr(public_ranks.directory, 'boards', lambda kind: [dict(id='empty', name='空榜')])
-    card = public_ranks.rank_html('models').split('<article class="detail"', 1)[0]
-    assert '<dt>比较内容</dt><dd>未披露' in card
-    assert '<dt>更新时间</dt><dd>未披露' in card
-    assert '<dt>发起人</dt><dd>未披露' in card
-    assert '见官方榜单' in card
+    html = public_ranks.rank_html('models')
+    assert '空榜' in html and 'href="#empty"' in html
+    assert all(x not in html for x in ('未披露', '见官方榜单', '官方榜单 ↗', '<table>'))
+
+
+def test_latest_boards_only_show_short_public_copy(monkeypatch):
+    boards = [dict(id=f'board-{i}', kind='models' if i % 2 else 'products', name=f'榜单{i}',
+                   summary='听懂声音</a>', added='2026-01-01' if i == 0 else '2026-01-02',
+                   publisher='作者', evidence='https://example.com/detail') for i in range(6)]
+    monkeypatch.setattr(board_sync, 'load', lambda path: {b['id']: {'disabled': i == 1} for i,b in enumerate(boards)})
+    monkeypatch.setattr(board_feed, 'catalog', lambda: boards)
+    html = public_reader._catalog(None, newest=True)
+    assert html.count('<a ') == 3
+    assert '/products?from=reader#board-2' in html and '/models?from=reader#board-3' in html
+    assert '听懂声音&lt;/a&gt;' in html
+    assert all(x not in html for x in ('榜单0', '榜单1', '榜单5', '作者', 'example.com'))
+    assert public_ranks.latest_boards([]) == ''
 
 
 def test_all_real_cards_show_catalog_content_without_search_attributes():
@@ -96,21 +111,27 @@ def test_all_real_cards_show_catalog_content_without_search_attributes():
             if self.card is not None:
                 self.card['text'].append(data)
 
+    baseline = board_sync.baseline()
     total = 0
     for kind in ('models', 'products'):
         boards = directory.boards(kind)
         parser = CardParser()
-        parser.feed(public_ranks.rank_html(kind))
+        page = public_ranks.rank_html(kind)
+        parser.feed(page)
         assert len(parser.cards) == len(boards)
         total += len(boards)
         for board, card in zip(boards, parser.cards):
             text = ' '.join(card['text'])
-            for field in ('name', 'summary', 'publisher'):
+            for field in ('name', 'summary'):
                 assert board[field] and board[field] in text, (board['id'], field)
-            from hm import board_sync
-            item = board_sync.baseline()[board['id']]
-            assert item["rows"][0][1] in text and item["rows"][0][2] in text
-            assert board["url"] in card["links"]
-            assert (item["updated"] or "原榜未披露") in text
-            assert '核对于' in text and "查看全部" in text
-    assert total >= 13
+            assert card['links'] == ['#' + board['id']]
+            item = baseline[board['id']]
+            detail = unescape(page.split(f'<article class="detail" id="{board["id"]}">', 1)[1].split('</article>', 1)[0])
+            for field in ('name', 'summary', 'publisher', 'url'):
+                assert board[field] and board[field] in detail, (board['id'], field)
+            assert (item["updated"] or item['checked'][:10]) in detail
+            assert item['rows'][0][1] not in text
+            assert detail.count('<tr data-vendor=') == len(item['rows'])
+            for rank, model, score in item['rows']:
+                assert f'<td>{rank}</td><td>{model}</td><td>{score}</td>' in detail
+    assert total >= 32

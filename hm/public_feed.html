@@ -3,76 +3,101 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f6f5ef">
-  <title>读报 · 黄毛 Benchmark / AI Startups</title>
+  <title>读报 · 黄毛 Benchmark</title>
   <style>
-    :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #24312b; background: #f6f5ef; }
-    * { box-sizing: border-box; }
-    body { margin: 0; overflow-wrap: anywhere; }
-    .top { border-bottom: 1px solid #e2e5db; background: #fbfbf7; }
-    .top-inner { max-width: 760px; margin: auto; padding: 17px 22px 0; }
-    .brand { margin: 0 0 16px; color: #41634e; font-size: 11px; font-weight: 750; letter-spacing: .06em; }
-    nav { display: flex; gap: 27px; }
-    nav a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0 12px; color: #69756c; font-size: 14px; text-decoration: none; }
-    nav a[aria-current] { color: #244c36; font-weight: 700; border-bottom: 2px solid #315c41; }
-    .shell { max-width: 760px; margin: auto; padding: 34px 22px 80px; }
-    .eyebrow { margin: 0 0 9px; color: #63806a; font-size: 11px; font-weight: 700; letter-spacing: .15em; }
-    h1 { margin: 0; color: #1e3326; font-size: clamp(30px, 7vw, 38px); letter-spacing: -.04em; }
-    .intro { margin: 9px 0 24px; color: #53665b; font-size: 14px; line-height: 1.7; }
-    .controls { display: flex; gap: 8px; }
-    input, select, button { font: inherit; }
-    input, select { min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #dce2d9; border-radius: 9px; color: #34483b; background: #fff; font-size: 16px; }
-    input { flex: 1; } select { width: 125px; }
-    .filters { display: flex; gap: 8px; margin: 0 0 16px; }
-    .filters button { min-height: 40px; padding: 0 15px; border: 1px solid #dce2d9; border-radius: 22px; background: #fff; color: #47604e; cursor: pointer; }
-    .filters button[aria-pressed="true"] { color: #fff; background: #315c41; border-color: #315c41; }
-    #state { margin: 20px 0 12px; color: #52665a; font-size: 12px; line-height: 1.6; }
-    #state small { display:block; font-size:12px; color:#65766a; }
-    #refresh { display:block; margin-top:5px; padding:7px 12px; border:1px solid #c9dbcc; border-radius:8px; background:#eff6ee; color:#245636; cursor:pointer; }
-    #refresh[hidden] { display:none; }
-    article { margin-bottom: 12px; padding: 21px; border: 1px solid #e4e9df; border-radius: 14px; background: #fff; box-shadow: 0 3px 14px #273b2a08; }
-    .meta { display: block; margin-bottom: 10px; color: #75877a; font-size: 12px; line-height: 1.5; }
-    h2 { margin: 0; color: #23392b; font-size: 19px; line-height: 1.5; letter-spacing: -.02em; }
-    h3 { margin: 12px 0 0; font-size: 15px; line-height: 1.6; }
-    .source { margin-top: 16px; padding-top: 15px; border-top: 1px solid #edf0ea; }
-    summary { cursor: pointer; color: #476b52; font-size: 13px; font-weight: 650; line-height: 1.6; }
-    .source p { margin: 10px 0 0; color: #4c5a50; font-size: 16px; line-height: 1.8; white-space: pre-wrap; }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 8px; }
-    .actions a, .actions button, .retry { padding: 9px 0; border: 0; background: none; color: #35694b; font-size: 14px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-    .notice { margin-top: 10px; color: #6e796f; font-size: 12px; line-height: 1.6; }
-    .select-title { display: block; margin-top: 5px; padding: 8px; border: 1px solid #dce2d9; border-radius: 6px; user-select: all; -webkit-user-select: all; }
-    :focus-visible { outline: 3px solid #d7a34c; outline-offset: 3px; }
-    @media (max-width: 380px) { .top-inner { padding-inline: 16px; } .shell { padding: 28px 16px 65px; } article { padding: 18px; } select { width: 110px; } }
-    .reason { margin: 14px 0 0; padding: 11px 14px; background: #faf6df; border-left: 3px solid #e8c445; color: #173c32; font-size: 16px; line-height: 1.75; }
-    .reason strong { margin-right: 9px; color: #76540f; white-space: nowrap; font-size: 14px; }
-    .source .fact { display: flex; align-items: baseline; gap: 12px; white-space: normal; margin: 8px 0; }
-    .fact strong { white-space: nowrap; color: #587060; font-weight: 600; font-size: 14px; }
-    .actions a.to-board { display: inline-block; max-width: 100%; margin-left: auto; text-decoration: none; padding: 8px 11px; color: white; background: #07543f; border-radius: 8px; }
-    .actions a.to-board:hover { background: #173c32; }
-    .source summary { min-height: 28px; }
-    @media(max-width: 520px) { .reason { padding: 10px; font-size: 15px; } .actions { gap: 5px 13px; } .actions a.to-board { margin-left: 0; } article { padding: 15px; } }
+    /* common */
+    #tools { margin:0 0 22px }
+    .filters { gap:6px 20px }
+    #category { margin-left:auto }
+    #state { font-size:.9rem; color:var(--quiet) }
+    #state:not(:empty) { margin-bottom:10px }
+    #refresh { font-size:.9rem; font-weight:650; text-decoration:underline; text-underline-offset:5px }
+    .paper { position:relative }
+    #list:has(#fresh:not([hidden])) { width:64% }
+    .day,#fresh h2 { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--ink); font-size:.94rem; line-height:1.6; margin:0 0 2px }
+    .day::after,#fresh h2::after { content:""; height:1px; flex:1; background:var(--ink) }
+    .day:not(:first-child) { margin-top:23px }
+    .day, #fresh h2 { letter-spacing:.025em }
+    .story { padding:22px 0 17px }
+    .story + .story, #fresh + .story { border-top:1px solid var(--rule) }
+    .story summary { position:relative }
+    .story summary::after { top:10px }
+    .story h2 { padding-right:25px }
+    .story:first-of-type h2 { text-wrap:balance; font:700 clamp(1.48rem,2.2vw,1.88rem)/1.45 var(--serif); letter-spacing:-.02em }
+    .story:first-of-type summary::after { top:15px }
+    .story .byline { margin-top:6px; gap:0 20px }
+    .byline .to-board { font-weight:600; color:var(--ink) }
+    .body { line-height:1.85; color:var(--text); font-size:1.03rem }
+    .body p { margin-top:12px }
+    .body h3 { margin-top:18px; font-size:1.05rem }
+    .actions { display:flex; align-items:center; flex-wrap:wrap; gap:0 18px; font-size:.86rem; color:var(--quiet); margin-top:6px }
+    .actions button { min-height:38px }
+    .day + .story { padding-top:18px }
+    .actions a { text-decoration:underline }
+    .select-title { user-select:all; -webkit-user-select:all }
+    .notice { margin:12px 0 }
+    #fresh { position:absolute; right:0; top:0; width:28% }
+    #fresh a { display:block; padding:22px 0; position:relative }
+    #fresh a+a { border-top:1px solid var(--rule) }
+    #fresh strong { display:block; padding-right:22px; line-height:1.45; font-size:1.1rem }
+    #fresh strong::after { content:"→"; position:absolute; right:1px; font-weight:400; font-size:1.05rem }
+    #fresh span { display:block; margin-top:5px; font-size:.97rem; line-height:1.7; color:var(--text); text-wrap:pretty }
+    @media(max-width:830px) {
+      #list:has(#fresh:not([hidden])) { width:100% }
+      #fresh { position:static; width:auto; margin:4px calc(-1 * var(--gutter)) 6px; background:#faf9f5; padding:14px var(--gutter) 10px }
+      #fresh + .story { border:0 }
+      #fresh h2::after { display:none }
+      #fresh h2::before { content:""; width:15px; height:4px; background:var(--accent) }
+      #fresh a { padding:6px 22px 6px 0; min-height:44px }
+      #fresh strong { display:inline; padding:0; margin-right:9px; font-size:.98rem }
+      #fresh strong::after { font-size:.95rem; top:6px; color:var(--quiet) }
+      #fresh a+a { border:0 }
+      #fresh span { display:inline; font-size:.95rem }
+      #fresh h2 { margin-bottom:2px }
+      .day:not(:first-child) { margin-top:19px }
+      .story { padding:18px 0 12px }
+      .story:first-of-type summary::after { top:11px }
+      .body { font-size:1rem }
+      .filters { gap:4px 14px }
+      #category { margin-left:0 }
+    }
   </style>
 </head>
 <body>
-  <header class="top"><div class="top-inner">
-    <p class="brand">黄毛 Benchmark / AI Startups</p>
-    <nav aria-label="主导航"><a href="/" aria-current="page">读报</a><a href="/models">模型榜</a><a href="/products">产品榜</a></nav>
-  </div></header>
-  <main class="shell">
-    <h1>读报</h1>
-    <p class="intro">产品比较与 Benchmark 新闻，按收录时间倒序。部分摘要由 AI 整理。</p>
-    <div class="filters" role="group" aria-label="新闻范围"><button type="button" data-scope="all" aria-pressed="true">全部</button><button type="button" data-scope="compare" aria-pressed="false">产品比较</button><button type="button" data-scope="benchmark" aria-pressed="false">Benchmark</button></div>
-    <div class="controls"><input id="search" type="search" placeholder="搜索标题、来源或摘要" aria-label="搜索标题、来源或摘要"><select id="category" aria-label="分类"><option value="">全部分类</option></select></div>
-    <div id="state" role="status"><span id="latest">正在加载…</span><small id="sync"></small><button id="refresh" type="button" hidden>内容有更新，点击刷新</button></div>
-    <div id="list"></div><div id="more" role="status" class="notice"></div>
+  <!-- mast -->
+  <main>
+    <h1 class="sr">读报</h1>
+    <div id="tools" hidden>
+      <input id="search" type="search" aria-label="搜索新闻" placeholder="标题、来源或摘要">
+      <div class="filters" role="group" aria-label="新闻范围">
+        <button type="button" data-scope="all">全部</button><button type="button" data-scope="compare">产品比较</button><button type="button" data-scope="benchmark">评测</button>
+        <select id="category" aria-label="分类"><option value="">全部分类</option></select>
+      </div>
+    </div>
+    <div id="state" role="status"></div>
+    <button id="refresh" type="button" hidden>有新内容 ↑</button>
+    <div class="paper"><div id="list"></div><div id="more" role="status" class="notice"></div></div>
+    <!-- latest -->
   </main>
   <script>
-    const list = document.querySelector('#list'), state = document.querySelector('#latest');
-    const sync = document.querySelector('#sync'), refresh = document.querySelector('#refresh');
+    const list = document.querySelector('#list'), state = document.querySelector('#state');
+    const refresh = document.querySelector('#refresh'), fresh = document.querySelector('#fresh');
+    const find = document.querySelector('#find'), tools = document.querySelector('#tools');
     const search = document.querySelector('#search'), category = document.querySelector('#category');
     const more = document.querySelector('#more');
     const filters = Array.from(document.querySelectorAll('[data-scope]'));
-    let scope = 'all', cursor = '', loading = false, version = 0, timer;
+    let scope = 'all', cursor = '', loading = false, version = 0, timer, lastDay = '';
+    if (fresh) fresh.remove();
+    function filtered() { return !!(search.value.trim() || category.value || scope !== 'all'); }
+    function showTools(show) {
+      tools.hidden = !show; find.setAttribute('aria-expanded',String(show));
+      if (!show && filtered()) {
+        clearTimeout(searchHistoryTimer);
+        search.value = category.value = ''; setScope('all'); save(); reset(0);
+      }
+    }
+    find.onclick = () => { showTools(tools.hidden); if (!tools.hidden) search.focus(); };
+    tools.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); showTools(false); find.focus(); } };
     function setScope(value) { scope = ['all', 'compare', 'benchmark'].includes(value) ? value : 'all'; filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.scope === scope))); }
     function restore() {
       const params = new URLSearchParams(location.search);
@@ -81,6 +106,7 @@
       const value = params.get('category') || '';
       if (value && !Array.from(category.options).some(option => option.value === value)) category.add(new Option(value, value));
       category.value = value;
+      showTools(filtered());
     }
     function save(replace = false) {
       const params = new URLSearchParams();
@@ -92,63 +118,118 @@
     }
     restore();
     function el(tag, text, cls) { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; }
+    const china = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'numeric',day:'numeric'});
+    const year = china.formatToParts().find(p=>p.type==='year').value;
     function date(value) {
-      if (!value || value === '发布时间未披露') return '时间未披露';
-      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.replaceAll('-', '/');
-      const parsed = new Date(value); if (Number.isNaN(parsed.getTime())) return '时间未披露';
-      return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(parsed);
+      if (!value) return '';
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) return '';
+      const parts = Object.fromEntries(china.formatToParts(parsed).map(p=>[p.type,p.value]));
+      return (parts.year === year ? '' : parts.year+'年') + parts.month+'月'+parts.day+'日';
     }
     function safeUrl(value) { try { const url = new URL(value); return url.protocol === 'https:' ? url.href : ''; } catch (_) { return ''; } }
+    function external(source) {
+      const url = safeUrl(source.url);
+      const name = source.source.split(' · ')[0] || '原文';
+      if (!url) return el('span',name);
+      const link = el('a',name+' ↗'); link.href=url; link.target='_blank'; link.rel='noopener noreferrer';
+      link.title = [source.source,source.basis].filter(Boolean).join(' · ');
+      return link;
+    }
+    function boardLinks(source, bar) {
+      for (const b of source.boards || []) {
+        if (!['models','products'].includes(b.kind) || !/^[a-z][a-z0-9-]{1,62}$/.test(b.id)) continue;
+        const jump = el('a', b.name + ' 排名 →', 'to-board');
+        jump.href = '/' + b.kind + '?from=reader#' + b.id;
+        jump.referrerPolicy = 'same-origin';
+        bar.append(jump);
+      }
+    }
+    // 只省去整句占位语。保留测试限制、未通过的结果和上下文。
+    function paragraphs(summary) {
+      const filler = /^(?:(?:原文(?:片段)?|片段|此次)?未(?:报告|公布|披露|说明|给出)(?:各方表现、差距或适用边界|模型成绩或比较结果|模型得分变化|测试结果)?|原文仅给出比较问题，未说明测试方法、条件或具体动作)。?$/;
+      return summary.split(/【(?:背景|过程|结果)】/).map(section =>
+        section.trim().split(/(?<=。)/).filter(sentence => !filler.test(sentence.trim())).join('').trim()).filter(Boolean);
+    }
+    function actions(source, body, other) {
+      const row = el('div',null,'actions'), title = source.title, url = safeUrl(source.url);
+      const published = date(source.published);
+      row.append(el('span',[source.basis,published && published+' 发布'].filter(Boolean).join(' · ')));
+      if (other) { row.append(external(source)); boardLinks(source,row); }
+      const copy = el('button','复制标题'); copy.type='button';
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(title); copy.textContent='已复制'; }
+        catch (_) { copy.replaceWith(el('span',title,'select-title')); }
+      };
+      row.append(copy);
+      if (navigator.share && url) {
+        const share=el('button','分享'); share.type='button';
+        share.onclick=()=>navigator.share({title,url}).catch(()=>{}); row.append(share);
+      }
+      body.append(row);
+    }
     function append(events) {
       for (const event of events) {
-        const sources = event.sources;
-        const card = el('article');
-        card.append(el('span', [sources[0].label || (sources[0].scope === 'compare' ? '产品比较' : ''), sources[0].basis, event.category || '未分类', '收录 ' + date(event.collected)].filter(Boolean).join(' · '), 'meta'), el('h2', event.title || '未命名事件'));
-        sources.forEach((source, index) => {
-          const details = el('details', null, 'source'); details.open = index === 0 && !source.reason;
-          if (source.reason) {
-            const reason = el('div', null, 'reason');
-            reason.append(el('strong', '推荐理由'), document.createTextNode(source.reason));
-            (index === 0 ? card : details).append(reason);
+        const first = event.sources[0], day = date(event.collected);
+        if (day && day !== lastDay) {
+          const heading = el('div',day,'day'); heading.title = day+'收录';
+          list.append(heading); lastDay = day;
+        }
+        const story = el('article',null,'story'), details = el('details'), summary = el('summary');
+        const body = el('div',null,'body'), bar = el('div',null,'byline');
+        summary.append(el('h2',event.title));
+        const parts = paragraphs(first.summary);
+        const lead = first.reason || parts[0]?.split(/(?<=[。！？])/)[0];
+        if (lead && lead !== event.title) summary.append(el('p',lead,'dek'));
+        event.sources.forEach((source,i) => {
+          if (i && source.title !== event.title) body.append(el('h3',source.title));
+          for (const part of i ? paragraphs(source.summary) : parts) {
+            const remaining = !i && lead ? part.split(/(?<=[。！？])/).filter(line=>line.trim()!==lead).join('').trim() : part;
+            if (remaining) body.append(el('p',remaining));
           }
-          details.prepend(el('summary', [source.reason ? '背景、过程和结果' : '', source.source || '来源未披露', source.basis, '发布 ' + date(source.published)].filter(Boolean).join(' · ')));
-          if (source.title && source.title !== event.title) details.append(el('h3', source.title));
-          const parts = /^【背景】(.+?)【过程】(.+?)【结果】(.+)$/s.exec(source.summary);
-          if (parts) {
-            ['背景','过程','结果'].forEach((name,i) => {
-              const line = el('p', null, 'fact');
-              line.append(el('strong', name), el('span', parts[i+1].trim()));
-              details.append(line);
-            });
-          } else details.append(el('p', source.summary));
-          const actions = el('div', null, 'actions');
-          const copy = el('button', '复制标题'); copy.type = 'button';
-          const title = source.title || event.title || '';
-          copy.addEventListener('click', async () => {
-            try { if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error(); await navigator.clipboard.writeText(title); copy.textContent = '已复制标题'; }
-            catch (_) { let notice = details.querySelector('.notice'); if (!notice) { notice = el('div', '请长按或选择下方标题进行复制。', 'notice'); notice.append(el('span', title, 'select-title')); actions.after(notice); } }
-          });
-          actions.append(copy);
-          if (navigator.share) { const share = el('button', '分享'); share.type = 'button'; share.addEventListener('click', () => { const url = safeUrl(source.url); navigator.share({ title, ...(url ? { url } : {}) }).catch(() => {}); }); actions.append(share); }
-          const url = safeUrl(source.url); if (url) { const link = el('a', '查看出处 ↗'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.append(link); }
-          for (const b of source.boards || []) {
-            if (!['models','products'].includes(b.kind) || !/^[a-z][a-z0-9-]{1,62}$/.test(b.id)) continue;
-            const jump = el('a', '查看 ' + b.name + ' · ' + b.count + ' 项 →', 'to-board');
-            jump.href = '/' + b.kind + '?from=reader#' + b.id;
-            jump.referrerPolicy = 'same-origin';
-            actions.append(jump);
-          }
-          card.append(details);
-          (index === 0 ? card : details).append(actions);
+          actions(source,body,i);
         });
-        list.append(card);
+        details.append(summary,body);
+        bar.append(external(first)); boardLinks(first,bar);
+        story.append(details,bar); list.append(story);
       }
+      if (fresh && !filtered() && !fresh.isConnected) {
+        const first = list.querySelector('.story');
+        const next = first?.nextElementSibling;
+        if (first) (next?.matches('.story') ? next : first).after(fresh);
+        else list.append(fresh);
+      }
+    }
+    // 只在本次返回时恢复原新闻。跨页续载沿用分页，不写设备存储。
+    let resume = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' ? history.state?.resume : null;
+    list.addEventListener('click', event => {
+      const link = event.target.closest('.to-board, #fresh a');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      clearTimeout(searchHistoryTimer); save(true);
+      const article = link.closest('.story') || link.closest('#fresh');
+      history.replaceState({resume:{index:Array.from(list.children).indexOf(article),top:article.getBoundingClientRect().top,
+        source:article.querySelector('.byline a:not(.to-board)')?.href,
+        open:!!article.querySelector('details[open]'),href:link.getAttribute('href')}},'');
+    });
+    function restoreStory() {
+      if (!resume) return;
+      const item=list.children[resume.index];
+      if (!item && cursor) { requestAnimationFrame(load); return; }
+      const matches = a => a.getAttribute('href') === resume.href &&
+        (!resume.source || a.closest('.story')?.querySelector('.byline a:not(.to-board)')?.href === resume.source);
+      const links = Array.from(list.querySelectorAll('.to-board,#fresh a'));
+      const link = links.find(a => item?.contains(a) && matches(a)) || links.find(matches);
+      if (!link && cursor) { requestAnimationFrame(load); return; }
+      const article=link?.closest('.story, #fresh');
+      if (article) {
+        if (resume.open && article.querySelector('details')) article.querySelector('details').open=true;
+        scrollBy(0,article.getBoundingClientRect().top-resume.top);
+        link.focus({preventScroll:true});
+      }
+      resume=null;
     }
     let firstPage = '', checking = false, lastCheck = 0;
     function signature(data) { return JSON.stringify([data.total, data.categories, data.events]); }
-    function showTime(data) {
-      sync.textContent = '数据刷新 ' + date(data.generated) + '（北京时间）';
-    }
     async function page(before) {
       const params = new URLSearchParams({ q: search.value.trim(), category: category.value, scope, before });
       const response = await fetch('/api/data?' + params, {cache: 'no-store'});
@@ -164,13 +245,8 @@
         if (request !== version) return;
         lastCheck = Date.now();
         refresh.hidden = signature(data) === firstPage;
-        if (refresh.hidden) showTime(data);
       } catch (_) {
-        if (request === version) {
-          sync.textContent = '暂时无法检查更新，已保留当前内容。';
-          refresh.hidden = false;
-          refresh.textContent = '重新加载';
-        }
+        // 已显示的内容不受后台检查影响。
       } finally { checking = false; }
     }
     async function load() {
@@ -188,23 +264,22 @@
           for (const item of data.categories) category.add(new Option(item, item));
           if (selected && !data.categories.includes(selected)) category.add(new Option(selected, selected));
           category.value = selected;
-          state.textContent = data.events.length ? data.total + ' 个事件 · 最新收录 ' + date(data.events[0].collected) : '暂无符合条件的事件';
-          showTime(data);
+          state.textContent = data.events.length ? '' : (filtered() ? '没有匹配的新闻' : '暂无新闻');
           firstPage = signature(data);
           lastCheck = Date.now();
         }
         append(data.events);
         cursor = data.next;
+        restoreStory();
         succeeded = true;
         more.replaceChildren();
         if (cursor) {
           const next = el('button', '加载更多', 'retry');
           next.onclick = load;
           more.append(next);
-        } else if (list.childElementCount) more.textContent = '已看到最早一条';
+        }
       } catch (_) {
         if (request !== version) return;
-        if (!cursor) state.textContent = '暂时无法加载读报';
         const retry = el('button', '重试', 'retry');
         retry.onclick = load;
         more.replaceChildren('加载失败，', retry);
@@ -217,16 +292,16 @@
     }
     function reset(delay) {
       version++;
+      resume = null;
       firstPage = '';
-      sync.textContent = '';
+      lastDay = '';
       refresh.hidden = true;
-      refresh.textContent = '内容有更新，点击刷新';
       cursor = '';
       loading = false;
       clearTimeout(timer);
       list.replaceChildren();
       more.replaceChildren();
-      state.textContent = '正在加载…';
+      state.textContent = '';
       timer = setTimeout(load, delay);
     }
     let searchHistoryTimer;
@@ -234,7 +309,7 @@
     filters.forEach(button => button.addEventListener('click', () => { clearTimeout(searchHistoryTimer); setScope(button.dataset.scope); save(); reset(0); }));
     category.addEventListener('change', () => { clearTimeout(searchHistoryTimer); save(); reset(0); });
     addEventListener('popstate', () => { clearTimeout(searchHistoryTimer); restore(); reset(0); });
-    refresh.onclick = () => reset(0);
+    refresh.onclick = () => location.reload();
     setInterval(checkUpdates, 15 * 60 * 1000);
     document.addEventListener('visibilitychange', checkUpdates);
     addEventListener('pageshow', checkUpdates);
