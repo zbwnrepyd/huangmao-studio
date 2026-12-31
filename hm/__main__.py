@@ -135,6 +135,13 @@ def main():
     from .workspace import receipt
     flow = "month" if getattr(a, "window", "") == "30天" else a.cmd
     api = Feishu()
+    if (flow == "cycle" and os.getenv("GITHUB_EVENT_NAME") == "schedule"
+            and os.getenv("HM_GAP_CHECK") == "true"):
+        from .reader_health import gap_due
+        if not gap_due(api):
+            print("四小时内有信源成功，跳过补查")
+            return
+        print("四小时内无成功采集，补查到期信源")
     receipt(api, flow, "start")
     try:
         output = execute(a)

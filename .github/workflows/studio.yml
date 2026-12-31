@@ -10,6 +10,7 @@ on:
         options: [bootstrap, upgrade, workspace, status, reminders, column-diff, expand-sources, sync-sources, views, audit, check, check-write, init, form, cycle, board, review]
   schedule:
     - cron: '23 */2 * * *'
+    - cron: '47 * * * *'  # 仅在四小时没有新闻源成功时补查到期来源
     - cron: '43 11 * * 0'
     - cron: '43 12 1 * *'
 permissions:
@@ -32,8 +33,9 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: 运行飞书任务
         env:
+          HM_GAP_CHECK: ${{ github.event.schedule == '47 * * * *' }}
           ACTION: ${{ inputs.job || (github.event.schedule == '43 11 * * 0' && 'review') || (github.event.schedule == '43 12 1 * *' && 'month') || 'cycle' }}
-          HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event.schedule == '23 */2 * * *' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
+          HM_DEEPSEEK_API_KEY: ${{ github.ref == 'refs/heads/main' && (github.event.schedule == '23 */2 * * *' || github.event.schedule == '47 * * * *' || inputs.job == 'cycle') && vars.HM_FLASH_PAUSED != 'true' && secrets.HM_DEEPSEEK_API_KEY || '' }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           HM_TABLE_IDS: ${{ secrets.HM_TABLE_IDS }}
