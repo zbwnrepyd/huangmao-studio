@@ -55,21 +55,9 @@ def test_extra_check_preserves_writer_serialization_and_budget_switches():
     assert "refs/heads/main" in env["HM_DEEPSEEK_API_KEY"]
 
 
-def test_recovery_is_main_and_one_release_only(monkeypatch):
-    from hm import translation
-    env = dict(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main",
-               GITHUB_REPOSITORY="zbwnrepyd/huangmao-studio", ACTION="cycle", HM_READER_RECOVERY="true")
-    for k, v in env.items():
-        monkeypatch.setenv(k, v)
-    assert translation.recovery_run()
-    for k in env:
-        monkeypatch.delenv(k)
-        assert not translation.recovery_run()
-        monkeypatch.setenv(k, env[k])
+def test_regular_push_never_triggers_paid_recovery():
     wf = yaml.load(Path(".github/workflows/studio.yml").read_text(), Loader=yaml.BaseLoader)
-    assert wf["on"]["push"]["branches"] == ["main"]
-    assert "github.event.before ==" in wf["jobs"]["studio"]["if"]
-    assert "startsWith(github.event.head_commit.message" in wf["jobs"]["studio"]["if"]
+    assert set(wf["on"]) == {"schedule", "workflow_dispatch"}
 
 
 def test_report_keeps_raw_text_and_record_ids_out_of_logs(capsys):

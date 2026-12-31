@@ -153,6 +153,7 @@ def public_feed(snapshot, now=None, *, _context=None, _rejections=None):
             # 同一来源已有公开校订时，用它补充缺失的中文摘要。
             note = notes.get(url)
             if (status != '人工整理' and not digest.ready(title, summary) and isinstance(note, dict) and note.get('原文出处') == url
+                    and not note.get('原文指纹')
                     and url == source.get('url') and any(item.get('id') == note.get('信源编号') and item.get('name') == name for item in config)):
                 title = _text(note.get('标题'), 220) or title
                 summary = _text(note.get('正文'), 900)

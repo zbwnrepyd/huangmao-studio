@@ -1,6 +1,5 @@
 """本次公开采集载荷的翻译资格与旧条目核对。"""
 
-import os
 import re
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -132,13 +131,6 @@ def _trusted(row, catalog=None):
                     and (sid not in PATHS or u.path.startswith(PATHS[sid])))
     except (TypeError, ValueError):
         return False
-
-
-def recovery_run():
-    return (os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GITHUB_EVENT_NAME") == "push"
-            and os.getenv("GITHUB_REF") == "refs/heads/main"
-            and os.getenv("GITHUB_REPOSITORY") == "zbwnrepyd/huangmao-studio"
-            and os.getenv("HM_READER_RECOVERY") == "true" and os.getenv("ACTION") == "cycle")
 
 
 def retryable(status):

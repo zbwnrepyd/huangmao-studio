@@ -26,6 +26,7 @@ except (OSError, ValueError, KeyError, TypeError):
     _SOURCES = {}
 
 # 这些判断不依赖已收录的榜单目录，允许首次出现的任务。
+_AB_TEST = re.compile(r"\bA/B tests?\b|A/B 测试", re.I)
 _BENCH = re.compile(
     r"(?<![a-z0-9])[\w-]*bench(?:mark)?s?\b|\b(?:GPQA|MMLU|HLE|HumanEval|"
     r"ARC[- ]AGI|OSWorld|LiveBench|MLPerf|LMArena|GDPval)\b|"
@@ -290,6 +291,9 @@ def _assess_b(raw, source, title, text):
         return "B07", "ready"
     if _scoring_defect(body) and _RESULT.search(body):
         return "B06", "ready"
+    if (_AB_TEST.search(body) and re.search(r"\d+(?:\.\d+)?%\s*(?:fewer|more|less)\s+(?:tokens|tool calls)\b", body, re.I)
+            and re.search(r"\b(?:agents?|LLMs?|models?|Claude|GPT|Gemini)\b", text, re.I)):
+        return "B03", "ready"
     if _SCORE.search(body) and _BENCH.search(body) and _RESULT.search(body):
         # 研究论文的普通结果表不是独立的评测新闻。
         if ((source or {}).get("kind") == "papers" or (source or {}).get("id") == "papers" or raw.get("信源编号") == "papers") and not _BENCH.search(title):

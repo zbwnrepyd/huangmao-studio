@@ -152,10 +152,14 @@ def _reading_notes(path):
         return {}
 
 
-def previous_copy(note, title, summary):
-    """仅替换两次已知的自动稿，保留手工改动。"""
+def _copy_hash(title, summary):
     normalized = (re.sub(r"\s+", "", str(text or "")).replace("、", "，") for text in (title, summary))
-    fingerprint = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
+    return hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
+
+
+def previous_copy(note, title, summary):
+    """仅替换已知的自动稿，保留手工改动。"""
+    fingerprint = _copy_hash(title, summary)
     return fingerprint in (note.get("旧稿指纹"), note.get("上版指纹"))
 
 
@@ -171,6 +175,8 @@ def _reading_note(row):
             or note.get("原文出处") != row.get("原始链接")
             or not digest.ready(note.get("标题"), note.get("正文"))
             or editor.PRIVATE.search(note["标题"] + " " + note["正文"])):
+        return None
+    if note.get("原文指纹") and note["原文指纹"] != _copy_hash(row.get("标题"), row.get("摘要")):
         return None
     if (status in ("本地编译，待核实", "机器摘录，待核实")
             and (row.get("中文标题"), row.get("中文摘要")) == (note["标题"], note["正文"])):
@@ -486,6 +492,45 @@ def repair(db):
             completed += int("中文标题" in values or "中文摘要" in values)
     return {"更新": updated, "补齐中文": completed}
 
+
+
+def apply_verified_notes(db, *, now=None):
+    """从原文重建已校对消息的摘录。只处理空稿或已核对指纹的机器稿。"""
+    from . import translation
+    now = now or datetime.now(timezone.utc)
+    catalog = {s["id"]: s for s in intake.config()}
+    names = {k: v["name"] for k, v in catalog.items()}
+    count = 0
+    for row in db.rows("情报库"):
+        stamp = _collected(row)
+        if (not stamp or not timedelta(0) <= now - stamp <= timedelta(days=7)
+                or row.get("采集方式") != "自动" or any(row.get(k) for k in translation.BLOCKED)
+                or row.get("状态") in ("合并", "忽略") or not _public(row)):
+            continue
+        note = _reading_note(row)
+        if (not note or not note.get("原文指纹") or not note.get("摘录句")
+                or not comparison_ready(row, catalog=catalog)
+                or (row.get("中文标题"), row.get("中文摘要")) == (note["标题"], note["正文"])):
+            continue
+        if (row.get("中文标题") or row.get("中文摘要") or row.get("事实摘录")) and not (
+                row.get("摘要状态") == "机器摘录，待核实"
+                and previous_copy(note, row.get("中文标题"), row.get("中文摘要"))):
+            continue
+        lines = list(digest.sentences(row.get("摘要") or ""))
+        if not all(type(i) is int and 1 <= i <= len(lines) for i in note["摘录句"]):
+            continue
+        patch = dict(中文标题=note["标题"], 中文摘要=note["正文"], 摘要状态="本地编译，待核实",
+                     事实摘录="\n".join(lines[i-1] for i in note["摘录句"]),
+                     推荐理由=note["正文"].split("。", 1)[0] + "。")
+        if now - stamp > timedelta(hours=24):
+            previous = str(row.get("手机速读") or "")
+            if previous and (not row.get("中文摘要") or _spacing(row["中文摘要"]) not in previous
+                             or not previous.endswith((_card_time(row), row["原始链接"]))):
+                continue
+            patch["手机速读"] = mobile_card({**row, **patch}, names)
+        db.put("情报库", row["编号"], **patch)
+        count += 1
+    return count
 
 
 def refresh_translated_cards(db, before_rows, now=None):
