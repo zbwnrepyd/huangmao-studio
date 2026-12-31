@@ -42,11 +42,17 @@ def valid_metadata(source):
                  or (scope in ('benchmark', 'both') and label in labels)))
 
 
-def _text(value, limit):
+def _text(value, limit, *, public_gathering=False):
     if not isinstance(value, str):
         return ''
     value = mobile.clean(value, limit)
-    return '' if _INTERNAL.search(value) or any(ord(c) < 32 for c in value) else value
+    checked = value
+    if public_gathering:
+        # 仅豁免明确公开报道的事件措辞，不豁免任何私人资料或身份信息。
+        checked = re.sub(r"私人聚会(?=上|中|时|期间)", "聚会", checked)
+        if re.search(r"名单|住址|电话|邮箱|联系方式|身份信息|个人信息|隐私|资料", checked):
+            return ''
+    return '' if _INTERNAL.search(checked) or any(ord(c) < 32 for c in value) else value
 
 
 # 部分源通过 API 或订阅服务发现内容，正文与采集接口分属不同域名。
@@ -59,9 +65,9 @@ _DESTINATIONS = {
 }
 
 
-def _catalog():
+def _catalog(config=None):
     result = {}
-    for item in intake.config():
+    for item in (config if config is not None else intake.config()):
         name = item.get('name')
         if not isinstance(name, str):
             continue
@@ -98,7 +104,7 @@ def _url(value, hosts):
         return ''
 
 
-def public_feed(snapshot, now=None):
+def public_feed(snapshot, now=None, *, _context=None, _rejections=None):
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
@@ -109,9 +115,13 @@ def public_feed(snapshot, now=None):
     generated = reading._time(snapshot.get('generated'))
     if generated:
         result['generated'] = generated.isoformat()
-    notes = reading._reading_notes(intake.ROOT / 'registry' / 'reading-notes.json')
-    catalog = _catalog()
-    categories = {item.get('category') for item in intake.config() if isinstance(item.get('category'), str)} | set(intel.KINDS) | {'其他'}
+    if _context is None:
+        config = intake.config()
+        notes = reading._reading_notes(intake.ROOT / 'registry' / 'reading-notes.json')
+        catalog = _catalog(config)
+    else:
+        config, notes, catalog = _context
+    categories = {item.get('category') for item in config if isinstance(item.get('category'), str)} | set(intel.KINDS) | {'其他'}
     for event in snapshot['events']:
         if not isinstance(event, dict) or not isinstance(event.get('sources'), list):
             continue
@@ -121,27 +131,33 @@ def public_feed(snapshot, now=None):
                 continue
             collected = reading._time(source.get('collected'))
             if not collected or collected > now:
+                if _rejections is not None: _rejections.append("public_time")
                 continue
             name = source.get('source')
             if not isinstance(name, str) or name not in catalog:
+                if _rejections is not None: _rejections.append("public_source")
                 continue
             url = _url(source.get('url'), catalog[name])
             title = _text(source.get('title'), 220)
             if not url or not title:
+                if _rejections is not None: _rejections.append("public_url_or_title")
                 continue
-            summary = _text(source.get('summary'), 900)
             original = source.get('original')
             status = source.get('status')
+            gathering = (status in _SUMMARIZED and isinstance(original, str)
+                         and bool(re.search(r'\bprivate gathering\b', original, re.I)))
+            summary = _text(source.get('summary'), 900, public_gathering=gathering)
             if (not _CHINESE.search(summary) or status not in _SUMMARIZED
                     or (isinstance(original, str) and summary == original.strip() and len(summary) > 180)):
                 summary = ''
             # 同一来源已有公开校订时，用它补充缺失的中文摘要。
             note = notes.get(url)
             if (status != '人工整理' and not digest.ready(title, summary) and isinstance(note, dict) and note.get('原文出处') == url
-                    and url == source.get('url') and any(item.get('id') == note.get('信源编号') and item.get('name') == name for item in intake.config())):
+                    and url == source.get('url') and any(item.get('id') == note.get('信源编号') and item.get('name') == name for item in config)):
                 title = _text(note.get('标题'), 220) or title
                 summary = _text(note.get('正文'), 900)
             if not digest.ready(title, summary):
+                if _rejections is not None: _rejections.append("public_summary")
                 continue
             published = _text(source.get('published'), 80)
             if not reading._time(published):
@@ -150,6 +166,7 @@ def public_feed(snapshot, now=None):
                       'published': published, 'collected': collected.isoformat(), 'url': url}
             if _META.intersection(source):
                 if not valid_metadata(source):
+                    if _rejections is not None: _rejections.append("public_metadata")
                     continue
                 public.update({k: source[k] for k in _META})
                 if valid_reason(source.get('reason'), public):
@@ -163,4 +180,24 @@ def public_feed(snapshot, now=None):
                 category = '其他'
             result['events'].append({'title': sources[0]['title'], 'category': category,
                                      'collected': sources[0]['collected'], 'sources': sources})
+    return result
+
+
+
+def audit_ready_rows(rows, now=None):
+    """审计已通过 comparison_ready 的记录；结果仅供调用方汇总，勿记录键。"""
+    config = intake.config()
+    catalog = {item['id']: item for item in config}
+    notes = reading._reading_notes(intake.ROOT / 'registry' / 'reading-notes.json')
+    context = (config, notes, _catalog(config))
+    result = {}
+    for row in rows:
+        snapshot = mobile.export([row], now, catalog=catalog)
+        if not snapshot['events']:
+            reason = 'mobile_filtered'
+        else:
+            rejections = []
+            published = public_feed(snapshot, now, _context=context, _rejections=rejections)
+            reason = 'public' if published['events'] else (rejections[0] if rejections else 'public_filtered')
+        result[row['编号']] = reason
     return result

@@ -626,6 +626,7 @@ def _enrich_repo(source, articles):
         return
     owner, repo = match.groups()
     prefix = f"https://github.com/{owner}/{repo}"
+    requests = 0
     for article in articles:
         short = article.get("摘要", "")
         if (not isinstance(short, str) or len(short) >= 300
@@ -640,6 +641,9 @@ def _enrich_repo(source, articles):
         if len(refs) != 1:
             continue
         number = refs.pop()
+        if requests >= MAX_ARTICLES_PER_FEED:
+            break
+        requests += 1
         try:
             data = json.loads(_download(f"https://api.github.com/repos/{owner}/{repo}/pulls/{number}"))
             if (not isinstance(data, dict) or data.get("number") != int(number)
@@ -661,13 +665,23 @@ def enrich_reports(source, articles):
     from . import translation
     sid = source["id"]
     _enrich_repo(source, articles)
-    if sid not in {"openai", "deepmind-blog", "vals-research", "hn"}:
+    if sid not in {"openai", "deepmind-blog", "vals-research", "hn", "the-decoder", "marktechpost"}:
         return
     catalog = {s["id"]: s for s in config()}
     if catalog.get(sid, {}).get("url") != source.get("url"):
         return
+    from . import editor, digest
+    requests = 0
     for article in articles:
         short = article.get("摘要", "")
+        title = article.get("标题", "")
+        if (not isinstance(short, str) or not isinstance(title, str) or len(short) >= 800
+                or editor.PRIVATE.search(title + " " + short)
+                or any(article.get(k) for k in translation.BLOCKED)
+                or (not news_policy.suspect(article) and not _REPORT.search(title))):
+            continue
+        if requests >= MAX_ARTICLES_PER_FEED:
+            break
         if sid == "hn":
             link = article.get("引用链接", "")
             if not link or not news_policy.suspect(article):
@@ -688,9 +702,16 @@ def enrich_reports(source, articles):
                     or not (sid == "vals-research" or _REPORT.search(article["标题"])
                             or news_policy.suspect(article))):
                 continue
+        requests += 1
         text = _article_text(link)
         if text:
-            article["摘要"] = _bounded(text if not short or short in text else short + "\n" + text)
+            # 仅摘取可定位的相关原句，不把整页或隐私内容带入摘要。
+            sentences = [sentence for sentence in digest.sentences(text)
+                         if len(sentence) <= 480 and not editor.PRIVATE.search(sentence)
+                         and (EVALUATION_TERMS.search(sentence) or screen.NAMED.search(sentence)
+                              or comparable({"摘要": sentence}))]
+            if sentences:
+                article["摘要"] = _bounded("\n".join([short, *sentences]))
 
 
 def fetch(source: dict) -> tuple[list[dict], list[dict]]:

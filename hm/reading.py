@@ -311,10 +311,10 @@ def _manual_placeholder(row):
                 and not row.get("原始链接") and (row.get("备注") or row.get("附件")))
 
 
-def comparison_ready(row, *, preview=False, catalog=None):
+def comparison_ready(row, *, preview=False, catalog=None, decision=None):
     """两端共用新闻规则，先看原文，再检查中文内容。"""
     source = (catalog if catalog is not None else news_policy._SOURCES).get(row.get("信源编号"), {})
-    if news_decision(row, source).get("decision") != "ready":
+    if (decision if decision is not None else news_decision(row, source)).get("decision") != "ready":
         return False
     if preview:
         return True
@@ -486,6 +486,40 @@ def repair(db):
             completed += int("中文标题" in values or "中文摘要" in values)
     return {"更新": updated, "补齐中文": completed}
 
+
+
+def refresh_translated_cards(db, before_rows, now=None):
+    """为本轮补译的旧自动稿刷新未被手改的卡片，不改变采集时间或阅读状态。
+
+    before_rows 是补译前按编号索引的完整记录快照；不输出记录或内容。
+    """
+    from . import translation
+    now = now or datetime.now(timezone.utc)
+    catalog = {s['id']: s for s in intake.config()}
+    names = {sid: source['name'] for sid, source in catalog.items()}
+    updated = 0
+    for key, before in before_rows.items():
+        current = db.get('情报库', key)
+        if not current or not isinstance(before, dict):
+            continue
+        stamp = _collected(current)
+        if (not stamp or not timedelta(hours=24) < now - stamp <= timedelta(days=7)
+                or not translation.matches(before, before, catalog)
+                or any(current.get(k) for k in translation.BLOCKED)
+                or any(current.get(k) != before.get(k) for k in translation.FIELDS)
+                or current.get('采集时间') != before.get('采集时间')
+                or current.get('手机速读') != before.get('手机速读')
+                or current.get('摘要状态') != '机器摘录，待核实'
+                or not comparison_ready(current, catalog=catalog)):
+            continue
+        previous_card = str(before.get('手机速读') or '')
+        if previous_card and previous_card != _card(before, names, catalog):
+            continue
+        card = _card(current, names, catalog)
+        if card != previous_card:
+            db.put('情报库', key, 手机速读=card)
+            updated += 1
+    return updated
 
 def evening(db):
     # 只交给本地开工命令，避免工作流日志、模型请求、工作台复述私人想法。

@@ -196,3 +196,20 @@ def test_recheck_rotates_sources_and_never_fetches_expired(monkeypatch):
     second = translation.refresh_pending(db)
     assert first["待核对"] == second["待核对"] == 4
     assert set(calls) == set(links)
+    calls.clear()
+    assert translation.refresh_pending(db, all_sources=True)["源数"] == 4
+    assert set(calls) == set(links)
+
+
+@pytest.mark.parametrize("why", ["中文或证据校验未通过", "请求超时", "HTTP 503", "HTTP 429"])
+def test_only_recoverable_status_can_reenter_queue(monkeypatch, why):
+    monkeypatch.setattr(intake, "now", lambda: "2026-12-18T15:00:00+08:00")
+    db = Store()
+    collect(db, monkeypatch)
+    key = db.rows("情报库")[0]["编号"]
+    db.put("情报库", key, 摘要状态=why + "，原文已保留")
+    db._translation_collected *= 2
+    assert len(translation.candidates(db)) == 1
+    for status in ["用量未验证", "HTTP 401", "手工标记", "HTTP 403"]:
+        db.put("情报库", key, 摘要状态=status + "，原文已保留")
+        assert translation.candidates(db) == []
