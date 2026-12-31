@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import board_discovery as discovery, board_evidence, board_feed, board_sync as syncer
 from . import intake, layout, views, reading, reasons, research_queue as queue
-from .board_profiles import enrich, profile, references, with_references
+from .board_profiles import display_board, enrich, profile, references, with_references
 
 NEWS = layout.NAMES["情报库"]
 SOURCES = layout.NAMES["信源库"]
@@ -128,6 +128,9 @@ def _verify(api, writes, news, previous):
             "关联新闻":sum(bool(r.get("关联榜单")) for r in reread.values()),
             "事实句":sum(bool(r.get(queue.REASON)) for r in reread.values()),
             "论文与项目榜":sum(s["board"]["source_id"] == "public-research" for s in states.values()),
+            "已关联论文榜":{k:len(v["rows"]) for k,v in public.items()
+                          if v.get("board",{}).get("source_id") == "public-research" and
+                          any(k in queue.read_note(r).get("ids", []) for r in reread.values())},
             "AAC模型数":len(states.get("auto-aac-bench",{}).get("rows",[])),
             "新榜线索":sum(bool(r.get("新榜线索")) for r in reread.values()),
             "保留情报":len(previous)}
@@ -160,7 +163,7 @@ def sync(api, *, checked=None, verify=False):
             target["采用与争议"] = with_references(k, target["采用与争议"])
             if k in states:
                 state = states[k]
-                data = syncer.render(board, state)
+                data = syncer.render(display_board(board), state)
                 field = syncer.RESEARCH if board["source_id"] == "public-research" else syncer.AUTO
                 data[field] = data.pop("调度")
                 target.update(data)

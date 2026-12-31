@@ -14,6 +14,7 @@ SOURCE = 'public-research'
 # 官方新闻中的作者身份可由论文扉页复核，不把网页脚本视为可信输入。
 CAD_PAPER = 'https://arxiv.org/html/2612.41332v1#S5.T1'
 CAD_TEAM = '香港中文大学 MMLab、Alibaba Token Foundry 等'
+MICAR_PAPER = 'https://arxiv.org/html/2612.48363v1#S4.T2'
 AAC_URL = 'https://hieugiaosu.github.io/AAC-Bench/'
 AAC_RAW = 'https://raw.githubusercontent.com/hieugiaosu/AAC-Bench/main/docs/leaderboard.md'
 AAC_PAPER = 'https://arxiv.org/html/2612.40235v1#S4.T3'
@@ -161,10 +162,79 @@ def _named_overall(page, text):
     return ''
 
 
-def _generic(page, fragment):
+def _repeated_runs(figure, tasks, *, micar):
+    """把 model@agent 拆开，只比较覆盖全部模型的唯一框架。Pass^5 与 Pass@5 不可互换。"""
+    rows = _html_rows(figure)
+    head = rows[0] if rows else []
+    if head[:3] != ['System (model@agent)', 'Weights', 'Scale']:
+        raise ValueError('模型与框架分组不明')
+    columns = ['Avg@5 ↑', 'Pass@5 ↑', 'Pass^5 ↑']
+    if any(head.count(c) != 1 for c in columns):
+        raise ValueError('缺少唯一的五次测试指标')
+    avg, once, every = map(head.index, columns)
+    groups, models = {}, set()
+    for row in rows[1:]:
+        if len(row) != len(head):
+            raise ValueError('配置行缺项')
+        match = re.fullmatch(r'([A-Za-z0-9][A-Za-z0-9._+-]*)\s*(‡?)\s*@([A-Za-z0-9._-]+)', row[0])
+        if not match:
+            raise ValueError('未标明模型与框架')
+        model, mark, agent = match.groups()
+        name = model
+        if mark:
+            if '‡ Thinking was disabled for these runs.' not in _plain(figure):
+                raise ValueError('配置脚注含义不明')
+            name += '（关闭思考）'
+        group = groups.setdefault(agent, {})
+        key = model.casefold()
+        if key in group or not all(re.fullmatch(r'\d+(?:\.\d+)?', row[i]) for i in (avg, once, every)):
+            raise ValueError('重复模型或成功率缺失')
+        if not 0 <= float(row[every]) <= float(row[avg]) <= float(row[once]) <= 100:
+            raise ValueError('五次测试成功率口径冲突')
+        models.add(key)
+        group[key] = (name, row[every] + '%')
+    complete = [k for k, v in groups.items() if v.keys() == models]
+    if len(complete) != 1 or len(models) < 2:
+        raise ValueError('无法唯一确定可比组')
+    agent = complete[0]
+    data = _pairs(list(groups[agent].values()))
+    summary = f'在 {agent} 下重复运行 {tasks} 项任务，比较连续五次成功的任务占比。'
+    limits = f'排名只含 {agent} 组。'
+    if micar:
+        if (tasks != '1,000' or agent != 'NaiveAgent' or len(models) != 8 or len(rows) != 10
+                or set(groups.get('Codex', {})) != {'gpt-5.6-sol'}):
+            raise ValueError('MICAR-bench 主表样本或配置不完整')
+        score = groups['Codex']['gpt-5.6-sol'][1]
+        summary = '清华大学和小米用 1,000 项中文任务测试车载助手能否稳定完成控车、导航等操作。'
+        limits = f'另用 Codex 只测了 GPT-5.6-SOL，五次全成功率为 {score}。上表只比较 NaiveAgent 组。'
+    return data, dict(
+        category='智能体与长任务', summary=summary,
+        rank_basis=f'论文快照 · {agent} · 按五次全部成功的任务占比降序，同分并列',
+        method=f'在 {agent} 下，每项任务运行 5 次。5 次都成功才计入 Pass^5，分母为全部 {tasks} 项任务。',
+        meaning='Pass^5 衡量能否重复完成同一任务。Pass@5 只要求五次里至少成功一次。',
+        limits=limits)
+
+
+def _generic(page, fragment, *, evidence=''):
     figure = _figure(page, fragment)
     caption = re.search(r'<figcaption\b[^>]*>(.*?)</figcaption\s*>', figure, re.I | re.S)
     text = _plain(caption.group(1)) if caption else ''
+    pooled = re.search(r'\bPooled results on ([1-9][0-9]*(?:,\d{3})*) tasks with five runs per task\.', text, re.I)
+    if pooled and 'Pass^5' in text and 'model@agent' in figure:
+        if (not re.search(r'\brepeatability\s*\(\s*Pass\^5\s*\)', _plain(page), re.I)
+                or not re.search(r'<title\b[^>]*>\s*[A-Za-z0-9_-]+(?:bench|eval)\s*:', page, re.I)
+                or 'Pass@5' not in text or 'aggregated at the task level' not in text
+                or re.search(r'\b(?:subset|ablation|example|pilot)\b', text, re.I)):
+            raise ValueError('任务范围或重复成功率含义不明确')
+        data, details = _repeated_runs(figure, pooled[1], micar=evidence == MICAR_PAPER)
+        if evidence == MICAR_PAPER:
+            if (not re.search(r'<title\b[^>]*>\s*MICAR-bench:', page)
+                    or not re.search(r'arXiv:2612\.48363v1\s+\[cs\.AI\]\s+30 Dec 2026\b', page)):
+                raise ValueError('MICAR-bench 论文版本不符')
+            data['updated'] = '2026-12-30'
+        return data, 'Pass^5 ↑', text, 'Model', details
+    if evidence == MICAR_PAPER:
+        raise ValueError('MICAR-bench 任务范围或分组改变')
     named = _named_overall(page, text)
     if not named and (not re.search(r'\b(?:benchmark|leaderboard)\b', text, re.I)
                       or not re.search(r'\bversion\s+v?\d+(?:\.\d+)*\b', text, re.I)):
@@ -204,7 +274,7 @@ def _generic(page, fragment):
     if any(len({r[i].endswith('%') for r in rows[1:]}) != 1 for i in range(1, len(head))):
         raise ValueError('成绩单位不一致')
     pairs = [(r[0], r[idx]) for r in rows[1:]]
-    return (_ranked(pairs, ranks) if ranked else _pairs(pairs)), head[idx], text, head[0]
+    return (_ranked(pairs, ranks) if ranked else _pairs(pairs)), head[idx], text, head[0], {}
 
 
 def _matching_project(page, read, paper, scores):
@@ -371,11 +441,11 @@ def discover_source(source, *, get=None):
         name_match = re.match(r'([A-Za-z][A-Za-z0-9_-]*(?:[ -]+[A-Za-z0-9_-]+){0,3})\s*:', title)
         board_name = name_match.group(1) if name_match and re.search(r'bench|eval', name_match.group(1), re.I) else '论文评测 · ' + paper_id
         for fragment in re.findall(r'<figure\b[^>]*\bid=["\'](S\d+(?:\.S\d+)*\.T\d+)["\']', page, re.I):
+            evidence = url + '#' + fragment
             try:
-                _, _, caption, subject = _generic(page, fragment)
+                _, _, caption, subject, _ = _generic(page, fragment, evidence=evidence)
             except (ValueError, KeyError, IndexError):
                 continue
-            evidence = url + '#' + fragment
             found.append(dict(id=_id(evidence), kind='products' if subject == 'Product' else 'models', name=_named_overall(page, caption) or board_name,
                               publisher=CAD_TEAM if evidence == CAD_PAPER else '论文作者',
                               url=evidence, evidence=evidence, source_id=SOURCE, origin_id=origin,
@@ -407,9 +477,16 @@ def fetch(candidate, *, get=None):
                     meaning='F1 综合衡量应答动作的召回与准确程度。',
                     limits='仅比较该条件和测试样本；人工参照及人工标注子集未计入排名。'), data
     page = read(candidate['url'])
-    data, metric, caption, subject = _generic(page, _PAPER.fullmatch(candidate['url']).group(2))
+    data, metric, caption, subject, details = _generic(
+        page, _PAPER.fullmatch(candidate['url']).group(2), evidence=candidate['url'])
     if candidate['kind'] != ('products' if subject == 'Product' else 'models'):
         raise ValueError('评测对象类型不符')
+    if details:
+        if (candidate.get('official_url')
+                or (candidate['url'] == MICAR_PAPER and candidate['name'] != 'MICAR-bench')
+                or candidate.get('rank_basis', details['rank_basis']) != details['rank_basis']):
+            raise ValueError('论文评测名称、框架或口径已变')
+        return dict(candidate, **details), data
     if _named_overall(page, caption):
         try:
             official = _matching_project(page, read, candidate['url'], data)

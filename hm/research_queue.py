@@ -49,7 +49,7 @@ def offer(rows, enabled, stamp, *, seconds=75):
     now = reading._time(stamp)
     tasks = []
     # 解析器支持新表头时，只将旧的缺项重新排队，不动已核实榜单。
-    parser = 2
+    parser = 3
     for row in rows:
         if row.get("信源编号") not in enabled:
             continue

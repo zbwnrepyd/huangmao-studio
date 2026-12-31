@@ -355,17 +355,24 @@ def main():
     mode.add_argument("--evening", action="store_true", help="只核对今晚聊视图")
     mode.add_argument("--boards", action="store_true", help="双榜与工作台调整，需 --apply")
     mode.add_argument("--board-library", action="store_true", help="仅补齐双榜资料和新闻关联，需 --apply")
+    mode.add_argument("--board-recheck", action="store_true", help="复查已有新闻中的榜单，不调整表结构和视图")
     args = parser.parse_args()
     event = os.getenv("GITHUB_EVENT_PATH")
     if args.apply and event and os.getenv("GITHUB_EVENT_NAME") == "push":
         head = json.loads(Path(event).read_text("utf8")).get("head_commit") or {}
         args.boards = args.boards or "[board-layout]" in head.get("message","").split("\n")[0]
         args.board_library = args.board_library or "[board-library]" in head.get("message","").split("\n")[0]
-    if args.board_library and not args.apply:
-        parser.error("--board-library 需指定 --apply")
+        args.board_recheck = args.board_recheck or "[board-recheck]" in head.get("message","").split("\n")[0]
+    if (args.board_library or args.board_recheck) and not args.apply:
+        parser.error("榜单更新需指定 --apply")
     if args.boards and not args.apply:
         parser.error("--boards 需指定 --apply")
     try:
+        if args.board_recheck:
+            from . import board_library
+            result = board_library.sync(Feishu(), checked=set(), verify=True)
+            print("LIBRARY 回读", json.dumps(result, ensure_ascii=False))
+            return 0
         if args.board_library:
             from . import board_library
             result = board_library.rollout(Feishu())
@@ -382,7 +389,7 @@ def main():
         report = (source_rollout(Feishu()) if args.source_rollout else
                   mobile(Feishu(), args.apply) if args.mobile else run(Feishu(), args.apply, probe=args.apply))
     except Exception as exc:
-        if args.boards or args.board_library:
+        if args.boards or args.board_library or args.board_recheck:
             import traceback
             loc = traceback.extract_tb(exc.__traceback__)[-1]
             code = re.search(r"业务码 (\d+)", str(exc))
