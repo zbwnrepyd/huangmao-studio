@@ -73,6 +73,9 @@ def _compares(text):
                     or _CONTEXT.search(text) or re.search(r"\d|[a-z][A-Z]", a[0]+ " "+b[0])):
                 continue
             bridge = text[a.end():b.start()]
+            # 引语、新闻归因及人名不能跨越叙述句拼成比较双方。
+            if re.search(r"\b(?:told|said|according to)\b|(?:据(?:称|报道|消息)|表示|告诉|称)", bridge, re.I):
+                continue
             nearby = text[max(0, a.start()-22):b.end()+52]
             if re.search(r"(?:合作|携手|联合发布|partner(?:ed|s)? with|team up)", nearby, re.I) and not _STRONG.search(bridge):
                 continue
@@ -96,7 +99,10 @@ def _compares(text):
                 return True
             # 并列成绩、同单位报价。每个数字都需要紧跟各自对象。
             x = _VALUE.search(bridge[:30])
-            y = _VALUE.search(text[b.end():b.end()+30])
+            # 名称识别会把紧随产品名的数字当成版本号；百分号表明它是得分。
+            tail = re.search(r"\s(\d+(?:\.\d+)?)$", b[0])
+            score_start = b.start() + tail.start(1) if tail and text[b.end():].startswith('%') else b.end()
+            y = _VALUE.search(text[score_start:b.end()+30])
             if x and y and re.sub(r"[\s\d.]", "", x[0]) == re.sub(r"[\s\d.]", "", y[0]):
                 return True
     return False

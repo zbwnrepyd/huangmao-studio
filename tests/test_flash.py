@@ -229,7 +229,7 @@ def test_fail_closed(setup, monkeypatch):
 @pytest.mark.parametrize(
     "problem", ["timeout", "missing", "quote", "new_number", "length", "model", "usage"]
 )
-def test_unknown_cost_or_bad_evidence_never_retried(setup, problem, capsys):
+def test_unknown_cost_stops_and_recoverable_errors_are_bounded(setup, problem, capsys):
     db, send = setup
     r = send.return_value
     choice = r["choices"][0]
@@ -255,8 +255,9 @@ def test_unknown_cost_or_bad_evidence_never_retried(setup, problem, capsys):
     flash.run(db, rows)
     flash.run(db, rows)
     state = json.loads(ledger(db)["预算账本"].split(" ", 1)[1])
-    expected = 2800 if problem in ("quote", "new_number", "length") else flash.SLOT
-    assert send.call_count == 1 and state["daily"] == state["monthly"] == expected
+    attempts = 3 if problem in ("quote", "new_number", "length") else (2 if problem == "timeout" else 1)
+    expected = 2800 * attempts if attempts == 3 else flash.SLOT * attempts
+    assert send.call_count == attempts and state["daily"] == state["monthly"] == expected
     assert not db.require("情报库", "0").get("中文摘要")
     if problem in ("model", "usage"):
         flash.run(db, fresh(db, 1, 1))
@@ -268,11 +269,11 @@ def test_bad_result_does_not_block_next(setup):
     db, send = setup
     bad = response()
     bad["choices"][0]["message"]["content"] = "{}"
-    send.side_effect = [bad, response()]
+    send.side_effect = [bad, response(), response()]
     flash.run(db, fresh(db, 2))
-    assert send.call_count == 2
+    assert send.call_count == 3
     state = flash._read(ledger(db), date(2026, 12, 18))
-    assert state["daily"] == state["monthly"] == 2 * 2800
+    assert state["daily"] == state["monthly"] == 3 * 2800
 
 
 def test_service_failure_breaks_circuit(setup):

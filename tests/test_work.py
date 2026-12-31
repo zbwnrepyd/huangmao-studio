@@ -133,7 +133,7 @@ def test_partial_feed_failure():
     for source in intake.config():
         db.put("信源库", source["id"], 启用=source in sources)
     with patch("hm.collect.fetch", side_effect=[
-            TimeoutError(),
+            TimeoutError(), TimeoutError(),  # 首次请求和一次重试均超时
             ([dict(标题="Claude vs Gemini", 原始链接="https://e.org", 发布时间=intake.now())], []),
     ]):
         broken = intake.collect(db,force=True)

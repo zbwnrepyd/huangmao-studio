@@ -1,12 +1,13 @@
 """只对当前采集批次里的公开评测文章做摘要。飞书账本由串行 Actions 独占。"""
 
+from collections import deque
 from calendar import monthrange
 import hashlib
 import json
 import os
 import re
 import time
-from datetime import date
+from datetime import date, timedelta
 from http.client import HTTPSConnection
 
 from . import editor, intake, digest, translation, comparison, news_policy, reasons
@@ -90,7 +91,7 @@ def payload(row):
     while lines:
         article["片段"] = "\n".join(lines)
         body = _encode(article)
-        if len(body) <= MAX_BYTES:
+        if len(body) <= MAX_BYTES - 256:
             return body, article
         lines.pop()
 
@@ -128,6 +129,10 @@ class ServiceError(Exception):
     pass
 
 
+class ResponseError(Exception):
+    pass
+
+
 def _send(key, body):
     # HTTPSConnection 不自动重试或跟随重定向。错误响应绝不进日志。
     conn = HTTPSConnection("api.deepseek.com", timeout=20)
@@ -141,7 +146,10 @@ def _send(key, body):
         response = conn.getresponse()
         if response.status != 200:
             raise ServiceError(response.status)
-        return json.loads(response.read(32768))
+        try:
+            return json.loads(response.read(32768))
+        except (ValueError, UnicodeError):
+            raise ResponseError("响应无法解析") from None
     finally:
         conn.close()
 
@@ -159,7 +167,9 @@ def _content(result, article):
     choice = result["choices"][0]
     if choice["finish_reason"] != "stop":
         raise ValueError("返回不完整")
-    return validate(json.loads(choice["message"]["content"]), article)
+    content = choice["message"]["content"].strip()
+    content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.I)
+    return validate(json.loads(content), article)
 
 
 def extract(result, article):
@@ -169,6 +179,14 @@ def extract(result, article):
 
 def validate(out, article):
     title, summary, quotes = out["标题"], out["摘要"], out["摘录"]
+    if isinstance(title, str):
+        title = title.strip()
+    if isinstance(summary, str):
+        summary = summary.strip()
+        if summary and not re.search(r"(?:[。！？.!?，、：；,;:的与和或在将把被及]|以及|因为|但是|由于|相比)$", summary):
+            summary += "。"
+        elif summary.endswith(".") and not summary.endswith("..."):
+            summary = summary[:-1] + "。"
 
     lines = article["片段"].splitlines()
     if isinstance(quotes, list) and all(type(i) is int and 1 <= i <= len(lines) for i in quotes):
@@ -177,13 +195,20 @@ def validate(out, article):
     def numbers(text):
         return set(re.findall(r"\d+(?:[.,]\d+)*%?", text))
 
+    if not isinstance(quotes, list) or not quotes or any(
+            not isinstance(q, str) or q not in lines for q in quotes):
+        raise ValueError("摘录不是原文句子")
+    if isinstance(summary, str) and not numbers(summary) <= numbers(" ".join(quotes) + " " + article.get("来源上下文", "")):
+        raise ValueError("摘要数字缺少原文依据")
+    if isinstance(title, str) and not numbers(title) <= numbers(article["标题"] + " " + article.get("来源上下文", "") + " " + " ".join(quotes)):
+        raise ValueError("标题数字缺少原文依据")
+
     if (
         not isinstance(title, str)
         or not 1 <= len(title) <= 50
         or not digest.ready(title, summary)
         or UNSAFE.search(title)
         or editor.PRIVATE.search(title)
-        or not numbers(title) <= numbers(article["标题"] + " " + article.get("来源上下文", "") + " " + " ".join(quotes) if isinstance(quotes, list) and all(isinstance(q, str) for q in quotes) else article["标题"])
         or not isinstance(summary, str)
         or len(re.findall("[一-龥]", summary)) < max(6, len(summary) // 4)
         or not summary.endswith(("。", "！", "？"))
@@ -191,15 +216,8 @@ def validate(out, article):
         or len(summary) > 220
         or UNSAFE.search(summary)
         or editor.PRIVATE.search(summary)
-        or not isinstance(quotes, list)
-        or not 1 <= len(quotes) <= 6
-        or any(
-            not isinstance(q, str)
-            or not 8 <= len(q.strip()) <= 480
-            or q not in lines
-            for q in quotes
-        )
-        or not numbers(summary) <= numbers(" ".join(quotes) + " " + article.get("来源上下文", ""))
+        or len(quotes) > 6
+        or any(not 8 <= len(q.strip()) <= 480 for q in quotes)
     ):
         raise ValueError("摘要或摘录校验失败")
     fields = dict(
@@ -215,9 +233,41 @@ def validate(out, article):
     return fields
 
 
+def _comparison_claims(text):
+    """只核对名称紧邻的数字及明确的双方向关系；无法识别时不作推断。"""
+    names = [(m, name) for m, name in comparison._objects(text) if m.lastgroup == "known"]
+    values = {}
+    for index, (match, name) in enumerate(names):
+        end = names[index + 1][0].start() if index + 1 < len(names) else len(text)
+        tail = text[match.end():min(end, match.end() + 28)]
+        value = re.search(r"(?<![\w.])\d+(?:\.\d+)?%", tail)
+        if value:
+            values[name] = value.group()
+    relations = {}
+    for (left, a), (right, b) in zip(names, names[1:]):
+        bridge = text[left.end():right.start()]
+        if len(bridge) > 35:
+            continue
+        if re.search(r"\b(?:outperform\w*|beat(?:s|en)?|surpass\w*|exceed\w*)\b|超过|优于|胜过|击败|领先于?", bridge, re.I):
+            relations[frozenset((a, b))] = a
+        elif re.search(r"\b(?:trail\w*|lags? behind)\b|不如|落后于?|逊于", bridge, re.I):
+            relations[frozenset((a, b))] = b
+    return values, relations
+
+
+def _check_claims(summary, evidence):
+    source_values, source_relations = _comparison_claims(evidence)
+    values, relations = _comparison_claims(summary)
+    if any(name in source_values and source_values[name] != value for name, value in values.items()):
+        raise ValueError("比较对象与数字不符")
+    if any(pair in source_relations and source_relations[pair] != winner for pair, winner in relations.items()):
+        raise ValueError("比较方向与原文不符")
+
+
 def check_comparison(fields, article):
     """原文和快讯都要体现比较，不能只复述产品发布。"""
     summary = fields["中文摘要"]
+    _check_claims(summary, fields["事实摘录"])
     if not digest.meaningful_comparison(summary) and not (
             digest.meaningful_news(summary, evidence=fields["事实摘录"])
             and comparison.has_result(summary)):
@@ -236,8 +286,17 @@ def check_news(fields, article, original=None):
     source = original or {"标题": article["标题"], "摘要": article["片段"]}
     expected = news_policy.decide(source)
     evidence = {"标题": article["标题"], "摘要": fields["事实摘录"], "信源编号": source.get("信源编号", "")}
+    if expected.get("scope") in ("compare", "both"):
+        _check_claims(fields["中文摘要"], fields["事实摘录"])
     if expected.get("scope") == "compare":
-        return check_comparison(fields, article)
+        # 单句事实不必复述比较；若写出比较，仍执行完整比较核验。
+        if comparison._STRONG.search(fields["中文摘要"]) or comparison._PAIR.search(fields["中文摘要"]):
+            return check_comparison(fields, article)
+        if not intake.comparable({"摘要": fields["事实摘录"]}):
+            raise ValueError("没有引用比较原句")
+        if not comparison.has_result(fields["中文摘要"]):
+            raise ValueError("缺比较结果")
+        return fields
     got = news_policy.decide(evidence)
     if expected.get("scope") in ("benchmark", "both"):
         if expected.get("scope") == "benchmark" and fields["中文摘要"].startswith("【背景】"):
@@ -250,7 +309,8 @@ def check_news(fields, article, original=None):
             raise ValueError("没有引用评测原句")
         if got.get("scope") not in ("benchmark", "both"):
             raise ValueError("缺评测依据")
-        if expected.get("scope") == "both":
+        if expected.get("scope") == "both" and (
+                comparison._STRONG.search(fields["中文摘要"]) or comparison._PAIR.search(fields["中文摘要"])):
             check_comparison(fields, article)
     else:
         raise ValueError("未识别有效新闻")
@@ -289,6 +349,20 @@ def _read(row, today):
             or not 0 <= state["daily"] <= DAILY
             or not state["daily"] <= state["monthly"] <= month_limit(day)):
         raise ValueError("账本金额异常")
+    attempts = state.get("attempts", {})
+    if not isinstance(attempts, dict):
+        raise ValueError("重试账本异常")
+    for event, entry in attempts.items():
+        if (not isinstance(event, str) or not re.fullmatch(r"F-[a-f0-9]{20}", event)
+                or not isinstance(entry, list) or len(entry) != 2
+                or not isinstance(entry[0], str) or type(entry[1]) is not int
+                or not 1 <= entry[1] <= 3):
+            raise ValueError("重试账本异常")
+        if date.fromisoformat(entry[0]) > today:
+            raise ValueError("重试账本日期异常")
+    if "attempts" in state:
+        state["attempts"] = {k: v for k, v in attempts.items()
+                             if today - date.fromisoformat(v[0]) <= timedelta(days=7)}
     if day != today:
         if day.replace(day=1) != today.replace(day=1):
             state["monthly"] = 0
@@ -354,6 +428,13 @@ def provision(db):
 
 
 def _run(db, rows, key):
+    stats = {"请求": 0, "成功": 0, "失败原因": {}, "回补": 0, "回补成功": 0, "按源": {}}
+    db._flash_stats = stats
+    def failed(reason, sid=None):
+        stats["失败原因"][reason] = stats["失败原因"].get(reason, 0) + 1
+        if sid:
+            source_stats = stats["按源"].setdefault(sid, {"请求": 0, "成功": 0, "回补": 0, "回补成功": 0, "失败原因": {}})
+            source_stats["失败原因"][reason] = source_stats["失败原因"].get(reason, 0) + 1
     deadline = time.monotonic() + RUN_SECONDS
     today = date.fromisoformat(intake.now()[:10])
     db.require("工作台", LEDGER + "-guard")
@@ -365,7 +446,9 @@ def _run(db, rows, key):
         _commit(db, state)
     sent = 0
     budget_skipped = set()
-    for row in rows:
+    queue = deque((row, False, "") for row in sorted(rows, key=lambda row: bool(row.get("_old"))))
+    while queue:
+        row, immediate, retry_reason = queue.popleft()
         if time.monotonic() >= deadline:
             print("Flash 本轮处理时间已到")
             break
@@ -373,8 +456,16 @@ def _run(db, rows, key):
             continue
         prepared = payload(row)
         if not prepared:
+            failed("无法构造公开载荷", row.get("信源编号"))
             continue
         body, article = prepared
+        if retry_reason:
+            request = json.loads(body)
+            request["messages"][0]["content"] += "\n上次输出未通过校验：" + retry_reason + "。仅依据给定原文更正。"
+            body = json.dumps(request, ensure_ascii=False).encode()
+            if len(body) > MAX_BYTES:
+                failed("重试载荷过长", row.get("信源编号"))
+                continue
         marker = uid("F", article)
         current = _fresh(db, "情报库", row["编号"])
         if not translation.matches(current, row):
@@ -394,15 +485,36 @@ def _run(db, rows, key):
             _save_results(db)
             continue
         event = uid("F", "event", current.get("事件编号") or row["编号"])
-        if marker in state["keys"] or event in state["keys"]:
-            continue
+        previous = state.get("attempts", {}).get(event)
+        used = bool(previous or marker in state["keys"] or event in state["keys"])
+        status = current.get("摘要状态")
+        recovery = translation.retryable(status)
+        service_recovery = recovery and status != "中文或证据校验未通过，原文已保留"
+        if recovery:
+            stamp = translation._time(current.get("发布时间") or current.get("采集时间"))
+            now = translation._time(intake.now())
+            if not stamp or not now or not 0 <= (now - stamp).total_seconds() <= 7 * 86400:
+                continue
+        retry_keys = [uid("F", "retry", event, i) for i in (1, 2)]
+        if used or recovery:
+            if not recovery or (previous and previous[1] >= (2 if service_recovery else 3)):
+                continue
+            reservation = next((k for k in retry_keys if k not in state["keys"]), None)
+            if reservation is None:
+                continue
+        else:
+            reservation = None
         if state["daily"] + SLOT > DAILY or state["monthly"] + SLOT > month_limit(today):
             budget_skipped.add(marker)
+            failed("预算不足", row.get("信源编号"))
             continue
         # 一次成功需要预扣、结算和结果回写三次写入；缓存仅在内存中。
         if db.max_writes is not None and db.max_writes - db.written < 3:
             break
-        state["keys"].extend((marker, event))
+        added = [reservation] if reservation else [marker, event]
+        state["keys"].extend(added)
+        state.setdefault("attempts", {})[event] = [previous[0] if previous else today.isoformat(),
+                                    previous[1] + 1 if previous else (2 if recovery else 1)]
         # 滚动窗口只影响去重，不影响独立累计的预算。
         state["keys"] = state["keys"][-3000:]
         state["daily"] += SLOT
@@ -411,13 +523,24 @@ def _run(db, rows, key):
         _commit(db, state)
         if intake.now()[:10] != state["day"] or time.monotonic() >= deadline:
             # 请求尚未发出，撤销预扣和去重键，留待下轮补译。
-            state["keys"].remove(marker)
-            state["keys"].remove(event)
+            for item in added:
+                state["keys"].remove(item)
+            if previous:
+                state["attempts"][event] = previous
+            else:
+                state["attempts"].pop(event, None)
             state["daily"] -= SLOT
             state["monthly"] -= SLOT
             _commit(db, state)
             break
         sent += 1
+        stats["请求"] += 1
+        source_stats = stats["按源"].setdefault(row.get("信源编号", ""),
+            {"请求": 0, "成功": 0, "回补": 0, "回补成功": 0, "失败原因": {}})
+        source_stats["请求"] += 1
+        if recovery:
+            source_stats["回补"] += 1
+            stats["回补"] += 1
         stage = "请求异常"
         cost = None
         try:
@@ -425,7 +548,8 @@ def _run(db, rows, key):
             stage = "响应格式异常"
             try:
                 cost = _usage_cost(result)
-            except ValueError:
+            except (ValueError, KeyError, TypeError):
+                failed("模型或用量未验证", row.get("信源编号"))
                 state["halt"] = True
                 _commit(db, state)
                 print("Flash 模型或用量越界，已暂停")
@@ -438,6 +562,12 @@ def _run(db, rows, key):
                 stage = f"HTTP {int(exc.args[0])}"
             elif isinstance(exc, TimeoutError):
                 stage = "请求超时"
+            elif isinstance(exc, ResponseError):
+                stage = "用量未验证"
+                state["halt"] = True
+                _commit(db, state)
+            elif stage == "请求异常" and not isinstance(exc, OSError):
+                stage = "请求未知异常"
             if cost is not None:
                 state["daily"] -= SLOT - cost
                 state["monthly"] -= SLOT - cost
@@ -446,7 +576,13 @@ def _run(db, rows, key):
             if translation.matches(current, row):
                 db.put("情报库", row["编号"], 摘要状态=stage + "，原文已保留")
                 _save_results(db)
-            print("Flash 未采用", stage)
+            allowed = {"比较对象与数字不符", "比较方向与原文不符", "摘录不是原文句子", "摘要数字缺少原文依据", "标题数字缺少原文依据", "摘要或摘录校验失败", "新闻缺少实质内容", "缺比较结果", "缺比较依据", "没有引用比较原句", "没有引用评测原句", "缺评测依据", "返回不完整", "评测过程或结果缺少实质内容"}
+            reason = (str(exc) if type(exc) is ValueError and str(exc) in allowed
+                      else "响应格式或字段不符合要求") if stage == "中文或证据校验未通过" else stage
+            failed(reason, row.get("信源编号"))
+            print("Flash 未采用", reason)
+            if stage == "中文或证据校验未通过" and not immediate:
+                queue.appendleft((row, True, reason))
             if service_failure:
                 print("Flash 服务故障，本轮停止")
                 break
@@ -460,8 +596,13 @@ def _run(db, rows, key):
             print("Flash 原文或人工标记发生变化，跳过回写")
             continue
         db.put("情报库", row["编号"], **fields)
-        translation.cache_put(db, article, fields)
         _save_results(db)
+        translation.cache_put(db, article, fields)
+        stats["成功"] += 1
+        source_stats["成功"] += 1
+        if recovery:
+            stats["回补成功"] += 1
+            source_stats["回补成功"] += 1
         print(f"Flash 摘录成功，按峰时用量估计 {cost / 1e6:.6f} 元")
     print("翻译预算上限（元）", DAILY / 1e6, month_limit(today) / 1e6)
     print("Flash 本轮请求", sent, "本日微元", state["daily"], "本月微元", state["monthly"],
@@ -476,7 +617,8 @@ def run(parent, rows):
         or os.getenv("GITHUB_ACTIONS") != "true"
         or os.getenv("GITHUB_REF") != "refs/heads/main"
         or not os.getenv("GITHUB_RUN_ID")
-        or os.getenv("GITHUB_EVENT_NAME") not in ("schedule", "workflow_dispatch")
+        or (os.getenv("GITHUB_EVENT_NAME") not in ("schedule", "workflow_dispatch")
+            and not translation.recovery_run())
         or os.getenv("ACTION") != "cycle"
     ):
         print("Flash 未启用，沿用原文")
@@ -488,8 +630,12 @@ def run(parent, rows):
     try:
         _run(db, rows, key)
     except Exception:
-        print("Flash 账本或回写异常，本轮停用，检查工作台")
+        stats = getattr(db, "_flash_stats", {})
+        stats.setdefault("失败原因", {})["账本或回写异常"] = 1
+        db._flash_stats = stats
+        print("::warning::Flash 账本或回写异常，本轮停用，检查工作台")
     finally:
+        parent._flash_stats = getattr(db, "_flash_stats", {})
         parent.written = db.written
         for table in ("工作台", "情报库"):
             parent.data.pop(table, None)

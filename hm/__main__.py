@@ -381,15 +381,17 @@ def execute(a):
         manual_cycle = (cmd == "cycle" and online and os.getenv("GITHUB_ACTIONS") == "true"
                         and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
                         and os.getenv("ACTION") == "cycle")
+        from . import translation
+        release_cycle = cmd == "cycle" and online and translation.recovery_run()
+        full_cycle = manual_cycle or release_cycle
         failed = ingest.collect(
-            db, manual_cycle or getattr(a, "force", False), getattr(a, "only", None)
+            db, full_cycle or getattr(a, "force", False), getattr(a, "only", None)
         )
         fresh = []
         if cmd == "cycle" and online:
-            from . import translation
             featured = reading.refresh(db, preview=True, comparisons_only=True)
             if os.getenv("HM_DEEPSEEK_API_KEY"):
-                translation.refresh_pending(db, featured)
+                print("七天原文重取", translation.refresh_pending(db, featured, all_sources=full_cycle))
             fresh = flash.candidates(db, featured)
         if cmd == "cycle":
             # 先保存线索，翻译失败时仍可在全部情报查看原文。
@@ -397,8 +399,10 @@ def execute(a):
             added = len(db.rows("情报库")) - before
             coverage = reading.summary_coverage(db)
         db.save()
-        if cmd == "cycle" and (fresh or (manual_cycle and os.getenv("HM_DEEPSEEK_API_KEY"))):
+        if cmd == "cycle" and (fresh or (full_cycle and os.getenv("HM_DEEPSEEK_API_KEY"))):
+            snapshots = {r["编号"]: dict(db.get("情报库", r["编号"]) or {}) for r in fresh if r.get("_old")}
             flash.run(db, fresh)
+            print("补齐旧稿速读", reading.refresh_translated_cards(db, snapshots))
             shown = reading.refresh(db, comparisons_only=online)
             coverage = reading.summary_coverage(db)
         if cmd == "cycle":
@@ -470,13 +474,16 @@ def execute(a):
     db.save()
     if cmd == "cycle" and online and os.getenv("GITHUB_ACTIONS") == "true":
         from . import board_sync
-        if manual_cycle and db.remote:
+        from . import reader_health
+        audit = db
+        if full_cycle and db.remote:
             audit = Store(remote=layout.Remote(api))
             registered = {r["编号"] for r in audit.rows("信源库") if r.get("启用") is True}
             visible = [r for r in audit.rows("情报库") if r.get("采集方式") == "自动" and r.get("阅读中")]
             print("飞书回读 90 已启用", len(registered), "01 自动读报", len(visible),
                   "合格中文", sum(reading.comparison_ready(r) for r in visible))
             print("新增源回读", ",".join(s for s in added_sources if s in registered))
+        reader_health.report(audit, db, fresh)
         try:
             if set(board_sync.TABLES.values()) <= api.tables().keys():
                 print("双榜", json.dumps(board_sync.sync(api), ensure_ascii=False))
@@ -488,9 +495,12 @@ def execute(a):
     if coverage is not None:
         print(f"中文摘要覆盖 {coverage[0]}/{coverage[1]}")
     if failed:
-        raise RuntimeError("其余结果已保留，失败信源 " + ",".join(failed))
+        if cmd != "cycle" or not getattr(db, "_checked_sources", None):
+            raise RuntimeError("其余结果已保留，失败信源 " + ",".join(failed))
+        print("::warning::部分信源失败，其余结果已保存", ",".join(failed))
     if coverage is not None:
-        return f"情报净增 {added}，中文摘要 {coverage[0]}/{coverage[1]}"
+        return (f"情报净增 {added}，中文摘要 {coverage[0]}/{coverage[1]}"
+                + (f"，{len(failed)} 个来源待重试" if failed else ""))
 
 
 if __name__ == "__main__":

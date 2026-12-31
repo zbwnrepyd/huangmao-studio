@@ -30,10 +30,11 @@ def clean(value, limit=4000):
     return text
 
 
-def export(rows, now=None, *, comparisons_only=False):
+def export(rows, now=None, *, comparisons_only=False, catalog=None):
     now = now or datetime.now(timezone.utc)
-    catalog = {s["id"]: s for s in intake.config()}
+    catalog = catalog if catalog is not None else {s["id"]: s for s in intake.config()}
     eligible = []
+    decisions = {}
     for row in rows:
         t = reading._collected(row)
         try:
@@ -58,9 +59,13 @@ def export(rows, now=None, *, comparisons_only=False):
             or row.get("筛选反馈") == "不相关"
             or row.get("状态") in ("合并", "忽略")
             or not reading._public(row)
-            or (comparisons_only and not reading.comparison_ready(row, catalog=catalog))
         ):
             continue
+        if comparisons_only:
+            decision = reading.news_decision(row, catalog.get(row.get("信源编号"), {}))
+            if not reading.comparison_ready(row, catalog=catalog, decision=decision):
+                continue
+            decisions[id(row)] = decision
         # 不从旧卡片、同题来源、人工备注或附件复制任何内容。
         url = reader._safe_url(str(row.get("原始链接") or ""))
         title = (
@@ -107,7 +112,9 @@ def export(rows, now=None, *, comparisons_only=False):
                 status = "未取得可展示的正文，请查看出处"
             elif not summary and not status.startswith(("待译", "请求", "中文或证据", "待补")):
                 status = "原文片段，待译"
-            policy = reading.news_decision(r, source)
+            policy = decisions.get(id(r))
+            if policy is None:
+                policy = reading.news_decision(r, source)
             metadata = {}
             if policy.get("decision") == "ready" and policy.get("scope") in ("compare", "benchmark", "both"):
                 metadata = {k: policy.get(k, "") for k in ("scope", "label", "basis")}

@@ -1,5 +1,7 @@
 """本次公开采集载荷的翻译资格与旧条目核对。"""
 
+import os
+import re
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
@@ -132,6 +134,19 @@ def _trusted(row, catalog=None):
         return False
 
 
+def recovery_run():
+    return (os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GITHUB_EVENT_NAME") == "push"
+            and os.getenv("GITHUB_REF") == "refs/heads/main"
+            and os.getenv("GITHUB_REPOSITORY") == "zbwnrepyd/huangmao-studio"
+            and os.getenv("HM_READER_RECOVERY") == "true" and os.getenv("ACTION") == "cycle")
+
+
+def retryable(status):
+    """仅重新核对程序自己标记的可恢复错误，不能只看中文列是否空白。"""
+    return isinstance(status, str) and bool(re.fullmatch(
+        r"(?:中文或证据校验未通过|请求异常|请求超时|响应格式异常|HTTP (?:408|429|5[0-9]{2}))，原文已保留", status))
+
+
 def matches(current, row, catalog=None):
     """重新检查当前账本状态；只用新抓的 row 构造外发数据。"""
     if (not current or news_policy.decide(row)["decision"] != "ready"
@@ -139,7 +154,9 @@ def matches(current, row, catalog=None):
         return False
     if (current.get("采集方式") != "自动" or any(current.get(k) for k in BLOCKED)
             or any(current.get(k) for k in TRANSLATED if k != "摘要状态")
-            or current.get("摘要状态") not in (None, "", "待补中文摘要", "详情已采集", digest.caution(row.get("摘要") or ""))):
+            or current.get("状态") in ("合并", "忽略")
+            or (not retryable(current.get("摘要状态")) and current.get("摘要状态") not in
+                (None, "", "待补中文摘要", "详情已采集", digest.caution(row.get("摘要") or "")))):
         return False
     return bool(_trusted(row, catalog) and editor._public_items([current]))
 
@@ -183,12 +200,13 @@ def pending_count(db):
                for group in intel.clusters(eligible))
 
 
-def refresh_pending(db, featured=None):
+def refresh_pending(db, featured=None, *, all_sources=False):
     """从固定信源重取七天内未译材料，不读取用户给的地址。"""
     from .collect import fetch, enrich_reports
     from . import reading
-    seen = {r["编号"] for r in getattr(db, "_translation_collected", ())}
     catalog = {s["id"]: s for s in intake.config()}
+    seen = {r["编号"] for r in getattr(db, "_translation_collected", ())
+            if matches(db.get("情报库", r["编号"]), r, catalog)}
     pending = {}
     now = _time(intake.now())
     for r in db.rows("情报库"):
@@ -210,17 +228,19 @@ def refresh_pending(db, featured=None):
     if ordered and now:
         start = (int(now.timestamp()) // 7200 * 3) % len(ordered)
         ordered = ordered[start:] + ordered[:start]
-    for sid in ordered[:3]:
+    selected = ordered if all_sources else ordered[:3]
+    for sid in selected:
         try:
             news, _ = fetch(catalog[sid])
             news = [r for r in news if intake.article_id(r) in pending[sid]]
             curated.enrich_new(catalog[sid], [], news, db, budget, recheck_only=True)
-            enrich_reports(catalog[sid], news)
+            enrich_reports(catalog[sid], [r for r in news
+                                         if (db.get("情报库", intake.article_id(r)) or {}).get("摘要") != r.get("摘要")])
             # 抓到的其他记录不能误认为本轮新增。
             capture(db, catalog[sid], news, pending[sid], only_old=True)
         except Exception:
             failed += 1
-    return {"源数": min(3, len(pending)), "待核对": sum(map(len, pending.values())), "取数失败": failed}
+    return {"源数": len(selected), "待核对": sum(map(len, pending.values())), "取数失败": failed}
 
 
 def candidates(db, featured=()):
@@ -250,7 +270,8 @@ def candidates(db, featured=()):
         stamp = (_time(row.get("发布时间")) or _time(current.get("采集时间"))
                  or datetime.min.replace(tzinfo=intake.CN))
         tier = news_policy.decide(row).get("tier")
-        return (stamp.date() == now.date(), {"P0": 3, "P1": 2, "P2": 1}.get(tier, 0), stamp)
+        return (not row.get("_old"), stamp.date() == now.date(),
+                {"P0": 3, "P1": 2, "P2": 1}.get(tier, 0), stamp)
 
     result.sort(key=order, reverse=True)
     # 先按完整账本聚类，再选最近采集的代表；避免旧版本随后重复翻译。
@@ -258,7 +279,11 @@ def candidates(db, featured=()):
               and r.get("状态") not in ("合并", "忽略") and r.get("筛选反馈") != "不相关"]
     representatives = {intel.representative(group)["编号"]
                        for group in intel.clusters(public)}
-    return [r for r in result if r["编号"] in representatives]
+    selected = {}
+    for row in result:
+        if row["编号"] in representatives:
+            selected.setdefault(row["编号"], row)
+    return list(selected.values())
 
 
 def _cached_fields(fields, article):

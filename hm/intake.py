@@ -4,6 +4,10 @@ import json
 import math
 import os
 import re
+import errno
+import socket
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
 from . import events, screen, intel, news_policy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -363,7 +367,7 @@ def due(row, stamp, *, hours=None):
     return (_time(stamp) - previous).total_seconds() >= hours * 3600
 
 
-def directory_delta(articles, previous, stamp, hours=24):
+def directory_delta(articles, previous, stamp, hours=24, *, missing=None):
     """首次仅收近期有日期的条目。后续新增无日期链接保留空发布时间。"""
     if not articles:
         raise ValueError("空目录不能覆盖上次成功的记录")
@@ -387,7 +391,7 @@ def directory_delta(articles, previous, stamp, hours=24):
             recent = floor <= dt
         else:
             recent = bool(known)
-        if recent and key not in known:
+        if recent and (key not in known or (published and missing and missing(item))):
             accepted.append(item)
         current.append(key)
     if not current:
@@ -397,12 +401,38 @@ def directory_delta(articles, previous, stamp, hours=24):
     return accepted, " ".join(list(history)[:1500])
 
 
+def _transient_error(ex):
+    """只重试明确的暂时性网络故障；不重试解析、配置或认证错误。"""
+    if isinstance(ex, HTTPError):
+        return ex.code in {408, 429, 500, 502, 503, 504}
+    if isinstance(ex, URLError):
+        ex = ex.reason
+    if isinstance(ex, (TimeoutError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+        return True
+    if isinstance(ex, socket.gaierror):
+        return ex.errno == socket.EAI_AGAIN
+    return isinstance(ex, OSError) and ex.errno in {errno.ECONNRESET, errno.ECONNABORTED, errno.ETIMEDOUT, errno.EAGAIN}
+
+
+def _failure_kind(ex):
+    if isinstance(ex, OverflowError):
+        return "入库超限"
+    if isinstance(ex, HTTPError):
+        return "HTTP暂时错误" if _transient_error(ex) else "HTTP错误"
+    if isinstance(ex, (URLError, OSError, HTTPException)):
+        return "网络错误"
+    if isinstance(ex, (ValueError, TypeError, KeyError)):
+        return "数据或配置错误"
+    return "处理错误"
+
+
 def collect(db, force=False, only=None):
     from .collect import fetch, enrich_reports
 
     # 仅保存本次公开抓取结果；不把账本行或人工备注放进翻译载荷。
     db._translation_collected = []
     db._checked_sources = set()
+    db._intake_stats = {}
     fail = []
     db.max_writes = int(os.getenv("HM_MAX_WRITES", "1000"))
     limit = int(os.getenv("HM_MAX_INTAKE", "500"))
@@ -424,16 +454,21 @@ def collect(db, force=False, only=None):
         if only and only != sid:
             continue
         r = db.get("信源库", sid)
+        stats = {"输入": 0, "略过": 0, "留线索": 0, "新增": 0, "重试": 0, "失败": ""}
+        db._intake_stats[sid] = stats
         # 配置错误只隔离当前来源，不输出用户填写的原始值。
         if not r:
             if not only and (s["kind"] == "curated" or sid == "simon-evals"):
+                stats["失败"] = "配置缺失"
                 print(f"信源 {sid} 尚未登记，请运行 init 或 sync-sources")
                 continue
+            stats["失败"] = "配置缺失"
             fail.append(sid)
             print(f"信源 {sid} 配置缺失，已跳过")
             continue
         enabled = r.get("启用", False)
         if not isinstance(enabled, bool):
+            stats["失败"] = "配置错误"
             fail.append(sid)
             print(f"信源 {sid} 开关无效，已跳过")
             continue
@@ -448,6 +483,7 @@ def collect(db, force=False, only=None):
             if not force and not due(r, stamp, hours=hours):
                 continue
         except (TypeError, ValueError, OverflowError):
+            stats["失败"] = "配置错误"
             fail.append(sid)
             print(f"信源 {sid} 配置或检查时间无效，已跳过")
             continue
@@ -461,7 +497,15 @@ def collect(db, force=False, only=None):
             for name in tables
         }
         try:
-            a, b = fetch(s)
+            try:
+                a, b = fetch(s)
+            except Exception as ex:
+                if not _transient_error(ex) or (isinstance(ex, HTTPError) and
+                        (ex.code == 429 or (ex.headers and ex.headers.get("Retry-After")))):
+                    raise
+                stats["重试"] = 1
+                a, b = fetch(s)
+            stats["输入"] = len(a)
             def article_time(item):
                 try:
                     value = datetime.fromisoformat(item.get("发布时间") or "")
@@ -473,7 +517,10 @@ def collect(db, force=False, only=None):
             all_articles = a
             overlap = 24 if r.get("最近成功") else s.get("first_hours", 24)
             if s["kind"] == "curated":
-                a, directory = directory_delta(a, r, stamp, overlap)
+                a, directory = directory_delta(
+                    a, r, stamp, overlap,
+                    missing=lambda item: not db.get("情报库", article_id(item)),
+                )
                 from . import curated
                 a = curated.enrich_new(s, a, all_articles, db, [len(a) + 3])
             elif a and (s.get("first_hours") or s["kind"] in {"rss", "hn", "papers"}):
@@ -482,11 +529,11 @@ def collect(db, force=False, only=None):
                 if start.tzinfo is None:
                     start = start.replace(tzinfo=timezone.utc)
                 # 显式单源试采旧订阅时可回看一周。日常轮询保持一天的重叠。
-                manual_probe = only and not s.get("first_hours")
+                manual_probe = only and not s.get("first_hours") and not r.get("最近成功")
                 floor = start - timedelta(hours=168 if manual_probe else overlap)
                 end = datetime.fromisoformat(stamp)
                 a = [x for i, x in enumerate(a)
-                     if (floor <= t <= end if (t := article_time(x)) else manual_probe and i < 10)]
+                     if (floor <= t <= end if (t := article_time(x)) else (manual_probe or (r.get("最近成功") and not s.get("first_hours"))) and i < 10)]
             elif a and not r.get("最近成功"):
                 a = sorted(a, key=lambda item: article_time(item) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:10]
             elif a:
@@ -495,9 +542,25 @@ def collect(db, force=False, only=None):
                 since = (since.replace(tzinfo=timezone.utc) if since.tzinfo is None else since.astimezone(timezone.utc)) - timedelta(days=2)
                 a = [x for i, x in enumerate(a) if (article_time(x) >= since if article_time(x) else i < 10)]
             if s["kind"] != "curated":
-                enrich_reports(s, a)
+                from . import translation
+                # 已有人为标记的条目不再发起正文请求。
+                eligible = []
+                for item in a:
+                    try:
+                        old = db.get("情报库", article_id(item))
+                    except (KeyError, TypeError, ValueError, AttributeError):
+                        continue
+                    if old and (old.get("采集方式") != "自动" or any(old.get(k) for k in translation.BLOCKED)):
+                        continue
+                    if old and (old.get("摘要") == item.get("摘要")
+                                or any(old.get(k) for k in translation.TRANSLATED if k != "摘要状态")):
+                        # 原文已与输入一致，无需再补正文。避免改变旧记录的核对依据。
+                        continue
+                    eligible.append(item)
+                enrich_reports(s, eligible)
             diagnostics = {}
             ni, nb = batch(db, s, a, b, stamp, diagnostics)
+            stats.update({"略过": max(0, stats["输入"] - len(a)) + diagnostics.get("略过", 0), "留线索": diagnostics.get("留线索", 0), "新增": ni})
             if used + ni + nb > limit:
                 raise OverflowError("单次入库超限")
             used += ni + nb
@@ -532,9 +595,8 @@ def collect(db, force=False, only=None):
         except Exception as ex:
             db.data.update(snapshot)
             db.changes.update(pending)
-            summary = "采集失败 " + (
-                "入库超限" if isinstance(ex, OverflowError) else type(ex).__name__
-            )
+            stats.update({"新增": 0, "留线索": 0, "失败": _failure_kind(ex)})
+            summary = "采集失败 " + stats["失败"]
             fail.append(sid)
             db.put(
                 "信源库",
