@@ -123,3 +123,47 @@ def test_payload_leaves_space_for_reason(setup, monkeypatch):
     flash.run(db, rows)
     assert send.call_count == 2
     assert len(send.call_args.args[1]) <= flash.MAX_BYTES
+
+
+def test_escaped_percent_and_group_separators_must_keep_value_and_unit():
+    import pytest
+    quote = r"The audit covered 2,119 entries, and 98.6\% of perfect entries failed a test."
+    article = {"标题": "Auditing app benchmarks", "片段": quote}
+    data = {"标题": "应用评测审计", "摘要": "团队核查了 2119 份记录，98.6% 的满分应用仍有测试未通过。", "摘录": [1]}
+    assert flash.validate(data, article)["事实摘录"] == quote
+    for bad in ("98.7%", "98.6", "9.86%"):
+        with pytest.raises(ValueError, match="摘要数字缺少"):
+            flash.validate(dict(data, 摘要=data["摘要"].replace("98.6%", bad)), article)
+
+
+def test_no_version_confusion_with_percentages():
+    import pytest
+    from hm import comparison
+    source = r"Claude scored 80\% and Gemini scored 70 %."
+    assert comparison.comparable({"摘要": "Claude 80%，Gemini 70%。"})
+    for summary in ("Claude 70%，Gemini 80%。", "Claude 得分70%，Gemini 得分80%。"):
+        with pytest.raises(ValueError, match="数字"):
+            flash._check_claims(summary, source)
+    assert flash._comparison_claims("Claude 3.5 得分80%。")[0] == {"claude3.5": "80%"}
+
+
+def test_public_report_discards_whole_link_sentence_only():
+    row = dict(标题="An AI benchmark", 摘要="TinyASR beat Whisper on 193 of 197 test sets. Demo at https://example.org/demo.",
+               信源编号="marktechpost", 原始链接="https://www.marktechpost.com/demo/")
+    body, article = flash.payload(row)
+    assert "193" in article["片段"] and b"example.org" not in body
+    assert not flash.payload(dict(row, 摘要=row["摘要"] + " Confidential."))
+    assert not flash.payload(dict(row, 原始链接="https://notmarktechpost.com/"))
+
+
+def test_late_benchmark_result_is_grounded_in_original_not_just_first_six_lines():
+    import pytest
+    quote = r"Of 2,119 entries, 98.6\% of perfect-score entries still failed a business test."
+    lead = " ".join(f"Researchers evaluated benchmark tasks with method {i}." for i in range(8))
+    raw = dict(标题="Claude scores 82% on SWE-bench", 摘要=lead + " " + quote)
+    article = {"标题": raw["标题"], "片段": quote}
+    fields = flash.validate(dict(标题="应用评测审计", 摘要="满分应用中，98.6% 仍有业务测试未通过。", 摘录=[1]), article)
+    assert flash.check_news(fields, article, raw) == fields
+    other = "The company added 20% more seats in its office."
+    with pytest.raises(ValueError, match="没有引用"):
+        flash.check_news(dict(fields, 事实摘录=other), article, dict(raw, 摘要=lead + " " + other))

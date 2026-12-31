@@ -31,6 +31,8 @@ DRAFT_FIELDS = ("标题", "备选标题", *ANSWERS, "正文", "出处")
 PRIVATE = re.compile(
     r"私密|保密|仅内部|内部资料|未公开|未经授权|confidential|api[_ -]?key", re.I
 )
+# pass@1、pass@k 是评测指标。带域名、前缀或其他后缀的邮箱仍然拦截。
+EMAIL_PATTERN = r"(?<![\w.+-])(?!pass@(?:[1-9]\d*|k)(?![\w-]|\.[\w.-]))[\w.+-]+@[\w.-]+"
 PUBLIC_FIELDS = ("编号", "标题", "摘要", "类型", "评测", "原始链接", "发布时间")
 
 

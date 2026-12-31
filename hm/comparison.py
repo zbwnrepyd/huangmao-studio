@@ -10,12 +10,12 @@ _NAME = re.compile(
     r"openai|anthropic|google|microsoft|mistral|grok|cursor|codex|copilot|perplexity|"
     r"amazon(?: ergo)?|opus|sonnet|haiku|kimi|gpt-?oss|o[134]))"
     r"|(?P<typed>(?:Model|Product|Vendor) [A-Z0-9])|[A-Z][A-Za-z0-9]*(?:[.-][A-Za-z0-9]+)*|[a-z]+[A-Z][a-zA-Z0-9]*"
-    r")(?:[ -]?[vV]?\d+(?:\.\d+)*[a-zA-Z]?)?(?:[- ](?:Pro|Flash|Plus|Max|Mini|Turbo|Ultra))?(?![a-zA-Z0-9])"
+    r")(?:[ -]?[vV]?\d+(?:\.\d+)*[a-zA-Z]?(?!\d|\.\d|%))?(?:[- ](?:Pro|Flash|Plus|Max|Mini|Turbo|Ultra))?(?![a-zA-Z0-9])"
     r"|(?P<cn>通义千问|千问|豆包|文心一言|腾讯混元|混元|智谱|可灵|即梦|秘塔|元宝|"
     r"阿里云|百度|腾讯|阿里巴巴|字节跳动|微软|谷歌|华为|苹果|小米|英伟达|亚马逊|科大讯飞|讯飞星火|"
     r"(?:产品|模型|厂商|工具)\s*[甲乙丙丁A-Z]|[「《“][^「《”」》\n]{1,24}[」》”])"
 )
-_SKIP = set('''ai api llm llms gpu cpu ml nlp usd cny us uk we i it the a an in on of is its for new
+_SKIP = set('''ai api llm llms gpu cpu ml nlp usd cny us uk we i it he she they him her them the a an in on of is its for new
 this how which why what after before schools according meanwhile final attach from price pricing cost performance model models company
 score scores test results benchmark benchmarks time speed accuracy compared comparison compare
 researchers study more less higher lower better best vs versus than with both and or to at as
@@ -99,10 +99,7 @@ def _compares(text):
                 return True
             # 并列成绩、同单位报价。每个数字都需要紧跟各自对象。
             x = _VALUE.search(bridge[:30])
-            # 名称识别会把紧随产品名的数字当成版本号；百分号表明它是得分。
-            tail = re.search(r"\s(\d+(?:\.\d+)?)$", b[0])
-            score_start = b.start() + tail.start(1) if tail and text[b.end():].startswith('%') else b.end()
-            y = _VALUE.search(text[score_start:b.end()+30])
+            y = _VALUE.search(text[b.end():b.end()+30])
             if x and y and re.sub(r"[\s\d.]", "", x[0]) == re.sub(r"[\s\d.]", "", y[0]):
                 return True
     return False

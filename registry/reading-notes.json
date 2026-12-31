@@ -528,5 +528,108 @@
     "旧稿指纹": "eba9c10187dad7e689b3e2ac1c9c911ac122f94cf2db6793601aa37556779e4b",
     "标题": "METR 介绍开源智能体评测平台 Hawk",
     "正文": "欧盟人工智能办公室等机构已在使用 Hawk。平台能让智能体连续多天调用工具、编写软件，并支持多种评分方式。"
+  },
+  "https://arxiv.org/abs/2612.45996": {
+    "信源编号": "arxiv-evals",
+    "原文出处": "https://arxiv.org/abs/2612.45996",
+    "原文指纹": "61dbb9681a92a39ae57eb77d522fb2e7a9751f3cfa55cbf069bc709ad401b60c",
+    "摘录句": [
+      5,
+      6
+    ],
+    "标题": "BenchAudit 复查满分应用，98.6% 仍有业务测试没通过",
+    "正文": "研究者核对了 2119 条可复查的应用生成记录，发现成功率指标只检查应用能否生成和启动。拿到满分的记录中，98.6% 至少有一项业务测试没通过。",
+    "旧稿指纹": "49407c37019785f0e006d14855c2059cdf3db68bea0287f931c9caa8d4b3ba3e"
+  },
+  "https://arxiv.org/abs/2612.46738": {
+    "信源编号": "arxiv-evals",
+    "原文出处": "https://arxiv.org/abs/2612.46738",
+    "原文指纹": "e0d49ce38e203d5e627c24c5f4d13628490e78370b8ff6a7e83f895a4fab26fb",
+    "摘录句": [
+      3,
+      6,
+      10,
+      11,
+      12
+    ],
+    "标题": "在《我的世界》里限时搭建，8 个智能体不如 4 个准确",
+    "正文": "MAS-World 研究者用相同的模型和图纸做了 213 组对照。限定时间时，8 个智能体的方块位置和画面匹配度都更低。限定操作轮数时，8 个智能体的画面更像图纸，方块位置没明显改善。"
+  },
+  "https://arxiv.org/abs/2612.45908": {
+    "信源编号": "arxiv-evals",
+    "原文出处": "https://arxiv.org/abs/2612.45908",
+    "原文指纹": "9e4df7aa14402ad43f84931734ee33ab8dcf2de4ebf436e26c969a1a06b15358",
+    "摘录句": [
+      3,
+      4,
+      5
+    ],
+    "标题": "ReKey-Bench 用 400 个视频案例测试模型能否找出画面错误",
+    "正文": "这项评测包含 400 个视频案例和 784 个关键帧样本。受测模型有时会漏掉画面错误，有时修完的画面又偏离了原定分镜。"
+  },
+  "https://www.marktechpost.com/2026/12/30/google-cloud-spannercg-code-graph-ai-coding-agents/": {
+    "信源编号": "marktechpost",
+    "原文出处": "https://www.marktechpost.com/2026/12/30/google-cloud-spannercg-code-graph-ai-coding-agents/",
+    "原文指纹": "b7d830797511165d2472aab1f931a507874f3bb5b5f8726ea08815f7313aa9a0",
+    "摘录句": [
+      40,
+      41,
+      42,
+      43
+    ],
+    "标题": "接入 SpannerCG 后，Claude Code 在 6 项任务中只有 1 项省了词元",
+    "正文": "Max Nardit 用 Sonnet 5.5 做了 72 次测试。6 项任务中，5 项的工具调用次数中位数下降，只有 1 项的词元用量下降了 52%。一道 Django 问题反而多用了 79%。",
+    "旧稿指纹": "b87c1f7e7c056c37e30d2d32b5019b7d82c9aee2f6086d04ae1ed9b8ba7f278c"
+  },
+  "https://www.marktechpost.com/2026/12/30/best-agent-harnesses-compared/": {
+    "信源编号": "marktechpost",
+    "原文出处": "https://www.marktechpost.com/2026/12/30/best-agent-harnesses-compared/",
+    "原文指纹": "dc61700631f410e445732c2e4390e4088c79c3cd6ac31d01510c816c82edfb56",
+    "摘录句": [
+      46,
+      47,
+      48
+    ],
+    "标题": "同用 Claude Fable 5，Pi 每次测试花费约为 Claude Code 的一半",
+    "正文": "在 SWE-bench Lite 上，Claude Code 每次尝试花费 1.33 美元，Pi 花费 0.67 美元。两者的成功率分别为 97.8% 和 96.7%。"
+  },
+  "https://www.marktechpost.com/2026/12/30/what-is-an-agent-harness/": {
+    "信源编号": "marktechpost",
+    "原文出处": "https://www.marktechpost.com/2026/12/30/what-is-an-agent-harness/",
+    "原文指纹": "fa054833e01c1940d763912778f4edf98e8a51c9c9658ea43cf90377c244e0de",
+    "摘录句": [
+      1,
+      4
+    ],
+    "标题": "11 款编程智能体，开场提示词最长超过 3 万词元",
+    "正文": "据 MarkTechPost 报道，这 11 款编程智能体的初始提示词最短为 1894 个词元，最长为 31798 个。"
+  },
+  "https://www.marktechpost.com/2026/12/29/telegram-tinyasr-apache-2-on-device-speech-recognition/": {
+    "信源编号": "marktechpost",
+    "原文出处": "https://www.marktechpost.com/2026/12/29/telegram-tinyasr-apache-2-on-device-speech-recognition/",
+    "原文指纹": "4b4c7308d6e40c4d2c5769e01c440584811ee712bb58ea529d3b300062c7ca21",
+    "摘录句": [
+      26,
+      27,
+      29,
+      35,
+      36,
+      37,
+      38
+    ],
+    "标题": "Telegram 自测 TinyASR，在 197 套共同测试中有 193 套胜过 Whisper Small",
+    "正文": "Telegram 用 73 种语言、209 套测试集评估 TinyASR。ComputingForGeeks 另用 200 段 FLEURS 英语录音复测，TinyASR 的词错率为 9.01%，Whisper Base 为 10.93%。换成 LibriSpeech 的清晰录音，Whisper Base 的词错率更低。"
+  },
+  "https://latent.space/p/ainews-gemini-4-breach/": {
+    "信源编号": "latent-blog",
+    "原文出处": "https://latent.space/p/ainews-gemini-4-breach/",
+    "原文指纹": "f2fa751c577710776510e39792bc3dd071ac73c62646bc98f77a08ecdd725389",
+    "摘录句": [
+      2,
+      3
+    ],
+    "标题": "Kimi K3.2 Flash 在 Agent Arena 得到 1224 分",
+    "正文": "据 Latent Space 报道，Kimi K3.2 Flash 在这项评测中的单个任务成本中位数为 0.31 美元。",
+    "旧稿指纹": "6a5b1dcf9a9465459070a4f87c2606100e39af92abd925e0177368e7ac69694a"
   }
 }

@@ -18,7 +18,7 @@ from .store import Store
 COMPILED = ("机器摘录，待核实", "本地编译，待核实")
 PAGE = Path(__file__).with_name("mobile.html")
 UNSAFE = re.compile(
-    r"https?://|www\.|[\w.+-]+@[\w.-]+|\b(?:token|secret|password|api[_ -]?key)\s*[=:]", re.I
+    r"https?://|www\.|" + editor.EMAIL_PATTERN + r"|\b(?:token|secret|password|api[_ -]?key)\s*[=:]", re.I
 )
 RID = re.compile(r"rec[A-Za-z0-9]+\Z")
 

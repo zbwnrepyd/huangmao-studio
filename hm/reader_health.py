@@ -75,6 +75,10 @@ def report(audit, run, candidates, *, now=None):
     for day, counts in sorted(days.items()):
         total.update(counts)
         print("采集日", day, dict(counts))
+    confirmed = sum(bool((note := reading._reading_note(r)) and note.get("原文指纹")
+                         and r.get("中文标题") == note["标题"] and r.get("中文摘要") == note["正文"]
+                         and r.get("事实摘录")) for r in public)
+    print("七日可公开且校订已保存", confirmed)
     print("七日自动稿", dict(total), "可公开事件", len(intel.clusters(public)), "未通过原因", dict(causes))
     flash = getattr(run, "_flash_stats", {})
     print("本轮翻译", {k: v for k, v in flash.items() if k != "按源"})

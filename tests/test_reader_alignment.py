@@ -69,3 +69,49 @@ def test_old_translated_card_refresh_keeps_time_and_hand_edits():
     assert reading.refresh_translated_cards(db, {'one': before}, NOW) == 0
     db.put('情报库', 'one', 手机速读=before['手机速读'], 我的想法='私有')
     assert reading.refresh_translated_cards(db, {'one': before}, NOW) == 0
+
+
+def test_metric_does_not_disappear_on_mobile_or_public_export():
+    from hm import flash
+    for metric in ("pass@1", "Pass@10", "pass@k"):
+        item = row(中文摘要=f"这项测试中，Claude 的 {metric} 成绩为 60%。",
+                   事实摘录=f"Claude scored 60% on {metric}.", 摘要状态="机器摘录，待核实")
+        assert reading.comparison_ready(item)
+        assert public_feed.audit_ready_rows([item], NOW) == {"one": "public"}
+    for address in ("pass@1.org", "bob@1", "x.pass@1", "Pass@1-2", "alice@school.org", "token=sample"):
+        assert not mobile.clean(address) and flash.UNSAFE.search(address)
+
+
+def test_verified_backfill_matches_source_and_old_copy_without_touching_notes(monkeypatch):
+    from datetime import timedelta
+    from hm.store import Store
+    before = row(摘要状态="机器摘录，待核实", 采集时间=(NOW - timedelta(days=2)).isoformat())
+    before["手机速读"] = reading.mobile_card(before, {"metr-blog": "METR"})
+    url = before["原始链接"]
+    note = {"信源编号": "metr-blog", "原文出处": url, "原文指纹": reading._copy_hash(before["标题"], before["摘要"]),
+            "旧稿指纹": reading._copy_hash(before["中文标题"], before["中文摘要"]), "摘录句": [1],
+            "标题": "两款编程助手的速度对比", "正文": "在这次编程测试中，Claude 比 Gemini 更快。"}
+    monkeypatch.setattr(reading, "_reading_notes", lambda _: {url: note})
+    db = Store()
+    db.data["情报库"] = {"one": before.copy()}
+    assert reading.apply_verified_notes(db, now=NOW) == 1
+    actual = db.require("情报库", "one")
+    assert actual["事实摘录"] == before["摘要"]
+    assert actual["中文摘要"] == note["正文"] and note["标题"] in actual["手机速读"]
+    assert actual["采集时间"] == before["采集时间"] and not actual.get("阅读中")
+    assert reading.apply_verified_notes(db, now=NOW) == 0
+    for change in ({"摘要": "Source revised."}, {"中文摘要": "手工改过。"}, {"晚上聊": True},
+                   {"手机速读": before["手机速读"] + "补充"}, {"备注": "保留"}, {"采集方式": "人工"}):
+        db.data["情报库"]["one"] = before | change
+        assert reading.apply_verified_notes(db, now=NOW) == 0
+        assert db.require("情报库", "one") == before | change
+
+
+def test_analogy_is_not_a_result_but_real_ab_test_is_in_scope():
+    from hm import news_policy
+    example = "He compares it to Anthropic using its own models to write code."
+    assert not comparison.comparable({"摘要": example})
+    ab = {"标题": "New tools for coding agents",
+          "摘要": "Google reports up to 50% fewer tokens. The team ran internal A/B tests on open-source repositories."}
+    assert news_policy.decide(ab)["scope"] == "benchmark"
+    assert news_policy.decide(dict(ab, 摘要="A/B tests on landing pages led to 50% more sales."))["decision"] == "drop"
