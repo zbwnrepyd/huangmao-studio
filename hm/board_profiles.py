@@ -6,9 +6,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import directory
+from .board_sources import MICAR_PAPER
 
 # 每条记录为机构简介及官方资料；链接供维护者核查，不混入读者文案。
 PUBLISHERS = {
+    '清华大学、小米': ('清华大学与小米的研究团队共同发布了 MICAR-bench。', 'https://arxiv.org/abs/2612.48363'),
     '香港中文大学 MMLab、Alibaba Token Foundry 等': ('CADFlow 由香港中文大学 MMLab、Alibaba Token Foundry、浙江大学等单位的研究者联合发布。', 'https://arxiv.org/abs/2612.41332'),
     'AAC-Bench': ('越南胡志明市国家大学下属胡志明市理工大学的研究团队发起 AAC-Bench。', 'https://hieugiaosu.github.io/AAC-Bench/'),
     'Scale AI': ('Scale AI 旗下 Scale Labs 发布人工智能能力、安全与智能体评测榜。', 'https://labs.scale.com/leaderboard'),
@@ -29,9 +31,16 @@ PUBLISHERS = {
 }
 
 
+def display_board(board):
+    """机构署名只影响展示，保持论文快照的校验数据与旧版读报兼容。"""
+    if board.get('evidence') == MICAR_PAPER and board.get('publisher') == '论文作者':
+        return dict(board, publisher='清华大学、小米')
+    return board
+
+
 def profile(board):
     """返回展示字段；新增榜可直接沿用其目录字段。"""
-    publisher = board.get('publisher', '')
+    publisher = display_board(board).get('publisher', '')
     if publisher == 'Terminal-Bench / Vals AI':
         # 项目作者与本榜评测方分开说明，机构背景仍只维护一份。
         organization = PUBLISHERS['Terminal-Bench'][0] + PUBLISHERS['Vals AI'][0]

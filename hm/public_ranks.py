@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlencode
 
 from . import directory, board_sync
-from .board_profiles import enrich, profile, references, PUBLISHERS
+from .board_profiles import display_board, enrich, profile, references, PUBLISHERS
 from .rank_vendors import TASKS, vendor
 
 CSS = Path(__file__).with_name("ranks.css").read_text(encoding="utf-8")
@@ -103,7 +103,7 @@ def rank_html(kind, *, static=False, snapshot=None, related=None):
     except (ValueError, OSError, KeyError, TypeError):
         current = board_sync.baseline()
     boards = [b for b in boards if not current.get(b["id"], {}).get("disabled")]
-    boards.extend(s["board"] for k,s in current.items()
+    boards.extend(display_board(s["board"]) for k,s in current.items()
                   if k.startswith("auto-") and s["board"]["kind"] == kind and not s.get('disabled'))
     nav = ("https://read.aistartups.cn/", "models.html", "products.html") if static else NAV
     categories = sorted({str(b.get("category") or "未分类") for b in boards})
